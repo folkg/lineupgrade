@@ -3,6 +3,7 @@ import { EffectString } from "@lineupkeep/collections";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { LineupRunId, LineupId } from "#contexts/connections/LineupRun.ts";
 import { LineupDelivery } from "#contexts/connections/LineupWork.ts";
@@ -16,10 +17,16 @@ it.effect("enqueues deterministic Cloud Tasks deliveries with no credentials", (
     const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
     const deliveryId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a3");
 
-    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
-    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
+    const firstOutcome = yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
+    const secondOutcome = yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
 
-    assert.strictEqual(requests.length, 4);
+    assert.deepStrictEqual(firstOutcome, [{ delivery: deliveryId, status: "enqueued" }]);
+    assert.deepStrictEqual(secondOutcome, [{ delivery: deliveryId, status: "enqueued" }]);
+    assert.strictEqual(requests.length, 3);
+    const metadataRequests = EffectArray.filter(requests, (request) =>
+      EffectString.includes(request.url, "metadata.google.internal"),
+    );
+    assert.strictEqual(metadataRequests.length, 1);
     const tasks = EffectArray.filter(requests, (request) =>
       EffectString.endsWith(request.url, "/tasks"),
     );
@@ -32,7 +39,7 @@ it.effect("enqueues deterministic Cloud Tasks deliveries with no credentials", (
     const task = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(body);
     assert.strictEqual(
       task.task.name,
-      "projects/p/locations/us-central1/queues/lineup/tasks/deliveries-018f79ea-7d86-7c18-9b4a-8b4d0c9164a3",
+      "projects/p/locations/us-central1/queues/lineup/tasks/deliveries-018f79ea-7d86-7c18-9b4a-8b4d0c9164a3-a1",
     );
     assert.strictEqual(task.task.httpRequest.url, "https://worker.test/api/internal/lineup-worker");
     assert.strictEqual(task.task.httpRequest.oidcToken.audience, "https://worker.test");
@@ -67,8 +74,9 @@ it.effect("retries a task that could not be created before reporting the deliver
     const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
     const deliveryId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a3");
 
-    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
+    const outcomes = yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
 
+    assert.deepStrictEqual(outcomes, [{ delivery: deliveryId, status: "enqueued" }]);
     assert.strictEqual(taskAttempts, 2);
   }).pipe(
     layerTools.provide(
@@ -154,3 +162,177 @@ function someBody(request: { readonly body: unknown }): string {
   }
   return new TextDecoder().decode(body.body);
 }
+
+const cloudTasksConfigLayer = ConfigProvider.layer(
+  ConfigProvider.fromUnknown({
+    LINEUP_CLOUD_TASKS_QUEUE: "projects/p/locations/us-central1/queues/lineup",
+    LINEUP_WORKER_URL: "https://worker.test",
+    LINEUP_QUEUE_SERVICE_ACCOUNT: "queue@example.test",
+  }),
+);
+
+it.effect("uses distinct task names across attempts and repair dedupe keys", () => {
+  const recorded: Array<{ readonly url: string; readonly body: unknown }> = [];
+  const client = HttpClient.make((request) => {
+    recorded.push({ url: request.url, body: request.body });
+    if (EffectString.includes(request.url, "metadata.google.internal")) {
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response('{"access_token":"metadata-token","expires_in":3600}', {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+    }
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })));
+  });
+
+  return Effect.gen(function* () {
+    const delivery = yield* LineupDelivery;
+    const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
+    const deliveryId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a3");
+
+    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId], attempt: 2 }]);
+    yield* delivery.enqueueMany([
+      { delivery: deliveryId, runs: [runId], attempt: 1, dedupeKey: "repair-42" },
+    ]);
+
+    const taskRequests = EffectArray.filter(recorded, (entry) =>
+      EffectString.endsWith(entry.url, "/tasks"),
+    );
+    assert.strictEqual(taskRequests.length, 2);
+    const secondAttempt = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(
+      someBody(EffectArray.getUnsafe(taskRequests, 0)),
+    );
+    const repairAttempt = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(
+      someBody(EffectArray.getUnsafe(taskRequests, 1)),
+    );
+    assert.strictEqual(
+      secondAttempt.task.name,
+      "projects/p/locations/us-central1/queues/lineup/tasks/deliveries-018f79ea-7d86-7c18-9b4a-8b4d0c9164a3-a2",
+    );
+    assert.strictEqual(
+      repairAttempt.task.name,
+      "projects/p/locations/us-central1/queues/lineup/tasks/deliveries-018f79ea-7d86-7c18-9b4a-8b4d0c9164a3-repair-42",
+    );
+  }).pipe(
+    layerTools.provide(
+      LineupDeliveryCloudTasks.pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
+        Layer.provide(cloudTasksConfigLayer),
+      ),
+    ),
+  );
+});
+
+it.effect("caches metadata tokens across expiry and refreshes after 401 responses", () => {
+  let tokenSequence = 0;
+  let forceUnauthorized = false;
+  const authHeaders: Array<string | undefined> = [];
+  const client = HttpClient.make((request) => {
+    if (EffectString.includes(request.url, "metadata.google.internal")) {
+      tokenSequence += 1;
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(`{"access_token":"token-${String(tokenSequence)}","expires_in":120}`, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+    }
+    authHeaders.push(request.headers["authorization"]);
+    if (forceUnauthorized) {
+      forceUnauthorized = false;
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, new Response("{}", { status: 401 })),
+      );
+    }
+    return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })));
+  });
+
+  return Effect.gen(function* () {
+    const delivery = yield* LineupDelivery;
+    const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
+    const deliveryId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a3");
+
+    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId], attempt: 1 }]);
+    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId], attempt: 2 }]);
+    assert.strictEqual(tokenSequence, 1);
+
+    yield* TestClock.adjust("70 seconds");
+    yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId], attempt: 3 }]);
+    assert.strictEqual(tokenSequence, 2);
+
+    forceUnauthorized = true;
+    const retried = yield* delivery.enqueueMany([
+      { delivery: deliveryId, runs: [runId], attempt: 4 },
+    ]);
+    assert.deepStrictEqual(retried, [{ delivery: deliveryId, status: "enqueued" }]);
+    assert.strictEqual(tokenSequence, 3);
+    assert.deepStrictEqual(authHeaders, [
+      "Bearer token-1",
+      "Bearer token-1",
+      "Bearer token-2",
+      "Bearer token-2",
+      "Bearer token-3",
+    ]);
+  }).pipe(
+    layerTools.provide(
+      LineupDeliveryCloudTasks.pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
+        Layer.provide(cloudTasksConfigLayer),
+      ),
+    ),
+  );
+});
+
+it.effect("reports per-delivery outcomes without failing healthy deliveries in the batch", () => {
+  const client = HttpClient.make((request) =>
+    Effect.gen(function* () {
+      if (EffectString.includes(request.url, "metadata.google.internal")) {
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response('{"access_token":"metadata-token"}', {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
+      const body = someBody(request);
+      const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(body);
+      const status = EffectString.includes(decoded.task.name, "64a4") ? 400 : 200;
+      return HttpClientResponse.fromWeb(request, new Response("{}", { status }));
+    }).pipe(Effect.orDie),
+  );
+
+  return Effect.gen(function* () {
+    const delivery = yield* LineupDelivery;
+    const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
+    const goodId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a3");
+    const badId = yield* Schema.decodeEffect(LineupId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a4");
+
+    const outcomes = yield* delivery.enqueueMany([
+      { delivery: goodId, runs: [runId], attempt: 1 },
+      { delivery: badId, runs: [runId], attempt: 1 },
+    ]);
+
+    assert.strictEqual(outcomes.length, 2);
+    assert.deepStrictEqual(outcomes[0], { delivery: goodId, status: "enqueued" });
+    assert.strictEqual(outcomes[1]?.delivery, badId);
+    assert.strictEqual(outcomes[1]?.status, "failed");
+    if (outcomes[1]?.status === "failed") {
+      assert.strictEqual(outcomes[1].error.reason, "rejected");
+    }
+  }).pipe(
+    layerTools.provide(
+      LineupDeliveryCloudTasks.pipe(
+        Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
+        Layer.provide(cloudTasksConfigLayer),
+      ),
+    ),
+  );
+});

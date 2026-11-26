@@ -42,13 +42,26 @@ export class LineupDelivery extends Context.Service<LineupDelivery, LineupDelive
 export type LineupDeliveryShape = {
   readonly enqueueMany: (
     inputs: ReadonlyArray<LineupDeliveryInput>,
-  ) => Effect.Effect<void, LineupDeliveryFailed>;
+  ) => Effect.Effect<ReadonlyArray<LineupDeliveryOutcome>>;
 };
 
 export type LineupDeliveryInput = {
   readonly delivery: string;
   readonly runs: ReadonlyArray<LineupRunId>;
+  readonly attempt?: number;
+  readonly dedupeKey?: string;
 };
+
+export type LineupDeliveryOutcome =
+  | {
+      readonly delivery: string;
+      readonly status: "enqueued";
+    }
+  | {
+      readonly delivery: string;
+      readonly status: "failed";
+      readonly error: LineupDeliveryFailed;
+    };
 
 export class LineupDeliveryFailed extends Schema.TaggedError<
   LineupDeliveryFailed,

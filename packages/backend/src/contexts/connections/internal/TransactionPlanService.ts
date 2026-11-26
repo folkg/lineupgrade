@@ -2009,6 +2009,11 @@ export const TransactionPlanServiceLive = Layer.effect(
         return { at: input.at, counts };
       }
 
+      const activeClaims = new Map<
+        string,
+        { readonly userId: UserId; readonly team: TeamId; readonly runClaim: string }
+      >();
+
       const claimNext = (
         index: number,
         claimed: ReadonlyArray<{ readonly plan: TransactionPlanRef; readonly runClaim: string }>,
@@ -2032,152 +2037,183 @@ export const TransactionPlanServiceLive = Layer.effect(
             counts.busy += 1;
             return yield* claimNext(index + 1, claimed);
           }
+          activeClaims.set(`${plan.userId}:${plan.team}:${runClaim}`, {
+            userId: plan.userId,
+            team: plan.team,
+            runClaim,
+          });
           counts.claimed += 1;
           return yield* claimNext(index + 1, [...claimed, { plan, runClaim }]);
         });
-      const claimed = yield* claimNext(0, []);
-      if (claimed.length === 0) {
-        return { at: input.at, counts };
-      }
 
-      const claimMoves = yield* repository.readClaimMovesForPlans({
-        plans: EffectArray.map(claimed, (entry) => entry.plan),
-      });
-      const openMoves = yield* repository.readOpenMovesForPlans({
-        plans: EffectArray.map(claimed, (entry) => entry.plan),
-      });
+      yield* Effect.gen(function* () {
+        const claimed = yield* claimNext(0, []);
+        if (claimed.length === 0) {
+          return;
+        }
 
-      const reconcileNext = (index: number): Effect.Effect<void, TransactionPlanServiceError> =>
-        Effect.gen(function* () {
-          const entry = claimed[index];
-          if (entry === undefined) {
-            return;
-          }
-          const owned = EffectArray.filter(
-            claimMoves,
-            (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
-          );
-          const open = EffectArray.filter(
-            openMoves,
-            (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
-          );
-          const runClaim = entry.runClaim;
-          yield* Effect.gen(function* () {
-            const players = [
-              ...new Set([
-                ...EffectArray.flatMap(owned, (move) => {
-                  const flatMapped6 = [
-                    ...EffectArray.map(move.adds, (player) => player.key),
-                    ...EffectArray.map(move.fallbacks, (player) => player.key),
-                  ];
-                  return arrayValueIsArray(flatMapped6) ? flatMapped6 : [flatMapped6];
-                }),
-                ...namedPlayers(open),
-              ]),
-            ];
-            const facts = yield* Effect.result(
-              factsPort.read({
-                userId: entry.plan.userId,
-                team: entry.plan.team,
-                at: input.at,
-                players,
-                needsBudget: needsBudget(open),
-              }),
+        const claimMoves = yield* repository.readClaimMovesForPlans({
+          plans: EffectArray.map(claimed, (entry) => entry.plan),
+        });
+        const openMoves = yield* repository.readOpenMovesForPlans({
+          plans: EffectArray.map(claimed, (entry) => entry.plan),
+        });
+
+        const reconcileNext = (index: number): Effect.Effect<void, TransactionPlanServiceError> =>
+          Effect.gen(function* () {
+            const entry = claimed[index];
+            if (entry === undefined) {
+              return;
+            }
+            const owned = EffectArray.filter(
+              claimMoves,
+              (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
             );
-            if (facts._tag === "Failure") {
-              counts.unavailable += 1;
-              return;
-            }
-
-            const runId = yield* newRunId;
-            const local = emptyRunCounts();
-            const settlements: Array<TransactionMoveSettlement> = [];
-            for (const move of owned) {
-              const decided = yield* reconcileClaim({
-                move,
-                facts: facts.success,
-                open,
-                userId: entry.plan.userId,
-                team: entry.plan.team,
-                at: input.at,
-                runId,
-                writes,
-              });
-              if (decided === undefined) {
-                continue;
-              }
-              local.moves += 1;
-              countRunResult(local, decided.result);
-              if (decided.settlement.attempts.at(-1)?.outcome === "retry") {
-                local.retry += 1;
-              }
-              settlements.push(decided.settlement);
-            }
-            if (settlements.length === 0) {
-              return;
-            }
-            const ownedById = new Map(EffectArray.map(owned, (move) => [move.id, move] as const));
-            for (const settlement of settlements) {
-              const move = ownedById.get(settlement.move);
-              if (move === undefined) {
-                return yield* Effect.die(
-                  new Error("A claim settlement named a move that was not claimed"),
-                );
-              }
-              yield* verifySettlement({ move, settlement });
-            }
-            yield* repository.beginRun({
-              userId: entry.plan.userId,
-              team: entry.plan.team,
-              run: runId,
-              trigger: "tick",
-              decision: transactionPlanTickDecision,
-              key: undefined,
-              counts: emptyRunCounts(),
-              refusals: [],
-              at: input.at,
-            });
-            const settledByClaim = yield* repository.settleMoves({
-              userId: entry.plan.userId,
-              team: entry.plan.team,
-              runClaim,
-              at: input.at,
-              settlements: nonEmpty(settlements, "A reconciled claim produced no settlement"),
-            });
-            if (!settledByClaim) {
-              return yield* TransactionPlanRunInProgress.make({
-                team: entry.plan.team,
-                detail: "Another run took this team's plan before the result could be stored.",
-              });
-            }
-            yield* repository.finishRun({
-              run: runId,
-              counts: local,
-              refusals: [],
-              at: input.at,
-            });
-            counts.moves += local.moves;
-            counts.executed += local.executed;
-            counts.pending += local.pending;
-            counts.failed += local.failed;
-            counts.skipped += local.skipped;
-            counts.unknown += local.unknown;
-            counts.retry += local.retry;
-          }).pipe(
-            Effect.ensuring(
-              repository
-                .releaseRun({
+            const open = EffectArray.filter(
+              openMoves,
+              (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
+            );
+            const runClaim = entry.runClaim;
+            const claimId = `${entry.plan.userId}:${entry.plan.team}:${runClaim}`;
+            yield* Effect.gen(function* () {
+              const players = [
+                ...new Set([
+                  ...EffectArray.flatMap(owned, (move) => {
+                    const flatMapped6 = [
+                      ...EffectArray.map(move.adds, (player) => player.key),
+                      ...EffectArray.map(move.fallbacks, (player) => player.key),
+                    ];
+                    return arrayValueIsArray(flatMapped6) ? flatMapped6 : [flatMapped6];
+                  }),
+                  ...namedPlayers(open),
+                ]),
+              ];
+              const facts = yield* Effect.result(
+                factsPort.read({
                   userId: entry.plan.userId,
                   team: entry.plan.team,
-                  runClaim,
                   at: input.at,
-                })
-                .pipe(Effect.ignore),
-            ),
-          );
-          return yield* reconcileNext(index + 1);
-        });
-      yield* reconcileNext(0);
+                  players,
+                  needsBudget: needsBudget(open),
+                }),
+              );
+              if (facts._tag === "Failure") {
+                counts.unavailable += 1;
+                return;
+              }
+
+              const runId = yield* newRunId;
+              const local = emptyRunCounts();
+              const settlements: Array<TransactionMoveSettlement> = [];
+              for (const move of owned) {
+                const decided = yield* reconcileClaim({
+                  move,
+                  facts: facts.success,
+                  open,
+                  userId: entry.plan.userId,
+                  team: entry.plan.team,
+                  at: input.at,
+                  runId,
+                  writes,
+                });
+                if (decided === undefined) {
+                  continue;
+                }
+                local.moves += 1;
+                countRunResult(local, decided.result);
+                if (decided.settlement.attempts.at(-1)?.outcome === "retry") {
+                  local.retry += 1;
+                }
+                settlements.push(decided.settlement);
+              }
+              if (settlements.length === 0) {
+                return;
+              }
+              const ownedById = new Map(EffectArray.map(owned, (move) => [move.id, move] as const));
+              for (const settlement of settlements) {
+                const move = ownedById.get(settlement.move);
+                if (move === undefined) {
+                  return yield* Effect.die(
+                    new Error("A claim settlement named a move that was not claimed"),
+                  );
+                }
+                yield* verifySettlement({ move, settlement });
+              }
+              yield* repository.beginRun({
+                userId: entry.plan.userId,
+                team: entry.plan.team,
+                run: runId,
+                trigger: "tick",
+                decision: transactionPlanTickDecision,
+                key: undefined,
+                counts: emptyRunCounts(),
+                refusals: [],
+                at: input.at,
+              });
+              const settledByClaim = yield* repository.settleMoves({
+                userId: entry.plan.userId,
+                team: entry.plan.team,
+                runClaim,
+                at: input.at,
+                settlements: nonEmpty(settlements, "A reconciled claim produced no settlement"),
+              });
+              if (!settledByClaim) {
+                return yield* TransactionPlanRunInProgress.make({
+                  team: entry.plan.team,
+                  detail: "Another run took this team's plan before the result could be stored.",
+                });
+              }
+              yield* repository.finishRun({
+                run: runId,
+                counts: local,
+                refusals: [],
+                at: input.at,
+              });
+              counts.moves += local.moves;
+              counts.executed += local.executed;
+              counts.pending += local.pending;
+              counts.failed += local.failed;
+              counts.skipped += local.skipped;
+              counts.unknown += local.unknown;
+              counts.retry += local.retry;
+            }).pipe(
+              Effect.ensuring(
+                repository
+                  .releaseRun({
+                    userId: entry.plan.userId,
+                    team: entry.plan.team,
+                    runClaim,
+                    at: input.at,
+                  })
+                  .pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        activeClaims.delete(claimId);
+                      }),
+                    ),
+                    Effect.ignore,
+                  ),
+              ),
+            );
+            return yield* reconcileNext(index + 1);
+          });
+        yield* reconcileNext(0);
+      }).pipe(
+        Effect.ensuring(
+          Effect.suspend(() =>
+            activeClaims.size === 0
+              ? Effect.void
+              : repository
+                  .releaseRuns(
+                    EffectArray.map([...activeClaims.values()], (claim) => ({
+                      ...claim,
+                      at: input.at,
+                    })),
+                  )
+                  .pipe(Effect.asVoid, Effect.ignore),
+          ),
+        ),
+      );
 
       return { at: input.at, counts };
     });
@@ -2258,6 +2294,11 @@ export const TransactionPlanServiceLive = Layer.effect(
         );
       });
 
+      const activeClaims = new Map<
+        string,
+        { readonly userId: UserId; readonly team: TeamId; readonly runClaim: string }
+      >();
+
       const claimDue = (
         index: number,
         claimed: ReadonlyArray<DueClaim>,
@@ -2278,6 +2319,8 @@ export const TransactionPlanServiceLive = Layer.effect(
             counts.busy += 1;
             return yield* claimDue(index + 1, claimed);
           }
+          const claimId = `${plan.userId}:${plan.team}:${runClaim}`;
+          activeClaims.set(claimId, { userId: plan.userId, team: plan.team, runClaim });
           const facts = factsByPlan.get(planKey(plan));
           if (facts === undefined) {
             yield* repository.releaseRun({
@@ -2286,82 +2329,109 @@ export const TransactionPlanServiceLive = Layer.effect(
               runClaim,
               at,
             });
+            activeClaims.delete(claimId);
             return yield* claimDue(index + 1, claimed);
           }
           counts.claimed += 1;
           return yield* claimDue(index + 1, [...claimed, { plan, facts, runClaim }]);
         });
-      const claimed = yield* claimDue(0, []);
-      if (claimed.length === 0) {
-        return { at, counts };
-      }
 
-      const open = yield* repository.readOpenMovesForPlans({
-        plans: EffectArray.map(claimed, (entry) => entry.plan),
-      });
-      const runClaimed = (index: number): Effect.Effect<void, TransactionPlanServiceError> =>
-        Effect.gen(function* () {
-          const entry = claimed[index];
-          if (entry === undefined) {
-            return;
-          }
-          const planMoves = EffectArray.filter(
-            open,
-            (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
-          );
-          const runId = yield* newRunId;
-          yield* repository.beginRun({
-            userId: entry.plan.userId,
-            team: entry.plan.team,
-            run: runId,
-            trigger: "tick",
-            decision: transactionPlanTickDecision,
-            key: undefined,
-            counts: emptyRunCounts(),
-            refusals: [],
-            at,
-          });
-          const run = yield* Effect.gen(function* () {
-            const result = yield* runMoves({
-              userId: entry.plan.userId,
-              team: entry.plan.team,
-              at,
-              facts: entry.facts,
-              open: planMoves,
-              mode: "due",
-              decision: transactionPlanTickDecision,
-              runClaim: entry.runClaim,
-              runId,
-            });
-            yield* repository.finishRun({
-              run: runId,
-              counts: result.counts,
-              refusals: result.refusals,
-              at,
-            });
-            return result;
-          }).pipe(
-            Effect.ensuring(
-              repository
-                .releaseRun({
-                  userId: entry.plan.userId,
-                  team: entry.plan.team,
-                  runClaim: entry.runClaim,
-                  at,
-                })
-                .pipe(Effect.ignore),
-            ),
-          );
-          counts.moves += run.counts.moves;
-          counts.executed += run.counts.executed;
-          counts.pending += run.counts.pending;
-          counts.failed += run.counts.failed;
-          counts.skipped += run.counts.skipped;
-          counts.unknown += run.counts.unknown;
-          counts.retry += run.counts.retry;
-          return yield* runClaimed(index + 1);
+      yield* Effect.gen(function* () {
+        const claimed = yield* claimDue(0, []);
+        if (claimed.length === 0) {
+          return;
+        }
+
+        const open = yield* repository.readOpenMovesForPlans({
+          plans: EffectArray.map(claimed, (entry) => entry.plan),
         });
-      yield* runClaimed(0);
+        const runClaimed = (index: number): Effect.Effect<void, TransactionPlanServiceError> =>
+          Effect.gen(function* () {
+            const entry = claimed[index];
+            if (entry === undefined) {
+              return;
+            }
+            const planMoves = EffectArray.filter(
+              open,
+              (move) => move.userId === entry.plan.userId && move.team === entry.plan.team,
+            );
+            const claimId = `${entry.plan.userId}:${entry.plan.team}:${entry.runClaim}`;
+            const runId = yield* newRunId;
+            const run = yield* Effect.gen(function* () {
+              yield* repository.beginRun({
+                userId: entry.plan.userId,
+                team: entry.plan.team,
+                run: runId,
+                trigger: "tick",
+                decision: transactionPlanTickDecision,
+                key: undefined,
+                counts: emptyRunCounts(),
+                refusals: [],
+                at,
+              });
+              const result = yield* runMoves({
+                userId: entry.plan.userId,
+                team: entry.plan.team,
+                at,
+                facts: entry.facts,
+                open: planMoves,
+                mode: "due",
+                decision: transactionPlanTickDecision,
+                runClaim: entry.runClaim,
+                runId,
+              });
+              yield* repository.finishRun({
+                run: runId,
+                counts: result.counts,
+                refusals: result.refusals,
+                at,
+              });
+              return result;
+            }).pipe(
+              Effect.ensuring(
+                repository
+                  .releaseRun({
+                    userId: entry.plan.userId,
+                    team: entry.plan.team,
+                    runClaim: entry.runClaim,
+                    at,
+                  })
+                  .pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        activeClaims.delete(claimId);
+                      }),
+                    ),
+                    Effect.ignore,
+                  ),
+              ),
+            );
+            counts.moves += run.counts.moves;
+            counts.executed += run.counts.executed;
+            counts.pending += run.counts.pending;
+            counts.failed += run.counts.failed;
+            counts.skipped += run.counts.skipped;
+            counts.unknown += run.counts.unknown;
+            counts.retry += run.counts.retry;
+            return yield* runClaimed(index + 1);
+          });
+        yield* runClaimed(0);
+      }).pipe(
+        Effect.ensuring(
+          Effect.suspend(() =>
+            activeClaims.size === 0
+              ? Effect.void
+              : repository
+                  .releaseRuns(
+                    EffectArray.map([...activeClaims.values()], (claim) => ({
+                      ...claim,
+                      at,
+                    })),
+                  )
+                  .pipe(Effect.asVoid, Effect.ignore),
+          ),
+        ),
+      );
 
       yield* Effect.annotateCurrentSpan({
         "transaction_plan.plans": counts.plans,

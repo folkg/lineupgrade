@@ -61,7 +61,13 @@ import { resolveTarget } from "./LineupTarget.ts";
 import type { OwnedTeam } from "./QueryRepository.ts";
 import { QueryRepository } from "./QueryRepository.ts";
 
-const retryDelayMillis = 30_000;
+const baseRetryDelayMillis = 30_000;
+const maxRetryDelayMillis = 15 * 60_000;
+const maxRetryAttempts = 5;
+
+function nextRetryDelayMillis(attempt: number): number {
+  return Math.min(maxRetryDelayMillis, baseRetryDelayMillis * 2 ** Math.max(0, attempt - 1));
+}
 
 class LineupSessionStopped extends Schema.TaggedError<
   LineupSessionStopped,
@@ -1155,8 +1161,28 @@ export const LineupWorkerLive = Layer.effect(
       detail: string,
       resumeVerification: boolean,
     ) {
+      if (run.attempt >= maxRetryAttempts) {
+        const exhaustedDetail = `${detail} Maximum retry attempts exceeded.`;
+        if (intent !== undefined && resumeVerification) {
+          return yield* uncertain(
+            run,
+            intent.id,
+            reason,
+            exhaustedDetail,
+            planRecordOf(intent.plan),
+          );
+        }
+        return yield* fail(
+          run,
+          intent,
+          reason,
+          exhaustedDetail,
+          "rejected",
+          planRecordOf(intent?.plan),
+        );
+      }
       const at = yield* DateTime.now;
-      const retryAt = DateTime.addDuration(at, retryDelayMillis);
+      const retryAt = DateTime.addDuration(at, nextRetryDelayMillis(run.attempt));
       yield* repository.recordRetry({
         runId: run.record.id,
         lease: run.lease,

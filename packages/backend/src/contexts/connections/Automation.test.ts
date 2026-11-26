@@ -823,6 +823,15 @@ it.effect("starts the waiting run once the run ahead of it finishes", () =>
       runs: [{ team, connectionId: (yield* teams.get(owner, team)).team.connectionId }],
     });
     const running = Array.getUnsafe(first.runs, 0);
+    const initialDeliveries = yield* repository.claimDeliveries(at, 10);
+    yield* repository.finishDeliveries(
+      EffectArray.map(initialDeliveries, (record) => ({
+        deliveryId: record.id,
+        attempts: record.attempts,
+        at,
+        outcome: "dispatched" as const,
+      })),
+    );
     const claimed = yield* repository.claim(running.id, at);
     assert.isTrue(Option.isSome(claimed));
 
@@ -834,6 +843,9 @@ it.effect("starts the waiting run once the run ahead of it finishes", () =>
     });
     const successor = Array.getUnsafe(submitted.runs, 0);
     assert.strictEqual(successor.status, "queued");
+    const blocked = yield* repository.blockedRunIds([running.id, successor.run]);
+    assert.isFalse(blocked.has(running.id));
+    assert.isTrue(blocked.has(successor.run));
 
     const held = yield* dispatcher.dispatchPending(10);
     assert.strictEqual(held.delivered, 0);

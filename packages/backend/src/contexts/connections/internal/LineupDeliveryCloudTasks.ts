@@ -1,13 +1,24 @@
-import { Config, Effect, Layer, Schema } from "effect";
+import { Clock, Config, Effect, Layer, Ref, Schema, Semaphore } from "effect";
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";
 
 import { LineupDelivery, LineupDeliveryFailed } from "#contexts/connections/LineupWork.ts";
-import type { LineupDeliveryInput, LineupDeliveryShape } from "#contexts/connections/LineupWork.ts";
+import type {
+  LineupDeliveryInput,
+  LineupDeliveryOutcome,
+  LineupDeliveryShape,
+} from "#contexts/connections/LineupWork.ts";
 
 const metadataTokenUrl =
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 const cloudTasksTasksUrl = "https://cloudtasks.googleapis.com/v2";
-const MetadataToken = Schema.Struct({ access_token: Schema.String });
+const MetadataToken = Schema.Struct({
+  access_token: Schema.String,
+  expires_in: Schema.optional(Schema.Finite),
+});
+type CachedMetadataToken = {
+  readonly token: string;
+  readonly expiresAtMillis: number;
+};
 const DeliveryBody = Schema.Struct({
   action: Schema.Literal("deliver"),
   runs: Schema.Array(Schema.String),
@@ -38,9 +49,20 @@ export const LineupDeliveryCloudTasks = Layer.effect(
     const queue = yield* Config.String("LINEUP_CLOUD_TASKS_QUEUE");
     const workerUrl = yield* Config.String("LINEUP_WORKER_URL");
     const serviceAccount = yield* Config.String("LINEUP_QUEUE_SERVICE_ACCOUNT");
+    const tokenCache = yield* Ref.make<CachedMetadataToken | undefined>(undefined);
+    const tokenLock = Semaphore.makeUnsafe(1);
 
     const enqueueMany: LineupDeliveryShape["enqueueMany"] = (inputs) =>
-      Effect.forEach(inputs, enqueue, { concurrency: 2 }).pipe(Effect.asVoid);
+      Effect.forEach(inputs, enqueueOutcome, { concurrency: 2 });
+
+    const enqueueOutcome = (input: LineupDeliveryInput): Effect.Effect<LineupDeliveryOutcome> =>
+      Effect.result(enqueue(input)).pipe(
+        Effect.map((result) =>
+          result._tag === "Success"
+            ? { delivery: input.delivery, status: "enqueued" as const }
+            : { delivery: input.delivery, status: "failed" as const, error: result.failure },
+        ),
+      );
 
     const enqueue = (input: LineupDeliveryInput): Effect.Effect<void, LineupDeliveryFailed> =>
       createTask(input).pipe(
@@ -52,8 +74,9 @@ export const LineupDeliveryCloudTasks = Layer.effect(
 
     const createTask = (input: LineupDeliveryInput): Effect.Effect<void, LineupDeliveryFailed> =>
       Effect.gen(function* () {
-        const accessToken = yield* metadataAccessToken(http);
-        const taskName = `${queue}/tasks/deliveries-${input.delivery}`;
+        const accessToken = yield* tokenLock.withPermit(cachedAccessToken(http, tokenCache));
+        const suffix = input.dedupeKey ?? `a${String(input.attempt ?? 1)}`;
+        const taskName = `${queue}/tasks/deliveries-${input.delivery}-${suffix}`;
         const body = yield* Schema.encodeEffect(DeliveryBodyJson)({
           action: "deliver" as const,
           runs: input.runs,
@@ -85,6 +108,10 @@ export const LineupDeliveryCloudTasks = Layer.effect(
         if (response.status === 409) {
           return;
         }
+        if (response.status === 401) {
+          yield* Ref.set(tokenCache, undefined);
+          return yield* LineupDeliveryFailed.make({ reason: "unavailable" });
+        }
         if (response.status === 429 || response.status >= 500) {
           return yield* LineupDeliveryFailed.make({ reason: "unavailable" });
         }
@@ -97,9 +124,31 @@ export const LineupDeliveryCloudTasks = Layer.effect(
   }),
 );
 
+function cachedAccessToken(
+  http: HttpClient.HttpClient,
+  cache: Ref.Ref<CachedMetadataToken | undefined>,
+): Effect.Effect<string, LineupDeliveryFailed> {
+  return Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+    const cached = yield* Ref.get(cache);
+    if (cached !== undefined && cached.expiresAtMillis > now) {
+      return cached.token;
+    }
+    const fetched = yield* metadataAccessToken(http);
+    const expiresAtMillis = now + tokenValidityMillis(fetched.expires_in);
+    yield* Ref.set(cache, { token: fetched.access_token, expiresAtMillis });
+    return fetched.access_token;
+  });
+}
+
+function tokenValidityMillis(expiresInSeconds: number | undefined): number {
+  const rawMillis = (expiresInSeconds ?? 300) * 1000;
+  return rawMillis > 60_000 ? rawMillis - 60_000 : Math.floor(rawMillis / 2);
+}
+
 function metadataAccessToken(
   http: HttpClient.HttpClient,
-): Effect.Effect<string, LineupDeliveryFailed> {
+): Effect.Effect<typeof MetadataToken.Type, LineupDeliveryFailed> {
   return Effect.gen(function* () {
     const response = yield* http
       .get(metadataTokenUrl, { headers: { "Metadata-Flavor": "Google" } })
@@ -107,9 +156,8 @@ function metadataAccessToken(
     if (response.status < 200 || response.status >= 300) {
       return yield* LineupDeliveryFailed.make({ reason: "unavailable" });
     }
-    const body = yield* HttpClientResponse.schemaBodyJson(MetadataToken)(response).pipe(
+    return yield* HttpClientResponse.schemaBodyJson(MetadataToken)(response).pipe(
       Effect.mapError(() => LineupDeliveryFailed.make({ reason: "unavailable" })),
     );
-    return body.access_token;
   }).pipe(Effect.withSpan("LineupDeliveryCloudTasks.accessToken"));
 }

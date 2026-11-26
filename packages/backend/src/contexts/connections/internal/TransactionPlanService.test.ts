@@ -14,6 +14,7 @@ import { decodeTeamId } from "#contexts/connections/FantasyTeam.ts";
 import type { TeamId } from "#contexts/connections/FantasyTeam.ts";
 import type { PlayerRef } from "#contexts/connections/QueryValues.ts";
 import {
+  TransactionPlanPersistenceFailed,
   TransactionPlanRunCounts,
   TransactionRunId,
   type TransactionMoveList,
@@ -5717,3 +5718,124 @@ type League = {
   readonly team: TeamId;
   readonly facts: TransactionPlanTeamFacts;
 };
+
+it.effect("releases all claimed team plans when runDue fails midway through a batch", () => {
+  const facts = new Map<TeamId, TransactionPlanTeamFacts>([
+    [
+      team,
+      league(
+        [rostered("r1", "Roster One", "BN", ["RW"])],
+        [freeAgent("fa1", "Free Agent One", ["RW"])],
+      ).facts,
+    ],
+    [
+      secondTeam,
+      leagueFor(
+        secondTeam,
+        [rostered("r2", "Roster Two", "BN", ["RW"])],
+        [freeAgent("fa2", "Free Agent Two", ["RW"])],
+      ).facts,
+    ],
+  ]);
+  let failNextBeginRun = true;
+  const FailingBeginRunRepositoryLayer = Layer.effect(
+    TransactionPlanRepository,
+    Effect.gen(function* () {
+      const inner = yield* TransactionPlanRepository;
+      return {
+        ...inner,
+        beginRun: (input) =>
+          failNextBeginRun
+            ? Effect.fail(
+                TransactionPlanPersistenceFailed.make({
+                  cause: new Error("Simulated beginRun persistence failure"),
+                }),
+              )
+            : inner.beginRun(input),
+      };
+    }),
+  ).pipe(Layer.provide(TransactionPlanRepository.layer));
+
+  const layer = TransactionPlanServiceLive.pipe(
+    Layer.provideMerge(FailingBeginRunRepositoryLayer),
+    Layer.provide(
+      Layer.succeed(TransactionPlanFacts)({
+        read: (input) => {
+          const teamFacts = facts.get(input.team);
+          return teamFacts === undefined
+            ? Effect.fail(
+                TransactionPlanFactsUnavailable.make({ team: input.team, detail: "missing" }),
+              )
+            : Effect.succeed(teamFacts);
+        },
+        today: (input) => {
+          const teamFacts = facts.get(input.team);
+          return teamFacts === undefined
+            ? Effect.fail(
+                TransactionPlanFactsUnavailable.make({ team: input.team, detail: "missing" }),
+              )
+            : Effect.succeed(teamFacts.today);
+        },
+      }),
+    ),
+    Layer.provide(executedWrites()),
+    Layer.provide(NodeCrypto.layer),
+    Layer.provideMerge(QueryTokens.fromSecret("test-query-token-secret-at-least-32-chars")),
+    Layer.provideMerge(ConnectionsDatabaseTest),
+    Layer.orDie,
+  );
+
+  return Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+    yield* seedTeam(database, owner, secondTeam);
+
+    const runDay = "2026-11-15";
+    const first = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [add("fa1", "Free Agent One", { runDay })],
+    });
+    const second = yield* service.propose(owner, {
+      team: secondTeam,
+      proposedBy: proposer,
+      moves: [add("fa2", "Free Agent Two", { runDay })],
+    });
+    yield* service.confirm(owner, {
+      team,
+      moves: [requireMoveId(first.plan.moves[0])],
+      key: "confirm-run-due-1",
+    });
+    yield* service.confirm(owner, {
+      team: secondTeam,
+      moves: [requireMoveId(second.plan.moves[0])],
+      key: "confirm-run-due-2",
+    });
+
+    const firstFacts = facts.get(team);
+    const secondFacts = facts.get(secondTeam);
+    if (firstFacts === undefined || secondFacts === undefined) {
+      throw new Error("Expected team facts for both teams");
+    }
+    facts.set(team, { ...firstFacts, today: runDay });
+    facts.set(secondTeam, { ...secondFacts, today: runDay });
+
+    const nextDay = DateTime.makeUnsafe("2026-11-15T12:00:00.000Z");
+    yield* TestClock.setTime(DateTime.toEpochMillis(nextDay));
+    const failure = yield* Effect.flip(service.runDue(10, nextDay));
+    assert.strictEqual(failure._tag, "transaction_plan.persistence_failed");
+
+    const rows = yield* database.select().from(transactionPlans);
+    assert.strictEqual(rows.length, 2);
+    for (const row of rows) {
+      assert.isNull(row.runClaim);
+      assert.isNull(row.runClaimedAt);
+    }
+
+    failNextBeginRun = false;
+    const recovered = yield* service.runDue(10, nextDay);
+    assert.strictEqual(recovered.counts.executed, 2);
+  }).pipe(layerTools.provide(layer));
+});

@@ -8,6 +8,7 @@ import { DateTime } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { Order as EffectOrder } from "effect";
+import { TestClock } from "effect/testing";
 
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { DatabaseConnection } from "#database/DatabaseConnection.ts";
@@ -30,6 +31,7 @@ import { LineupDispatcherLive } from "./internal/LineupDispatcherLive.ts";
 import { LineupRunRepository } from "./internal/LineupRunRepository.ts";
 import { LineupRunsLive } from "./internal/LineupRunsLive.ts";
 import {
+  lineupDeliveries,
   lineupRunDiagnostics,
   lineupRunAttempts,
   lineupRuns,
@@ -49,7 +51,7 @@ import { ScheduleGateTest } from "./internal/ScheduleGateTest.ts";
 import { TeamAutomationState } from "./internal/TeamAutomationWorkflow.ts";
 import { LineupRequestConflict, LineupRequestInput, LineupRunNotFound } from "./LineupRun.ts";
 import { LineupRuns } from "./LineupRuns.ts";
-import { LineupWorker } from "./LineupWork.ts";
+import { LineupDispatcher, LineupWorker } from "./LineupWork.ts";
 import { ProviderResponseInvalid } from "./Provider.ts";
 import type {
   ProviderAvailabilityTier,
@@ -1858,6 +1860,170 @@ it.effect("lets a manual set_lineup bypass the schedule gate", () =>
     assert.strictEqual(submitted.runs.length, 1);
     assert.notStrictEqual(Array.getUnsafe(submitted.runs, 0).status, "skipped");
   }).pipe(layerTools.provide(SkippingRunsLayer)),
+);
+
+it.effect(
+  "dispatches the requested delivery directly instead of grabbing an older pending delivery",
+  () =>
+    Effect.gen(function* () {
+      const fake = yield* FakeProviderWorld;
+      const repository = yield* LineupRunRepository;
+      const runs = yield* LineupRuns;
+      const database = yield* ConnectionsDatabase;
+      yield* refuseCustomPlanning(fake);
+      yield* fake.setTeamRoster("461.l.1000.t.2", {
+        ...roster,
+        providerTeamKey: "461.l.1000.t.2",
+      });
+      const seeded = yield* seed(fake, [
+        teamFixture("461.l.1000.t.1", "Alpha"),
+        teamFixture("461.l.1000.t.2", "Beta"),
+      ]);
+      const teamB = Array.getUnsafe(seeded, 0);
+      const teamA = Array.getUnsafe(seeded, 1);
+      const olderRequest = yield* Schema.decodeEffect(LineupRequestInput.fields.requestId)(
+        testRequestId(),
+      );
+      const newerRequest = testRequestId();
+      yield* repository.createRequest({
+        userId: owner,
+        requestId: olderRequest,
+        intent: "manual",
+        runs: [
+          {
+            team: teamA.id,
+            connectionId: teamA.connectionId,
+            target: { coverage: "week", week: 3 },
+            trigger: "manual",
+          },
+        ],
+      });
+
+      const submitted = yield* runs.submit(owner, lineupRequest(teamB.id, newerRequest));
+
+      assert.strictEqual(submitted.delivery, "queued");
+      assert.strictEqual(Array.getUnsafe(submitted.runs, 0).status, "completed");
+      const olderDeliveryRows = yield* database
+        .select()
+        .from(lineupDeliveries)
+        .where(
+          and(eq(lineupDeliveries.userId, owner), eq(lineupDeliveries.requestId, olderRequest)),
+        );
+      assert.strictEqual(olderDeliveryRows[0]?.status, "pending");
+      assert.strictEqual(olderDeliveryRows[0]?.attempts, 0);
+    }).pipe(layerTools.provide(LineupTestLayer)),
+);
+
+it.effect(
+  "reconciles an uncertain run once its lease expires even while the lease row exists",
+  () =>
+    Effect.gen(function* () {
+      const fake = yield* FakeProviderWorld;
+      const repository = yield* LineupRunRepository;
+      const dispatcher = yield* LineupDispatcher;
+      const runs = yield* LineupRuns;
+      const database = yield* ConnectionsDatabase;
+      const team = yield* seedCustom(fake);
+      yield* fake.setExplicitAction("lost_response");
+      yield* fake.setExplicitAfter(humanEditedRoster);
+      const req = testRequestId();
+
+      const submitted = yield* runs.submit(
+        owner,
+        lineupRequest(team.id, req, { coverage: "current" }),
+      );
+      const runId = Array.getUnsafe(submitted.runs, 0).run;
+      assert.strictEqual((yield* loadRun(repository, runId)).status, "uncertain");
+
+      const now = yield* DateTime.now;
+      assert.strictEqual((yield* repository.staleRequests(now, 10)).length, 0);
+
+      yield* database
+        .update(lineupTeamLeases)
+        .set({ expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("1969-12-31T23:59:00Z")) })
+        .where(eq(lineupTeamLeases.runId, runId));
+
+      const stale = yield* repository.staleRequests(now, 10);
+      assert.strictEqual(stale.length, 1);
+
+      yield* fake.setRoster({
+        ...customRoster,
+        players: [
+          customPlayer("461.p.20001", "QB One", "QB", "QB"),
+          customPlayer("461.p.20002", "RB One", "RB", "BN"),
+          customPlayer("461.p.20003", "RB Two", "RB", "RB"),
+          customPlayer("461.p.20004", "QB Two", "QB", "BN"),
+        ],
+      });
+      const repaired = yield* dispatcher.repair(10);
+      assert.isAbove(repaired.delivered, 0);
+      assert.strictEqual((yield* loadRun(repository, runId)).status, "completed");
+    }).pipe(layerTools.provide(LineupTestLayer)),
+);
+
+it.effect("serializes concurrent first claims atomically without a prior lease row", () =>
+  Effect.gen(function* () {
+    const fake = yield* FakeProviderWorld;
+    const repository = yield* LineupRunRepository;
+    const team = yield* seedOne(fake, teamFixture("461.l.1000.t.1", "Alpha"));
+    const runId = yield* createQueuedRun(repository, team);
+    const now = yield* DateTime.now;
+
+    const results = yield* Effect.all(
+      [repository.claim(runId, now), repository.claim(runId, now)],
+      { concurrency: 2 },
+    );
+
+    const winners = EffectArray.filter(results, Option.isSome);
+    assert.strictEqual(winners.length, 1);
+    const winner = Array.getUnsafe(winners, 0).value;
+    assert.strictEqual(winner.lease.generation, 1);
+    const later = DateTime.addDuration(now, 11 * 60_000);
+    const reclaimed = yield* repository.claim(runId, later);
+    assert.isTrue(Option.isSome(reclaimed));
+    if (Option.isSome(reclaimed)) {
+      assert.strictEqual(reclaimed.value.lease.generation, 2);
+    }
+  }).pipe(layerTools.provide(LineupTestLayer)),
+);
+
+it.effect("backs off retries exponentially and fails permanently at the retry limit", () =>
+  Effect.gen(function* () {
+    const repository = yield* LineupRunRepository;
+    const worker = yield* LineupWorker;
+    const fake = yield* FakeProviderWorld;
+    const team = yield* seedCustom(fake);
+    yield* fake.setExplicitAction("lost_response");
+    yield* fake.setExplicitAfter(customRoster);
+    const baseMillis = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-02T12:00:00.000Z"));
+    yield* TestClock.setTime(baseMillis);
+    const runId = yield* createQueuedRun(repository, team);
+
+    const expectedDelays = [30_000, 60_000, 120_000, 240_000];
+    for (const delay of expectedDelays) {
+      yield* worker.deliver([runId]);
+      const currentNow = yield* DateTime.now;
+      const run = yield* loadRun(repository, runId);
+      assert.strictEqual(run.status, "retry-wait");
+      if (run.state._tag !== "RetryWait") {
+        assert.fail("Expected RetryWait state");
+        return;
+      }
+      assert.strictEqual(
+        DateTime.toEpochMillis(run.state.retryAt) - DateTime.toEpochMillis(currentNow),
+        delay,
+      );
+      yield* TestClock.adjust(delay);
+    }
+
+    yield* worker.deliver([runId]);
+    const finalRun = yield* loadRun(repository, runId);
+    assert.strictEqual(finalRun.status, "failed");
+    assert.strictEqual(finalRun.state._tag, "Failed");
+    if (finalRun.state._tag === "Failed") {
+      assert.include(finalRun.state.outcome.summary, "Maximum retry attempts exceeded.");
+    }
+  }).pipe(layerTools.provide(LineupTestLayer)),
 );
 
 function lineupRequest(

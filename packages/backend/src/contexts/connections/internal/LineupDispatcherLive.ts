@@ -1,6 +1,5 @@
 import { DateTime, Effect, Layer } from "effect";
 import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
 
 import type { LineupRequestId, LineupRunId } from "#contexts/connections/LineupRun.ts";
 import { LineupDispatcher } from "#contexts/connections/LineupWork.ts";
@@ -54,37 +53,54 @@ export const LineupDispatcherLive = Layer.effect(
         if (runnable.length === 0) {
           return { delivered: 0, pending: held.length };
         }
-        const result = yield* Effect.result(
-          delivery.enqueueMany(
-            EffectArray.map(runnable, (record) => ({ delivery: record.id, runs: record.runIds })),
-          ),
-        );
-        if (result._tag === "Success") {
-          yield* repository.finishDeliveries(
-            EffectArray.map(runnable, (record) => ({
-              deliveryId: record.id,
-              attempts: record.attempts,
-              at: now,
-              outcome: "dispatched",
-            })),
-          );
-          return { delivered: runnable.length, pending: held.length };
-        }
-        yield* repository.finishDeliveries(
+        const outcomes = yield* delivery.enqueueMany(
           EffectArray.map(runnable, (record) => ({
-            deliveryId: record.id,
-            attempts: record.attempts,
-            at: now,
-            outcome: "pending" as const,
-            error: result.failure._tag,
+            delivery: record.id,
+            runs: record.runIds,
+            attempt: record.attempts,
           })),
         );
-        yield* Effect.annotateCurrentSpan({
-          "lineup.delivery_count": runnable.length,
-          "app.outcome": "failure",
-          "error.type": result.failure._tag,
+        const finishedAt = yield* DateTime.now;
+        const byId = new Map(EffectArray.map(runnable, (record) => [record.id, record]));
+        const finishUpdates = EffectArray.flatMap(outcomes, (outcome) => {
+          const record = byId.get(outcome.delivery);
+          if (record === undefined) {
+            return [];
+          }
+          return [
+            outcome.status === "enqueued"
+              ? {
+                  deliveryId: record.id,
+                  attempts: record.attempts,
+                  at: finishedAt,
+                  outcome: "dispatched" as const,
+                }
+              : {
+                  deliveryId: record.id,
+                  attempts: record.attempts,
+                  at: finishedAt,
+                  outcome: "pending" as const,
+                  error: outcome.error._tag,
+                },
+          ];
         });
-        return { delivered: 0, pending: claimed.length };
+        if (finishUpdates.length > 0) {
+          yield* repository.finishDeliveries(finishUpdates);
+        }
+        const deliveredCount = EffectArray.filter(
+          outcomes,
+          (outcome) => outcome.status === "enqueued",
+        ).length;
+        const failed = EffectArray.filter(outcomes, (outcome) => outcome.status === "failed");
+        if (failed.length > 0) {
+          yield* Effect.annotateCurrentSpan({
+            "lineup.delivery_count": runnable.length,
+            "lineup.delivery_failures": failed.length,
+            "app.outcome": "failure",
+            "error.type": failed[0]?.error._tag ?? "lineup.delivery_failed",
+          });
+        }
+        return { delivered: deliveredCount, pending: held.length + failed.length };
       });
 
     const repair: LineupDispatcherShape["repair"] = (limit) =>
@@ -96,14 +112,24 @@ export const LineupDispatcherLive = Layer.effect(
         if (records.length === 0) {
           return dispatched;
         }
-        const result = yield* Effect.result(
-          delivery.enqueueMany(
-            EffectArray.map(records, (record) => ({ delivery: record.id, runs: record.runIds })),
-          ),
+        const dedupeKey = `repair-${String(Math.floor(DateTime.toEpochMillis(now) / 60_000))}`;
+        const outcomes = yield* delivery.enqueueMany(
+          EffectArray.map(records, (record) => ({
+            delivery: record.id,
+            runs: record.runIds,
+            attempt: record.attempts,
+            dedupeKey,
+          })),
         );
-        return result._tag === "Success"
-          ? { delivered: dispatched.delivered + records.length, pending: dispatched.pending }
-          : { delivered: dispatched.delivered, pending: dispatched.pending + records.length };
+        const deliveredCount = EffectArray.filter(
+          outcomes,
+          (outcome) => outcome.status === "enqueued",
+        ).length;
+        const failedCount = outcomes.length - deliveredCount;
+        return {
+          delivered: dispatched.delivered + deliveredCount,
+          pending: dispatched.pending + failedCount,
+        };
       });
 
     const dispatchById = Effect.fnUntraced(function* (
@@ -114,13 +140,22 @@ export const LineupDispatcherLive = Layer.effect(
       if (record === undefined || record.status === "dispatched") {
         return "queued" as const;
       }
-      const yielded1 = yield* DateTime.now;
-      const claimed = yield* repository.claimDeliveries(yielded1, 1);
-      const target = EffectOption.getOrUndefined(
-        EffectArray.findFirst(claimed, (delivery) => delivery.id === record.id),
-      );
+      const now = yield* DateTime.now;
+      const target = yield* repository.claimDeliveryById(record.id, now);
       if (target === undefined) {
         return "queued" as const;
+      }
+      const blocked = yield* repository.blockedRunIds(target.runIds);
+      if (EffectArray.some(target.runIds, (runId) => blocked.has(runId))) {
+        yield* repository.finishDeliveries([
+          {
+            deliveryId: target.id,
+            attempts: target.attempts,
+            at: now,
+            outcome: "pending",
+          },
+        ]);
+        return "pending" as const;
       }
       return yield* deliverClaimed(target.id, target.attempts, target.runIds);
     });
@@ -130,21 +165,23 @@ export const LineupDispatcherLive = Layer.effect(
       attempts: number,
       runIds: ReadonlyArray<LineupRunId>,
     ) {
-      const result = yield* Effect.result(
-        delivery.enqueueMany([{ delivery: deliveryId, runs: runIds }]),
-      );
+      const outcomes = yield* delivery.enqueueMany([
+        { delivery: deliveryId, runs: runIds, attempt: attempts },
+      ]);
       const at = yield* DateTime.now;
-      if (result._tag === "Success") {
+      const outcome = outcomes[0];
+      if (outcome?.status === "enqueued") {
         yield* repository.finishDeliveries([{ deliveryId, attempts, at, outcome: "dispatched" }]);
         return "queued" as const;
       }
+      const errorTag = outcome?.status === "failed" ? outcome.error._tag : "lineup.delivery_failed";
       yield* repository.finishDeliveries([
-        { deliveryId, attempts, at, outcome: "pending", error: result.failure._tag },
+        { deliveryId, attempts, at, outcome: "pending", error: errorTag },
       ]);
       yield* Effect.annotateCurrentSpan({
         "lineup.delivery": deliveryId,
         "app.outcome": "failure",
-        "error.type": result.failure._tag,
+        "error.type": errorTag,
       });
       return "pending" as const;
     });

@@ -16,17 +16,27 @@ export const LineupDeliveryLocal = Layer.effect(
     const worker = yield* LineupWorker;
     return LineupDelivery.of({
       enqueueMany: (inputs) =>
-        worker
-          .deliver(
+        Effect.result(
+          worker.deliver(
             EffectArray.flatMap(inputs, (input) => {
               const flatMapped1 = input.runs;
               return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
             }),
-          )
-          .pipe(
-            Effect.asVoid,
-            Effect.mapError(() => LineupDeliveryFailed.make({ reason: "unavailable" })),
           ),
+        ).pipe(
+          Effect.map((result) =>
+            result._tag === "Success"
+              ? EffectArray.map(inputs, (input) => ({
+                  delivery: input.delivery,
+                  status: "enqueued" as const,
+                }))
+              : EffectArray.map(inputs, (input) => ({
+                  delivery: input.delivery,
+                  status: "failed" as const,
+                  error: LineupDeliveryFailed.make({ reason: "unavailable" }),
+                })),
+          ),
+        ),
     });
   }),
 );

@@ -656,6 +656,40 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
           .pipe(Effect.mapError(persistenceFailure));
       });
 
+      const releaseRuns = Effect.fn("TransactionPlanRepository.releaseRuns")(function* (
+        inputs: ReadonlyArray<{
+          readonly userId: UserId;
+          readonly team: TeamId;
+          readonly runClaim: string;
+          readonly at: DateTime.Utc;
+        }>,
+      ) {
+        const first = inputs[0];
+        if (first === undefined) {
+          return 0;
+        }
+        const at = DateTime.toDateUtc(first.at);
+        const predicates = EffectArray.map(inputs, (input) =>
+          and(
+            eq(transactionPlans.userId, input.userId),
+            eq(transactionPlans.teamId, input.team),
+            eq(transactionPlans.runClaim, input.runClaim),
+          ),
+        );
+        return yield* database
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const released = yield* tx
+                .update(transactionPlans)
+                .set({ runClaim: null, runClaimedAt: null, updatedAt: at })
+                .where(or(...predicates))
+                .returning({ teamId: transactionPlans.teamId });
+              return released.length;
+            }),
+          )
+          .pipe(Effect.mapError(persistenceFailure));
+      });
+
       const recordResult = Effect.fn("TransactionPlanRepository.recordResult")(function* (input: {
         readonly userId: UserId;
         readonly team: TeamId;
@@ -1326,6 +1360,7 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
         readRunByKey,
         claimRun,
         releaseRun,
+        releaseRuns,
         recordResult,
         settleMoves,
         releaseStaleRuns,

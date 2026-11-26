@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lte, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lte, ne, or } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Equal, Layer, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
@@ -22,7 +22,13 @@ import type {
   LineupTargetPeriod,
   LineupTrigger,
 } from "#contexts/connections/LineupRun.ts";
-import { anyOf, maxInsertRows, mutateRows, runningRunPredicate } from "#database/dbUtilities.ts";
+import {
+  addedToExcluded,
+  anyOf,
+  maxInsertRows,
+  mutateRows,
+  runningRunPredicate,
+} from "#database/dbUtilities.ts";
 import { retentionPolicy } from "#retention/RetentionPolicy.ts";
 import { chunked } from "#utilities/collections.ts";
 import { plan, snapshotOf } from "#utilities/machine.ts";
@@ -615,51 +621,57 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
               if (state._tag === "Uncertain" && state.writeIntent === undefined) {
                 return Option.none<ClaimedLineupRun>();
               }
-              const existingLease = yield* tx
-                .select()
-                .from(lineupTeamLeases)
-                .where(eq(lineupTeamLeases.teamId, record.teamId))
-                .limit(1)
-                .for("update");
-              const leaseRow = existingLease[0];
-              if (
-                leaseRow !== undefined &&
-                DateTime.toEpochMillis(DateTime.fromDateUnsafe(leaseRow.expiresAt)) >
-                  DateTime.toEpochMillis(now)
-              ) {
+              const conflictingRun = yield* tx
+                .select({ id: lineupRuns.id })
+                .from(lineupRuns)
+                .where(
+                  and(
+                    eq(lineupRuns.teamId, record.teamId),
+                    runningRunPredicate(lineupRuns),
+                    ne(lineupRuns.id, record.id),
+                  ),
+                )
+                .limit(1);
+              if (conflictingRun[0] !== undefined) {
                 return Option.none<ClaimedLineupRun>();
               }
 
               const attempt = record.attempts + 1;
               const yielded5 = yield* newId;
-              const lease: LineupLeaseRef = {
-                token: yield* Schema.decodeEffect(LineupId)(yielded5),
-                generation: (leaseRow?.generation ?? 0) + 1,
-              };
+              const token = yield* Schema.decodeEffect(LineupId)(yielded5);
               const expiresAt = DateTime.addDuration(now, lineupLeaseDurationMillis);
-              if (leaseRow === undefined) {
-                yield* tx.insert(lineupTeamLeases).values({
+              const acquired = yield* tx
+                .insert(lineupTeamLeases)
+                .values({
                   teamId: record.teamId,
                   userId: record.userId,
                   runId: record.id,
-                  token: lease.token,
-                  generation: lease.generation,
+                  token,
+                  generation: 1,
                   expiresAt: DateTime.toDateUtc(expiresAt),
                   updatedAt: DateTime.toDateUtc(now),
-                });
-              } else {
-                yield* tx
-                  .update(lineupTeamLeases)
-                  .set({
+                })
+                .onConflictDoUpdate({
+                  target: lineupTeamLeases.teamId,
+                  set: {
                     userId: record.userId,
                     runId: record.id,
-                    token: lease.token,
-                    generation: lease.generation,
+                    token,
+                    generation: addedToExcluded(lineupTeamLeases.generation),
                     expiresAt: DateTime.toDateUtc(expiresAt),
                     updatedAt: DateTime.toDateUtc(now),
-                  })
-                  .where(eq(lineupTeamLeases.teamId, record.teamId));
+                  },
+                  setWhere: lte(lineupTeamLeases.expiresAt, DateTime.toDateUtc(now)),
+                })
+                .returning({ generation: lineupTeamLeases.generation });
+              const leaseRow = acquired[0];
+              if (leaseRow === undefined) {
+                return Option.none<ClaimedLineupRun>();
               }
+              const lease: LineupLeaseRef = {
+                token,
+                generation: leaseRow.generation,
+              };
 
               const event = claimEvent(state, lease, attempt, now);
               const next = yield* planState(state, event.event);
@@ -1078,19 +1090,16 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
           return new Set<LineupRunId>();
         }
         const busy = yield* database
-          .selectDistinct({ teamId: lineupRuns.teamId })
+          .select({ id: lineupRuns.id, teamId: lineupRuns.teamId })
           .from(lineupRuns)
-          .where(
-            and(
-              anyOf(lineupRuns.teamId, teams),
-              runningRunPredicate(lineupRuns),
-              notInArray(lineupRuns.id, ids),
-            ),
-          );
-        const busyTeams = new Set(EffectArray.map(busy, (row) => row.teamId));
+          .where(and(anyOf(lineupRuns.teamId, teams), runningRunPredicate(lineupRuns)));
+        const activeByTeam = new Map(EffectArray.map(busy, (row) => [row.teamId, row.id]));
         return new Set(
           EffectArray.map(
-            EffectArray.filter(runs, (run) => busyTeams.has(run.teamId)),
+            EffectArray.filter(runs, (run) => {
+              const active = activeByTeam.get(run.teamId);
+              return active !== undefined && active !== run.id;
+            }),
             (run) => run.id,
           ),
         );
@@ -1151,6 +1160,65 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
                   ),
               });
               return updated;
+            }),
+          )
+          .pipe(
+            Effect.mapError((cause) =>
+              Schema.is(LineupPersistenceFailed)(cause)
+                ? cause
+                : LineupPersistenceFailed.make({ cause }),
+            ),
+          );
+
+      const claimDeliveryById = (
+        deliveryId: string,
+        now: DateTime.Utc,
+      ): Effect.Effect<LineupDeliveryRecord | undefined, LineupPersistenceFailed> =>
+        database
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              const staleBefore = DateTime.toDateUtc(
+                DateTime.subtractDuration(now, lineupDeliveryStaleMillis),
+              );
+              const candidates = yield* tx
+                .select({ id: lineupDeliveries.id })
+                .from(lineupDeliveries)
+                .where(
+                  and(
+                    eq(lineupDeliveries.id, deliveryId),
+                    or(
+                      eq(lineupDeliveries.status, "pending"),
+                      and(
+                        eq(lineupDeliveries.status, "dispatching"),
+                        lte(lineupDeliveries.updatedAt, staleBefore),
+                      ),
+                    ),
+                  ),
+                )
+                .limit(1)
+                .for("update");
+              const candidate = candidates[0];
+              if (candidate === undefined) {
+                return undefined;
+              }
+              const updated = yield* mutateRows(tx, lineupDeliveries, {
+                where: undefined,
+                ids: [candidate.id],
+                codec: LineupDeliveryRow,
+                plan: (locked) =>
+                  Effect.gen(function* () {
+                    const record = locked.get(candidate.id);
+                    if (record === undefined) {
+                      return [];
+                    }
+                    const next = yield* planDeliveryState(lineupDeliveryState(record), {
+                      _tag: "Claimed",
+                      at: now,
+                    });
+                    return [{ ...record, ...deliveryProjection(next) }];
+                  }),
+              });
+              return updated[0];
             }),
           )
           .pipe(
@@ -1279,7 +1347,13 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
                   eq(lineupRuns.status, "retry-wait"),
                   lte(lineupRuns.nextActionAt, DateTime.toDateUtc(now)),
                 ),
-                and(eq(lineupRuns.status, "uncertain"), isNull(lineupTeamLeases.teamId)),
+                and(
+                  eq(lineupRuns.status, "uncertain"),
+                  or(
+                    isNull(lineupTeamLeases.teamId),
+                    lte(lineupTeamLeases.expiresAt, DateTime.toDateUtc(now)),
+                  ),
+                ),
               ),
             )
             .limit(limit);
@@ -1487,6 +1561,7 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
         recordFailed,
         recordRetry,
         claimDeliveries,
+        claimDeliveryById,
         blockedRunIds,
         finishDeliveries,
         loadDelivery,
