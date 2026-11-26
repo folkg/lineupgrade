@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import { EffectString } from "#yahoo/stringTools.ts";
 
 import { Credentials, CredentialsFromSession } from "./credentials.ts";
+import { IntFromStringOrNumber, NumberFromStringOrNumber } from "./decode.ts";
 import type { YahooReadError } from "./errors.ts";
 import { Protocol, YahooProtocol } from "./protocol.ts";
 import { jsonResponse, recordingClient } from "./testSupportTest.ts";
@@ -258,3 +259,21 @@ it.effect("marks whether a refusal sentence came from a structured provider enve
     assert.strictEqual(raw.structured, false);
   });
 });
+
+it.effect("rejects empty or whitespace strings in numeric decoders", () =>
+  Effect.gen(function* () {
+    for (const invalid of ["", "   ", "-", "NaN"]) {
+      const intError = yield* Effect.flip(
+        Schema.decodeUnknownEffect(IntFromStringOrNumber)(invalid),
+      );
+      const numError = yield* Effect.flip(
+        Schema.decodeUnknownEffect(NumberFromStringOrNumber)(invalid),
+      );
+      assert.strictEqual(intError._tag, "SchemaError");
+      assert.strictEqual(numError._tag, "SchemaError");
+    }
+    assert.strictEqual(yield* Schema.decodeUnknownEffect(IntFromStringOrNumber)("0"), 0);
+    assert.strictEqual(yield* Schema.decodeUnknownEffect(IntFromStringOrNumber)("42"), 42);
+    assert.strictEqual(yield* Schema.decodeUnknownEffect(NumberFromStringOrNumber)("-3.5"), -3.5);
+  }),
+);

@@ -147,6 +147,28 @@ describe("lineup legality", () => {
     });
   });
 
+  it("reports ineligibility when a reserve-eligible player is placed in a disallowed reserve slot", () => {
+    const problem: LineupProblem = {
+      selectionBasis: basis,
+      availabilityTiers: tiers,
+      slots: [reserveSlot("IR", 1), reserveSlot("IR+", 1), benchSlot("BN", 1)],
+      players: [
+        player("dtd", {
+          selection: knownSelection(basis, 1),
+          reserveEligible: true,
+          reserveSlotIds: [slotId("IR+")],
+        }),
+      ],
+    };
+
+    expect(lineupViolations(problem, [assignment("dtd", "IR")])).toContainEqual({
+      reason: "player-ineligible-for-reserve",
+      playerId: playerId("dtd"),
+      slotId: slotId("IR"),
+    });
+    expect(isLegalLineup(problem, [assignment("dtd", "IR+")])).toBe(true);
+  });
+
   it("reports a violated lock", () => {
     const problem = problemWithTwoStartersAndBench();
 
@@ -471,6 +493,7 @@ function player(
     readonly availabilityTier?: AvailabilityTier;
     readonly positions?: ReadonlyArray<string>;
     readonly reserveEligible?: boolean;
+    readonly reserveSlotIds?: ReadonlyArray<SlotId>;
     readonly lockedSlotId?: SlotId;
     readonly currentSlotId?: SlotId;
   },
@@ -481,6 +504,7 @@ function player(
     availabilityTier: options.availabilityTier ?? willPlay,
     selection: options.selection,
     reserveEligible: options.reserveEligible ?? true,
+    ...(options.reserveSlotIds === undefined ? {} : { reserveSlotIds: options.reserveSlotIds }),
     lockedSlotId: options.lockedSlotId,
     currentSlotId: options.currentSlotId,
   };

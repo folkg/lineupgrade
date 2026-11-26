@@ -99,8 +99,9 @@ function unitsAtScale(value: Exact, scale: number): bigint {
 }
 
 function divideRoundHalfAwayFromZero(numerator: bigint, divisor: bigint): bigint {
-  const negative = numerator < 0n;
-  const magnitude = negative ? -numerator : numerator;
-  const quotient = (magnitude * 2n + divisor) / (divisor * 2n);
+  const negative = numerator < 0n !== divisor < 0n;
+  const absNumerator = numerator < 0n ? -numerator : numerator;
+  const absDivisor = divisor < 0n ? -divisor : divisor;
+  const quotient = (absNumerator * 2n + absDivisor) / (absDivisor * 2n);
   return negative ? -quotient : quotient;
 }

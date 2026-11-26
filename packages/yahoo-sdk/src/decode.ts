@@ -5,6 +5,11 @@ import { EffectString } from "#yahoo/stringTools.ts";
 
 import { YahooParseError } from "./errors.ts";
 
+function parseNumericString(value: string): number {
+  const trimmed = EffectString.trim(value);
+  return trimmed.length === 0 ? Number.NaN : Number(trimmed);
+}
+
 export const IntFromStringOrNumber: Schema.Codec<number, number | string> = Schema.Union([
   Schema.Finite,
   Schema.String,
@@ -12,7 +17,7 @@ export const IntFromStringOrNumber: Schema.Codec<number, number | string> = Sche
   Schema.decodeTo(
     Schema.Int,
     SchemaTransformation.transform({
-      decode: (value) => (typeof value === "number" ? value : Number(value)),
+      decode: (value) => (typeof value === "number" ? value : parseNumericString(value)),
       encode: (value) => value,
     }),
   ),
@@ -25,7 +30,7 @@ export const NumberFromStringOrNumber: Schema.Codec<number, number | string> = S
   Schema.decodeTo(
     Schema.Finite,
     SchemaTransformation.transform({
-      decode: (value) => (typeof value === "number" ? value : Number(value)),
+      decode: (value) => (typeof value === "number" ? value : parseNumericString(value)),
       encode: (value) => value,
     }),
   ),

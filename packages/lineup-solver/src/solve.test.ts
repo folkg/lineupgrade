@@ -914,6 +914,29 @@ describe("lineup refusals", () => {
       playerIds: [playerId("ineligible")],
     });
   });
+
+  it("keeps higher total value ahead of combined lower-priority tie-breaks", () => {
+    const problem = lineupProblem(
+      [
+        startingSlot("S1", 1, "optional", ["A"], { preferred: true }),
+        startingSlot("S2", 1, "optional", ["B"], { preferred: true }),
+        startingSlot("S3", 1, "optional", ["C"]),
+        benchSlot("BN1", 2, { kind: "any" }, false),
+        benchSlot("BN2", 2, { kind: "any" }, true),
+      ],
+      [
+        player("p1", 1, { positions: ["A"], currentSlotId: slotId("BN1") }),
+        player("p2", 0, { positions: ["A", "B"], currentSlotId: slotId("S1") }),
+        player("p3", 0, { positions: ["B"], currentSlotId: slotId("S2") }),
+        player("p4", 0, { positions: ["C"], currentSlotId: slotId("S3") }),
+      ],
+    );
+
+    const plan = planFrom(solveLineup(problem));
+
+    expect(plan.totalSelectionValue).toBe(1);
+    expect(isLegalPlan(problem, plan)).toBe(true);
+  });
 });
 
 function lineupProblem(
@@ -929,6 +952,7 @@ function startingSlot(
   capacity: number,
   requirement: "required" | "optional",
   positions: ReadonlyArray<string>,
+  options: { readonly preferred?: boolean; readonly vacant?: boolean } = {},
 ): StartingSlot {
   return {
     kind: "starting",
@@ -936,6 +960,8 @@ function startingSlot(
     capacity,
     requirement,
     eligibility: { kind: "positions", positions },
+    ...(options.preferred === undefined ? {} : { preferred: options.preferred }),
+    ...(options.vacant === undefined ? {} : { vacant: options.vacant }),
   };
 }
 
@@ -943,8 +969,15 @@ function benchSlot(
   id: string,
   capacity: number,
   eligibility: SlotEligibility = { kind: "any" },
+  vacant?: boolean,
 ): BenchSlot {
-  return { kind: "bench", id: slotId(id), capacity, eligibility };
+  return {
+    kind: "bench",
+    id: slotId(id),
+    capacity,
+    eligibility,
+    ...(vacant === undefined ? {} : { vacant }),
+  };
 }
 
 function reserveSlot(

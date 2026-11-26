@@ -4,6 +4,7 @@ import {
   addExact,
   clampExact,
   compareExact,
+  divideByInteger,
   exactFromInteger,
   exactToUnits,
   multiplyExact,
@@ -51,5 +52,14 @@ describe("exact decimals", () => {
     expect(() => parseExact("1.")).toThrow(/plain decimal/u);
     expect(() => parseExact(" 1")).toThrow(/plain decimal/u);
     expect(() => parseExact("1,5")).toThrow(/plain decimal/u);
+  });
+
+  it("divides exact values with positive and negative divisors rounding half away from zero", () => {
+    expect(divideByInteger(parseExact("5"), 2n, 0)).toEqual(parseExact("3"));
+    expect(divideByInteger(parseExact("5"), -2n, 0)).toEqual(parseExact("-3"));
+    expect(divideByInteger(parseExact("-5"), -2n, 0)).toEqual(parseExact("3"));
+    expect(divideByInteger(parseExact("1"), -2n, 0)).toEqual(parseExact("-1"));
+    expect(divideByInteger(parseExact("1"), -2n, 1)).toEqual(parseExact("-0.5"));
+    expect(() => divideByInteger(parseExact("1"), 0n, 0)).toThrow(/zero/u);
   });
 });

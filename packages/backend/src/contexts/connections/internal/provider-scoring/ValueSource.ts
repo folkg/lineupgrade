@@ -170,7 +170,8 @@ function rankScoreOf(
       return [];
     }
     const positionScore = divideByInteger(playersInLeague, BigInt(rank.rank), rankRatioScale);
-    return [minExact(positionScore, parseExact(String(weight / 5)))];
+    const weightCap = divideByInteger(exactFromInteger(BigInt(weight)), 5n, rankRatioScale);
+    return [minExact(positionScore, weightCap)];
   });
   return multiplyExact(EffectArray.reduce(capped, exactFromInteger(0n), addExact), rankScoreScale);
 }

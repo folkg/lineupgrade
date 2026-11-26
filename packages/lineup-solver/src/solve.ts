@@ -341,22 +341,18 @@ function costScale(
 ): CostScale {
   const canonicalBase = BigInt(unitCount + 1);
   const largestCanonicalWeight = playerCount === 0 ? 0n : canonicalBase ** BigInt(playerCount - 1);
-  const canonicalMax = BigInt(playerCount * (unitCount - 1)) * largestCanonicalWeight;
+  const canonicalMax = BigInt(playerCount * Math.max(0, unitCount - 1)) * largestCanonicalWeight;
   const vacancyWeight = canonicalMax + 1n;
-  const changeWeight = BigInt(playerCount) * vacancyWeight + canonicalMax + 1n;
-  const occupancyWeight = BigInt(playerCount) * changeWeight + canonicalMax + 1n;
-  const preferenceWeight =
-    BigInt(unitCount) * occupancyWeight + BigInt(playerCount) * changeWeight + canonicalMax + 1n;
-  const valueWeight =
-    BigInt(unitCount) * preferenceWeight + BigInt(playerCount) * changeWeight + canonicalMax + 1n;
-  const valueBound = BigInt(unitCount) * BigInt(maxAbsValue) * valueWeight;
-  const belowTierBound =
-    valueBound +
-    BigInt(unitCount) * preferenceWeight +
-    BigInt(unitCount) * occupancyWeight +
-    BigInt(unitCount) * changeWeight +
-    BigInt(playerCount) * vacancyWeight +
-    canonicalMax;
+  const afterVacancy = canonicalMax + BigInt(playerCount) * vacancyWeight;
+  const changeWeight = afterVacancy + 1n;
+  const afterChange = afterVacancy + BigInt(playerCount) * changeWeight;
+  const occupancyWeight = afterChange + 1n;
+  const afterOccupancy = afterChange + BigInt(unitCount) * occupancyWeight;
+  const preferenceWeight = afterOccupancy + 1n;
+  const afterPreference = afterOccupancy + BigInt(unitCount) * preferenceWeight;
+  const valueWeight = afterPreference + 1n;
+  const valueBound = 2n * BigInt(unitCount) * BigInt(maxAbsValue) * valueWeight;
+  const belowTierBound = afterPreference + valueBound;
   const tierWeights: Array<bigint> = [];
   let lowerBound = belowTierBound;
   for (let rank = tierCount - 1; rank >= 0; rank -= 1) {

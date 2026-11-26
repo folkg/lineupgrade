@@ -261,7 +261,11 @@ function assignmentViolations(
         slotId: slot.id,
       });
     }
-    if (slot.kind === "reserve" && !player.reserveEligible) {
+    if (
+      slot.kind === "reserve" &&
+      (!player.reserveEligible ||
+        (player.reserveSlotIds !== undefined && !player.reserveSlotIds.includes(slot.id)))
+    ) {
       violations.push({
         reason: "player-ineligible-for-reserve",
         playerId: player.id,
