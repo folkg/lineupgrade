@@ -1452,6 +1452,11 @@ it("accepts a pure lineup-solver module that imports only its assignment depende
 
 it.each([
   [
+    "a backend module",
+    'export { value } from "@lineupkeep/backend/auth/User";',
+    "packages/backend/src/contexts/auth/User.ts",
+  ],
+  [
     "an application contract",
     'export { value } from "@lineupkeep/backend/auth/User";',
     "packages/backend/src/contexts/auth/User.ts",
@@ -1469,6 +1474,32 @@ it.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("lineup-solver-is-pure");
+});
+
+it("matches hoisted relative node_modules paths for pure and provisioning rules", async () => {
+  const { default: configuration } = await import("#repo/.dependency-cruiser.ts");
+  const findRule = (name: string): ReadonlyArray<RegExp> => {
+    const rule = configuration.forbidden.find((entry) => entry.name === name);
+    if (rule === undefined || !("path" in rule.to) || !Array.isArray(rule.to.path)) {
+      throw new Error(`Missing array rule ${name}`);
+    }
+    return rule.to.path.map((pattern) => new RegExp(pattern, "u"));
+  };
+  const matchesAny = (patterns: ReadonlyArray<RegExp>, candidate: string): boolean =>
+    patterns.some((pattern) => pattern.test(candidate));
+
+  expect(matchesAny(findRule("lineup-solver-is-pure"), "node_modules/effect/dist/Array.js")).toBe(
+    true,
+  );
+  expect(
+    matchesAny(findRule("provider-scoring-is-self-contained"), "node_modules/effect/dist/Array.js"),
+  ).toBe(true);
+  expect(
+    matchesAny(
+      findRule("application-independent-of-provisioning"),
+      "node_modules/alchemy/index.js",
+    ),
+  ).toBe(true);
 });
 
 it.each([

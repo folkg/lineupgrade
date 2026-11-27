@@ -1,38 +1,27 @@
 import { antipattern, correctness, effectNative, strict, style } from "@effect/tsgo/oxlint-presets";
-import { Array as EffectArray } from "effect";
 import { defineConfig } from "oxlint";
 import type { OxlintOverride } from "oxlint";
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined {
-  return value === undefined || value === null ? undefined : f(value);
-}
 
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
-
-const implicitGlobals: GlobalRestriction[] = EffectArray.map(
-  ["event", "length", "stop", "toString", "alert", "origin", "status"],
-  (name) => ({
-    name,
-    message: `Implicit global ${name} can hide a missing local binding; declare an explicit local value or qualify intentional platform access with globalThis.`,
-  }),
-);
+const implicitGlobals: GlobalRestriction[] = [
+  "event",
+  "length",
+  "stop",
+  "toString",
+  "alert",
+  "origin",
+  "status",
+].map((name) => ({
+  name,
+  message: `Implicit global ${name} can hide a missing local binding; declare an explicit local value or qualify intentional platform access with globalThis.`,
+}));
 
 const sqlImports: ImportPolicy = {
   paths: [
     {
       name: "drizzle-orm",
-      importNames: ["inArray"],
+      importNames: ["inArray", "notInArray"],
       message:
-        "ID-list predicates must use one bind parameter; import anyOf from database/dbUtilities.ts instead of inArray.",
+        "ID-list predicates must use one bind parameter; import anyOf from database/dbUtilities.ts instead of inArray or notInArray.",
     },
     {
       name: "drizzle-orm",
@@ -113,11 +102,6 @@ const universalImports: ImportPolicy = {
         "Direct cache access bypasses single-flight data flow; read with useQuery, write with mutationOptions, and leave other cache operations to routes (.agents/skills/web-interactions/references/data-flow.md).",
     },
     {
-      name: "effect",
-      message:
-        "Effect in browser or universal modules crosses the execution boundary; delegate through a Remote and server function to an apps/web/src/server implementation.",
-    },
-    {
       name: "drizzle-orm",
       message:
         "Drizzle in browser or universal modules exposes persistence; call a Remote and server function backed by an owned backend repository instead.",
@@ -146,9 +130,16 @@ const universalImports: ImportPolicy = {
   ],
   patterns: [
     {
-      group: ["effect/*", "@effect/*"],
+      group: [
+        "@effect/platform-node",
+        "@effect/platform-node/*",
+        "@effect/platform-node-shared",
+        "@effect/platform-node-shared/*",
+        "@effect/sql-*",
+        "@effect/vitest",
+      ],
       message:
-        "Effect in browser or universal modules crosses the execution boundary; delegate through a Remote and server function to an apps/web/src/server implementation.",
+        "Node, SQL, and test Effect packages cross the browser execution boundary; keep Effect UI and core effect in browser modules and delegate platform or persistence work to apps/web/src/server.",
     },
     {
       group: ["drizzle-orm/*", "drizzle-kit/*"],
@@ -271,25 +262,22 @@ const persistenceProperties: PropertyRestriction[] = [
 
 const workflowMessage =
   "Ambient APIs make workflow transitions nondeterministic; read platform values in a use*.ts controller and pass them as event data.";
-const workflowGlobals: GlobalRestriction[] = EffectArray.map(
-  [
-    "window",
-    "document",
-    "navigator",
-    "location",
-    "history",
-    "localStorage",
-    "sessionStorage",
-    "fetch",
-    "crypto",
-    "Date",
-    "setTimeout",
-    "setInterval",
-    "queueMicrotask",
-    "requestAnimationFrame",
-  ],
-  (name) => ({ name, message: workflowMessage }),
-);
+const workflowGlobals: GlobalRestriction[] = [
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "history",
+  "localStorage",
+  "sessionStorage",
+  "fetch",
+  "crypto",
+  "Date",
+  "setTimeout",
+  "setInterval",
+  "queueMicrotask",
+  "requestAnimationFrame",
+].map((name) => ({ name, message: workflowMessage }));
 
 const correctnessRules = {
   "repository/package-imports": "error",
@@ -485,15 +473,15 @@ const correctnessRules = {
   ],
   "solid/self-closing-comp": "error",
   "solid/style-prop": "error",
-  "effecttsgo/schema-sync": "error",
-  "effecttsgo/missing-concurrency-option": "error",
-  "effecttsgo/global-json-in-effect": "error",
-  "effecttsgo/prefer-effect-array": "error",
-  "effecttsgo/global-json": "error",
-  "effecttsgo/prefer-effect-string": "error",
 } satisfies Rules;
 
-const disabledEffectRules = new Set(["effecttsgo/api-stability-leak"]);
+const disabledEffectRules = new Set([
+  "effecttsgo/api-stability-leak",
+  "effecttsgo/prefer-effect-array",
+  "effecttsgo/prefer-effect-string",
+  "effecttsgo/prefer-effect-record",
+  "effecttsgo/global-json",
+]);
 
 const pendingEffectRules = new Set<string>();
 
@@ -507,7 +495,7 @@ const presetRules = {
 };
 
 const effectRules = Object.fromEntries(
-  EffectArray.map(Object.keys(presetRules), (rule) => [
+  Object.keys(presetRules).map((rule) => [
     rule,
     disabledEffectRules.has(rule) || pendingEffectRules.has(rule) ? "off" : "error",
   ]),
@@ -529,6 +517,19 @@ const tests = ["**/*.test.{ts,tsx}"];
 const lineupPure = [
   "packages/lineup-solver/src/**/*.ts",
   "packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts",
+];
+const lineupPureProperties: PropertyRestriction[] = [
+  {
+    object: "Math",
+    property: "random",
+    message:
+      "Lineup calculation must remain deterministic; pass randomness from outside the calculation.",
+  },
+  {
+    object: "performance",
+    property: "now",
+    message: "Lineup calculation must not read the clock; pass the current period from the caller.",
+  },
 ];
 const nodeTransport = ["packages/backend/src/runtime/public-internet/transport/node/**/*.ts"];
 const hostedBrowserShell = [
@@ -553,18 +554,17 @@ const transportTests = ["packages/backend/src/runtime/public-internet/transport/
 const timing = ["apps/web/src/browser/timing/**"];
 const timerMessage =
   "Timers obscure request completion and recovery; wait on Query, router state, or onSettled instead, or use a named helper in browser/timing/.";
-const timerGlobals = EffectArray.map(["setTimeout", "setInterval"], (name) => ({
+const timerGlobals = ["setTimeout", "setInterval"].map((name) => ({
   name,
   message: timerMessage,
 }));
-const timerProperties = EffectArray.flatMap(["window", "globalThis", "self"], (object) => {
-  const flatMapped1 = EffectArray.map(timerGlobals, ({ name, message }) => ({
+const timerProperties = ["window", "globalThis", "self"].flatMap((object) =>
+  timerGlobals.map(({ name, message }) => ({
     object,
     property: name,
     message,
-  }));
-  return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-});
+  })),
+);
 export default defineConfig({
   options: { typeAware: true, typeCheck: true, maxWarnings: 0 },
   plugins: ["typescript", "unicorn", "oxc", "effecttsgo", "jsx-a11y"],
@@ -596,6 +596,7 @@ export default defineConfig({
     { files: source, env: { node: false, browser: true } },
     { files: ["packages/hosted-browser/src/browser.ts"], env: { browser: true, node: true } },
     { files: server, env: { browser: false, node: true } },
+    { files: protocols, env: { browser: false, node: true } },
     { files: ["e2e/**/*.ts"], env: { browser: true, node: true } },
     {
       files: ["e2e/scenarios/**/*.ts", "e2e/scratch/**/*.ts"],
@@ -658,20 +659,7 @@ export default defineConfig({
             message: "Lineup calculation must not log; yield a plan or a named refusal.",
           },
         ]),
-        ...properties([
-          {
-            object: "Math",
-            property: "random",
-            message:
-              "Lineup calculation must remain deterministic; pass randomness from outside the calculation.",
-          },
-          {
-            object: "performance",
-            property: "now",
-            message:
-              "Lineup calculation must not read the clock; pass the current period from the caller.",
-          },
-        ]),
+        ...properties(lineupPureProperties),
       },
     },
     {
@@ -680,6 +668,16 @@ export default defineConfig({
     },
     {
       files: ["packages/backend/src/contexts/**/*.ts"],
+      excludeFiles: ["packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts"],
+      rules: properties(backendProperties, persistenceProperties),
+    },
+    {
+      files: ["packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts"],
+      excludeFiles: tests,
+      rules: properties(backendProperties, persistenceProperties, lineupPureProperties),
+    },
+    {
+      files: ["packages/backend/src/contexts/connections/internal/provider-scoring/**/*.test.ts"],
       rules: properties(backendProperties, persistenceProperties),
     },
     {
@@ -690,11 +688,9 @@ export default defineConfig({
     {
       files: primitives,
       rules: imports({
-        paths: optionalArrayValue(universalImports.paths, (value) =>
-          EffectArray.filter(value, (restriction) => restriction.name !== "@solidjs/web"),
-        ),
-        patterns: optionalArrayValue(universalImports.patterns, (value) =>
-          EffectArray.filter(value, (restriction) => !restriction.group.includes("@kobalte/core")),
+        paths: universalImports.paths?.filter((restriction) => restriction.name !== "@solidjs/web"),
+        patterns: universalImports.patterns?.filter(
+          (restriction) => !restriction.group.includes("@kobalte/core"),
         ),
       }),
     },
@@ -756,21 +752,21 @@ export default defineConfig({
         "no-restricted-imports": [
           "error",
           {
-            paths: optionalArrayValue(sqlImports.paths, (value) =>
-              EffectArray.map(value, (policy) => ({
-                ...policy,
-                importNames: optionalArrayValue(policy.importNames, (value) =>
-                  EffectArray.filter(value, (name) => name !== "sql"),
-                ),
-              })),
-            ),
+            paths: sqlImports.paths?.map((policy) => ({
+              ...policy,
+              importNames: policy.importNames?.filter((name) => name !== "sql"),
+            })),
             patterns: sqlImports.patterns,
           },
         ],
         ...properties(backendProperties, persistenceProperties),
       },
     },
-    { files: [...backend, ...server, "apps/web/src/server-functions/**/*.ts"], rules: effectRules },
+    {
+      files: [...backend, ...server, "apps/web/src/server-functions/**/*.ts"],
+      excludeFiles: ["packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts"],
+      rules: effectRules,
+    },
     {
       files: ["packages/backend/src/contexts/*/*Limits.ts"],
       rules: { "repository/literal-limits": "error" },
@@ -850,17 +846,13 @@ export default defineConfig({
         ...properties(
           timerProperties,
           [{ object: "Math", property: "random", message: workflowMessage }],
-          EffectArray.flatMap(["globalThis", "window", "self"], (object) => {
-            const flatMapped2 = EffectArray.map(
-              [...EffectArray.map(workflowGlobals, ({ name }) => name), "Math"],
-              (property) => ({
-                object,
-                property,
-                message: workflowMessage,
-              }),
-            );
-            return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-          }),
+          ["globalThis", "window", "self"].flatMap((object) =>
+            [...workflowGlobals.map(({ name }) => name), "Math"].map((property) => ({
+              object,
+              property,
+              message: workflowMessage,
+            })),
+          ),
         ),
       },
     },
@@ -876,23 +868,8 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/hosted-browser/src/browser.ts"],
+      files: ["packages/collections/src/**/*.ts", "packages/yahoo-sdk/src/stringTools.ts"],
       rules: {
-        "effecttsgo/prefer-effect-string": "off",
-      },
-    },
-    {
-      files: [
-        "packages/collections/src/**/*.ts",
-        "packages/yahoo-sdk/src/stringTools.ts",
-        "tools/local-stack/stringTools.ts",
-        "scripts/lintPlugin.ts",
-        "packages/backend/scripts/check-table-ownership.ts",
-      ],
-      rules: {
-        "effecttsgo/prefer-effect-array": "off",
-        "effecttsgo/prefer-effect-string": "off",
-        "effecttsgo/global-json": "off",
         "typescript/no-unsafe-type-assertion": "off",
       },
     },
@@ -912,9 +889,9 @@ export default defineConfig({
             paths: [
               {
                 name: "drizzle-orm",
-                importNames: ["inArray"],
+                importNames: ["inArray", "notInArray"],
                 message:
-                  "ID-list predicates must use one bind parameter; import anyOf from database/dbUtilities.ts instead of inArray.",
+                  "ID-list predicates must use one bind parameter; import anyOf from database/dbUtilities.ts instead of inArray or notInArray.",
               },
             ],
           },
@@ -932,10 +909,7 @@ export default defineConfig({
         "no-restricted-properties": [
           "error",
           ...backendProperties,
-          ...EffectArray.filter(
-            persistenceProperties,
-            (restriction) => restriction.property !== "execute",
-          ),
+          ...persistenceProperties.filter((restriction) => restriction.property !== "execute"),
         ],
       },
     },
@@ -963,14 +937,8 @@ function imports(...policies: ImportPolicy[]): Rules {
     "no-restricted-imports": [
       "error",
       {
-        paths: EffectArray.flatMap([sqlImports, ...policies], (policy) => {
-          const flatMapped3 = policy.paths ?? [];
-          return arrayValueIsArray(flatMapped3) ? flatMapped3 : [flatMapped3];
-        }),
-        patterns: EffectArray.flatMap([sqlImports, ...policies], (policy) => {
-          const flatMapped4 = policy.patterns ?? [];
-          return arrayValueIsArray(flatMapped4) ? flatMapped4 : [flatMapped4];
-        }),
+        paths: [sqlImports, ...policies].flatMap((policy) => policy.paths ?? []),
+        patterns: [sqlImports, ...policies].flatMap((policy) => policy.patterns ?? []),
       },
     ],
   };

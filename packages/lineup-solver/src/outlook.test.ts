@@ -1,4 +1,3 @@
-import { Array as EffectArray, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { projectLineupOutlook } from "./outlook.ts";
@@ -57,18 +56,12 @@ describe("forward lineup outlook", () => {
       playing: 12,
       open: 0,
     });
-    expect(EffectArray.map(result.periods[0]?.sittingWithGame ?? [], (entry) => entry.key)).toEqual(
-      ["bench"],
-    );
+    expect((result.periods[0]?.sittingWithGame ?? []).map((entry) => entry.key)).toEqual(["bench"]);
     expect(result.periods[1]?.totals).toMatchObject({ playing: 6, open: 6 });
-    expect(
-      Option.getOrUndefined(EffectArray.findFirst(result.players, (entry) => entry.key === "bench"))
-        ?.games,
-    ).toEqual([{ date: saturday, opponent: "A", home: true, fitsStartingSlot: false }]);
-    expect(
-      Option.getOrUndefined(EffectArray.findFirst(result.players, (entry) => entry.key === "bench"))
-        ?.gamesThatFit,
-    ).toBe(0);
+    expect(result.players.find((entry) => entry.key === "bench")?.games).toEqual([
+      { date: saturday, opponent: "A", home: true, fitsStartingSlot: false },
+    ]);
+    expect(result.players.find((entry) => entry.key === "bench")?.gamesThatFit).toBe(0);
   });
 
   it("separates occupied no-game places, empty places, and unknown game days", () => {
@@ -82,14 +75,10 @@ describe("forward lineup outlook", () => {
       open: 12,
       empty: 11,
     });
-    expect(EffectArray.map(result.periods[0]?.unknownGameDays ?? [], (entry) => entry.key)).toEqual(
-      ["unknown"],
-    );
-    expect(
-      Option.getOrUndefined(
-        EffectArray.findFirst(result.players, (entry) => entry.key === "unknown"),
-      )?.unknownPeriods,
-    ).toBe(2);
+    expect((result.periods[0]?.unknownGameDays ?? []).map((entry) => entry.key)).toEqual([
+      "unknown",
+    ]);
+    expect(result.players.find((entry) => entry.key === "unknown")?.unknownPeriods).toBe(2);
   });
 
   it("applies a move effective on the first day before fitting that day", () => {
@@ -110,12 +99,8 @@ describe("forward lineup outlook", () => {
         },
       ],
     );
-    expect(EffectArray.map(result.periods[0]?.players ?? [], (entry) => entry.key)).toEqual([
-      "added",
-    ]);
-    expect(EffectArray.map(result.periods[1]?.players ?? [], (entry) => entry.key)).toEqual([
-      "added",
-    ]);
+    expect((result.periods[0]?.players ?? []).map((entry) => entry.key)).toEqual(["added"]);
+    expect((result.periods[1]?.players ?? []).map((entry) => entry.key)).toEqual(["added"]);
     expect(result.periods[0]?.moves[0]?.conditional).toBe(true);
     expect(result.moves.applied).toEqual(["move"]);
   });
@@ -138,12 +123,8 @@ describe("forward lineup outlook", () => {
         },
       ],
     );
-    expect(EffectArray.map(result.periods[0]?.players ?? [], (entry) => entry.key)).toEqual([
-      "old",
-    ]);
-    expect(EffectArray.map(result.periods[1]?.players ?? [], (entry) => entry.key)).toEqual([
-      "added",
-    ]);
+    expect((result.periods[0]?.players ?? []).map((entry) => entry.key)).toEqual(["old"]);
+    expect((result.periods[1]?.players ?? []).map((entry) => entry.key)).toEqual(["added"]);
     expect(result.periods[0]?.moves).toEqual([]);
     expect(result.periods[1]?.moves[0]?.effectiveDate).toBe(sunday);
   });
@@ -168,14 +149,12 @@ describe("forward lineup outlook", () => {
         { ...base, id: "fallback", effectiveDate: sunday, fallback: true },
       ],
     );
-    expect(EffectArray.map(result.moves.unapplied, (move) => move.move)).toEqual([
+    expect(result.moves.unapplied.map((move) => move.move)).toEqual([
       "undated",
       "illegal",
       "fallback",
     ]);
-    expect(EffectArray.map(result.periods[1]?.players ?? [], (entry) => entry.key)).toEqual([
-      "old",
-    ]);
+    expect((result.periods[1]?.players ?? []).map((entry) => entry.key)).toEqual(["old"]);
   });
 
   it("fits a G position with the same starting-slot rules", () => {
@@ -197,10 +176,7 @@ describe("forward lineup outlook", () => {
     ]);
     expect(result.periods[0]?.totals.playing).toBe(1);
     expect(result.periods[0]?.sittingWithGame).toEqual([]);
-    expect(
-      Option.getOrUndefined(EffectArray.findFirst(result.players, (row) => row.key === "playing"))
-        ?.gamesThatFit,
-    ).toBe(1);
+    expect(result.players.find((row) => row.key === "playing")?.gamesThatFit).toBe(1);
   });
 
   it("keeps a reserve player with a game out of the sitting list", () => {

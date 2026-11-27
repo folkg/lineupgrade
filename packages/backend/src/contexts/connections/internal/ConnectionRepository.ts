@@ -1,5 +1,5 @@
 import { EffectString } from "@lineupkeep/collections";
-import { and, asc, eq, getTableColumns, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, not, or } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
@@ -1007,7 +1007,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
                   .update(providerTeams)
                   .set({ availability: "unavailable", updatedAt: atDate })
                   .where(
-                    keys.length === 0
+                    !EffectArray.isReadonlyArrayNonEmpty(keys)
                       ? and(
                           eq(providerTeams.userId, userId),
                           eq(providerTeams.connectionId, connectionId),
@@ -1015,7 +1015,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
                       : and(
                           eq(providerTeams.userId, userId),
                           eq(providerTeams.connectionId, connectionId),
-                          notInArray(providerTeams.providerTeamKey, keys),
+                          not(anyOf(providerTeams.providerTeamKey, keys)),
                         ),
                   );
               }

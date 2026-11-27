@@ -1,5 +1,3 @@
-import { jsonString } from "@lineupkeep/collections";
-import { Array as EffectArray } from "effect";
 import { munkres } from "munkres";
 
 import {
@@ -28,8 +26,7 @@ export function solveLineup(problem: LineupProblem): LineupSolveResult {
   if (lockRefusal !== undefined) {
     return { kind: "refusal", refusal: lockRefusal };
   }
-  const leftWithoutSlot = EffectArray.filter(
-    base.players,
+  const leftWithoutSlot = base.players.filter(
     (player) =>
       player.mayBeLeftInPlace === true &&
       player.currentSlotId === undefined &&
@@ -58,14 +55,13 @@ export function solveLineup(problem: LineupProblem): LineupSolveResult {
         problem,
         prepared,
         [],
-        EffectArray.map(prepared.leftWithoutSlot, (player) => player.id),
+        prepared.leftWithoutSlot.map((player) => player.id),
       ),
     };
   }
-  const unplaceablePlayerIds = EffectArray.map(
-    EffectArray.filter(prepared.players, (player) => !hasLegalUnit(prepared, player)),
-    (player) => player.id,
-  );
+  const unplaceablePlayerIds = prepared.players
+    .filter((player) => !hasLegalUnit(prepared, player))
+    .map((player) => player.id);
   if (unplaceablePlayerIds.length > 0) {
     return {
       kind: "refusal",
@@ -85,8 +81,7 @@ export function solveLineup(problem: LineupProblem): LineupSolveResult {
   if (pairs.length !== matrix.costs.length) {
     throw new Error("The assignment solver did not return a complete matching.");
   }
-  const hasForbiddenEdge = EffectArray.some(
-    pairs,
+  const hasForbiddenEdge = pairs.some(
     ([row, column]) => matrix.costs[row]?.[column] === matrix.forbiddenCost,
   );
   if (hasForbiddenEdge) {
@@ -96,7 +91,7 @@ export function solveLineup(problem: LineupProblem): LineupSolveResult {
   const plan = buildPlan(problem, prepared, placed.assignments, placed.leftInPlace);
   const violations = planViolations(problem, plan);
   if (violations.length > 0) {
-    throw new Error(`The lineup solver produced an invalid plan: ${jsonString(violations)}`);
+    throw new Error(`The lineup solver produced an invalid plan: ${JSON.stringify(violations)}`);
   }
   return { kind: "plan", plan };
 }
@@ -153,7 +148,7 @@ function validateProblem(problem: LineupProblem): void {
 function prepareProblem(problem: LineupProblem): ProblemBase {
   const players = [...problem.players].sort((left, right) => compareText(left.id, right.id));
   const slots = [...problem.slots].sort((left, right) => compareText(left.id, right.id));
-  const slotsById = new Map(EffectArray.map(slots, (slot) => [slot.id, slot]));
+  const slotsById = new Map(slots.map((slot) => [slot.id, slot]));
   const lockedBySlot = new Map<SlotId, Array<RosterPlayer>>();
   for (const player of players) {
     if (player.lockedSlotId === undefined) {
@@ -203,7 +198,7 @@ function findLockRefusal(base: ProblemBase): LineupRefusal | undefined {
         reason: "lock-capacity-exceeded",
         slotId: slot.id,
         capacity: slot.capacity,
-        playerIds: EffectArray.map(locked, (player) => player.id),
+        playerIds: locked.map((player) => player.id),
       };
     }
   }
@@ -229,49 +224,40 @@ function buildUnits(base: ProblemBase): ReadonlyArray<SlotUnit> {
 function hasLegalUnit(prepared: PreparedProblem, player: RosterPlayer): boolean {
   return (
     canBeLeftWithoutSlot(prepared, player) ||
-    EffectArray.some(prepared.units, (unit) => playerAllowedOnUnit(player, unit))
+    prepared.units.some((unit) => playerAllowedOnUnit(player, unit))
   );
 }
 function canBeLeftWithoutSlot(prepared: PreparedProblem, player: RosterPlayer): boolean {
-  return EffectArray.some(prepared.leftWithoutSlot, (held) => held.id === player.id);
+  return prepared.leftWithoutSlot.some((held) => held.id === player.id);
 }
 function findUnusableSelectionRefusal(prepared: PreparedProblem): LineupRefusal | undefined {
-  const playerIds = EffectArray.map(
-    EffectArray.filter(
-      EffectArray.filter(prepared.players, (player) => player.selection.kind === "unusable"),
-      (player) => !canBeBenched(prepared, player) || requiredSlotDependsOn(prepared, player),
-    ),
-    (player) => player.id,
-  );
+  const playerIds = prepared.players
+    .filter((player) => player.selection.kind === "unusable")
+    .filter((player) => !canBeBenched(prepared, player) || requiredSlotDependsOn(prepared, player))
+    .map((player) => player.id);
   return playerIds.length === 0 ? undefined : { reason: "unusable-selection-value", playerIds };
 }
 function canStart(prepared: PreparedProblem, player: RosterPlayer): boolean {
-  return EffectArray.some(
-    prepared.units,
+  return prepared.units.some(
     (unit) => isStartingSlot(unit.slot) && playerAllowedOnUnit(player, unit),
   );
 }
 function canBeBenched(prepared: PreparedProblem, player: RosterPlayer): boolean {
   return (
     canBeLeftWithoutSlot(prepared, player) ||
-    EffectArray.some(
-      prepared.units,
-      (unit) => !isStartingSlot(unit.slot) && playerAllowedOnUnit(player, unit),
-    )
+    prepared.units.some((unit) => !isStartingSlot(unit.slot) && playerAllowedOnUnit(player, unit))
   );
 }
 function requiredSlotDependsOn(prepared: PreparedProblem, player: RosterPlayer): boolean {
   if (!canStart(prepared, player)) {
     return false;
   }
-  return EffectArray.some(
-    prepared.units,
+  return prepared.units.some(
     (unit) =>
       isStartingSlot(unit.slot) &&
       unit.slot.requirement === "required" &&
       playerAllowedOnUnit(player, unit) &&
-      !EffectArray.some(
-        prepared.players,
+      !prepared.players.some(
         (other) =>
           other.id !== player.id &&
           other.selection.kind === "known" &&
@@ -289,8 +275,7 @@ function findRequiredPositionRefusal(prepared: PreparedProblem): LineupRefusal |
     if (openPositions <= 0) {
       continue;
     }
-    const availablePlayerCount = EffectArray.filter(
-      prepared.players,
+    const availablePlayerCount = prepared.players.filter(
       (player) => player.lockedSlotId === undefined && playerMayOccupySlot(player, slot),
     ).length;
     if (availablePlayerCount < openPositions) {
@@ -308,7 +293,7 @@ function findRequiredPositionRefusal(prepared: PreparedProblem): LineupRefusal |
 function buildAssignmentMatrix(prepared: PreparedProblem): AssignmentMatrix {
   const players = prepared.players;
   const units = prepared.units;
-  const leftWithoutSlot = EffectArray.map(prepared.leftWithoutSlot, (player) => player.id);
+  const leftWithoutSlot = prepared.leftWithoutSlot.map((player) => player.id);
   const playerCount = players.length;
   const unitCount = units.length + leftWithoutSlot.length;
   const scale = costScale(
@@ -316,9 +301,7 @@ function buildAssignmentMatrix(prepared: PreparedProblem): AssignmentMatrix {
     unitCount,
     prepared.problem.availabilityTiers.length,
     maximumAbsoluteValue(players),
-    EffectArray.map(players, (player) =>
-      prepared.problem.availabilityTiers.indexOf(player.availabilityTier),
-    ),
+    players.map((player) => prepared.problem.availabilityTiers.indexOf(player.availabilityTier)),
   );
   const costs: Array<Array<bigint>> = [];
   const placementsOnly = prepared.problem.objective === "places";
@@ -362,7 +345,7 @@ function costScale(
   }
   const legalCellBound =
     BigInt(maxAbsValue) * valueWeight +
-    EffectArray.reduce(tierWeights, 0n, (total, weight) => total + weight) +
+    tierWeights.reduce((total, weight) => total + weight, 0n) +
     preferenceWeight +
     occupancyWeight +
     changeWeight +
@@ -383,14 +366,16 @@ function costScale(
       { length: playerCount },
       (_, row) => canonicalBase ** BigInt(playerCount - 1 - row),
     ),
-    tierWeightByPlayerRow: EffectArray.map(tierRankByPlayerRow, (rank) => tierWeights[rank] ?? 0n),
+    tierWeightByPlayerRow: tierRankByPlayerRow.map((rank) => tierWeights[rank] ?? 0n),
   };
 }
 function maximumAbsoluteValue(players: ReadonlyArray<RosterPlayer>): number {
-  return EffectArray.reduce(players, 0, (maximum, player) =>
-    player.selection.kind === "known"
-      ? Math.max(maximum, Math.abs(player.selection.units))
-      : maximum,
+  return players.reduce(
+    (maximum, player) =>
+      player.selection.kind === "known"
+        ? Math.max(maximum, Math.abs(player.selection.units))
+        : maximum,
+    0,
   );
 }
 function cellCost(
@@ -547,18 +532,13 @@ function buildPlan(
   if (totalSelectionValue === undefined) {
     throw new Error("The lineup plan contains a starting player without a usable selection value.");
   }
-  const filledStartingPositions = EffectArray.filter(assignments, (assignment) => {
+  const filledStartingPositions = assignments.filter((assignment) => {
     const slot = prepared.slotsById.get(assignment.slotId);
     return slot !== undefined && isStartingSlot(slot);
   }).length;
-  const requiredStartingPositions = EffectArray.reduce(
-    EffectArray.filter(
-      prepared.slots,
-      (slot) => isStartingSlot(slot) && slot.requirement === "required",
-    ),
-    0,
-    (total, slot) => total + slot.capacity,
-  );
+  const requiredStartingPositions = prepared.slots
+    .filter((slot) => isStartingSlot(slot) && slot.requirement === "required")
+    .reduce((total, slot) => total + slot.capacity, 0);
   return {
     selectionBasis: problem.selectionBasis,
     assignments,
@@ -606,8 +586,7 @@ function refusalForInfeasible(
     const slot = prepared.slotsById.get(requiredSlotId);
     if (slot !== undefined && isStartingSlot(slot)) {
       const lockedPlayers = prepared.lockedPlayersBySlot.get(slot.id)?.length ?? 0;
-      const availablePlayerCount = EffectArray.filter(
-        prepared.players,
+      const availablePlayerCount = prepared.players.filter(
         (player) => player.lockedSlotId === undefined && playerMayOccupySlot(player, slot),
       ).length;
       return {

@@ -1,46 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, relative, resolve } from "node:path";
 
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
 import { parseSync } from "oxc-parser";
-const EffectString = {
-  endsWith: (self: string, search: string, position?: number): boolean =>
-    self.endsWith(search, position),
-  includes: (self: string, search: string, position?: number): boolean =>
-    self.includes(search, position),
-  indexOf: (self: string, search: string, position?: number): number =>
-    self.indexOf(search, position),
-  lastIndexOf: (self: string, search: string): number => self.lastIndexOf(search),
-  matchAll: (
-    self: string,
-    regexp: RegExp,
-  ): IterableIterator<RegExpMatchArray & { readonly index: number }> =>
-    self.matchAll(regexp) as IterableIterator<RegExpMatchArray & { readonly index: number }>,
-  repeat: (self: string, count: number): string => self.repeat(count),
-  replace: (self: string, search: string | RegExp, replacement: string): string =>
-    self.replace(search, replacement),
-  replaceAll: (self: string, search: string | RegExp, replacement: string): string =>
-    self.replaceAll(search, replacement),
-  slice: (self: string, start?: number, end?: number): string => self.slice(start, end),
-  split: (self: string, separator: string | RegExp, limit?: number): string[] =>
-    self.split(separator, limit),
-  startsWith: (self: string, search: string, position?: number): boolean =>
-    self.startsWith(search, position),
-  trim: (self: string): string => self.trim(),
-};
-
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined {
-  return value === undefined || value === null ? undefined : f(value);
-}
 
 const plugin = {
   meta: { name: "repository" },
@@ -52,8 +13,8 @@ const plugin = {
             return;
           }
           const facts = testingFacts(context.filename, context.sourceCode.text);
-          const browser = EffectString.includes(context.filename, "apps/web/");
-          const backend = EffectString.includes(context.filename, "packages/backend/");
+          const browser = context.filename.includes("apps/web/");
+          const backend = context.filename.includes("packages/backend/");
           const browserExploration = facts.calls.has("exploreWorkflow");
           const backendExploration = facts.calls.has("MachineTest.explore");
           if (!((!backend && browserExploration) || (!browser && backendExploration))) {
@@ -94,7 +55,7 @@ const plugin = {
     "codec-tests": {
       create: (context: CommentsRuleContext) => ({
         Program: () => {
-          if (!EffectString.endsWith(context.filename, ".test.ts")) {
+          if (!context.filename.endsWith(".test.ts")) {
             return;
           }
           const facts = testingFacts(context.filename, context.sourceCode.text);
@@ -112,7 +73,7 @@ const plugin = {
       meta: { fixable: "code" },
       create: (context: PackageImportRuleContext) => {
         const check = (node: PackageImportNode): void => {
-          if (typeof node.value !== "string" || !EffectString.startsWith(node.value, "../")) {
+          if (typeof node.value !== "string" || !node.value.startsWith("../")) {
             return;
           }
           const replacement = packageImport(context.filename, node.value);
@@ -168,8 +129,7 @@ const plugin = {
         ): void => {
           const owner = object?.property?.name ?? object?.property?.value;
           if (
-            (typeof property === "string" &&
-              EffectString.startsWith(property, "toHaveBeenCalled")) ||
+            (typeof property === "string" && property.startsWith("toHaveBeenCalled")) ||
             (owner === "mock" && (property === "calls" || property === "results"))
           ) {
             context.report({
@@ -261,9 +221,7 @@ const plugin = {
             return;
           }
           if (
-            EffectArray.some(providerIdentityOwners, (owner) =>
-              EffectString.includes(normalizedPath(context.filename), owner),
-            )
+            providerIdentityOwners.some((owner) => normalizedPath(context.filename).includes(owner))
           ) {
             return;
           }
@@ -283,10 +241,7 @@ const plugin = {
           if (!isGenericSourceModule(context.filename)) {
             return;
           }
-          for (const match of EffectString.matchAll(
-            context.sourceCode.text,
-            sportOrLeagueComparison,
-          )) {
+          for (const match of context.sourceCode.text.matchAll(sportOrLeagueComparison)) {
             sourceReport(
               context,
               match.index,
@@ -421,9 +376,7 @@ const plugin = {
               /effect\/(?:Layer|Context|ManagedRuntime|Runtime|testing)(?:\/|$)/u.test(source) ||
               /(?:runtime\/BackendRuntime|auth\/User)(?:\.ts)?$/u.test(source)
             ) {
-              if (
-                EffectArray.some(node.specifiers, (specifier) => specifier.importKind !== "type")
-              ) {
+              if (node.specifiers.some((specifier) => specifier.importKind !== "type")) {
                 report(node);
               }
             }
@@ -442,7 +395,7 @@ const plugin = {
               ) {
                 report(specifier);
               }
-              if (name === "brand" && EffectString.startsWith(source, "effect")) {
+              if (name === "brand" && source.startsWith("effect")) {
                 brandNames.add(specifier.local.name);
               }
             }
@@ -477,9 +430,7 @@ const plugin = {
                 : verificationScenarioIdentifier(callee.property);
             if (
               (name === "brand" || brandNames.has(name)) &&
-              optionalArrayValue(node.arguments, (value) =>
-                EffectArray.some(value, (argument) => argument.value === "UserId"),
-              ) === true
+              node.arguments?.some((argument) => argument.value === "UserId") === true
             ) {
               report(node);
             }
@@ -494,9 +445,7 @@ const plugin = {
           if (
             callee?.type === "MemberExpression" &&
             batchFirstIdentifier(callee.property) === "push" &&
-            optionalArrayValue(node.arguments, (value) =>
-              EffectArray.some(value, (argument) => argument.type === "SpreadElement"),
-            ) === true
+            node.arguments?.some((argument) => argument.type === "SpreadElement") === true
           ) {
             context.report({
               node,
@@ -557,13 +506,10 @@ const plugin = {
               if (
                 statement.type !== "ExportNamedDeclaration" ||
                 declaration?.kind !== "const" ||
-                optionalArrayValue(declaration.declarations, (value) =>
-                  EffectArray.every(
-                    value,
-                    (item) =>
-                      item.init?.type === "Literal" &&
-                      ["number", "string", "boolean"].includes(typeof item.init.value),
-                  ),
+                declaration.declarations?.every(
+                  (item) =>
+                    item.init?.type === "Literal" &&
+                    ["number", "string", "boolean"].includes(typeof item.init.value),
                 ) !== true
               ) {
                 context.report({
@@ -612,7 +558,7 @@ const plugin = {
             for (const declaration of imports) {
               if (
                 declaration.importKind === "type" ||
-                !/(?:^effect(?:\/|$)|^@effect\/|^@lineupkeep\/backend|(?:^|\/)server(?:\/|$))/u.test(
+                !/(?:^effect(?:\/|$)|^@effect\/|^@lineupkeep\/backend|^#server(?:\/|$)|(?:^|\/)server(?:\/|$))/u.test(
                   declaration.source?.value ?? "",
                 )
               ) {
@@ -670,9 +616,7 @@ function packageImport(filename: string, specifier: string): string | undefined 
   const importer = importPackage(dirname(filename));
   let target = resolve(dirname(filename), specifier);
   if (!extname(target)) {
-    const extension = EffectOption.getOrUndefined(
-      EffectArray.findFirst([".ts", ".tsx", ".js"], (extension) => existsSync(target + extension)),
-    );
+    const extension = [".ts", ".tsx", ".js"].find((candidate) => existsSync(target + candidate));
     if (extension !== undefined) {
       target += extension;
     }
@@ -687,54 +631,51 @@ function packageImport(filename: string, specifier: string): string | undefined 
     return undefined;
   }
   const path = `./${relative(owner.directory, target)}`;
-  const entries = EffectArray.filter(
-    Object.entries(mappings),
+  const entries = Object.entries(mappings).filter(
     (entry): entry is [string, string] => typeof entry[1] === "string",
   );
   for (const [alias, destination] of entries.sort(([, a], [, b]) => b.length - a.length)) {
-    if (!EffectString.startsWith(destination, "./")) {
+    if (!destination.startsWith("./")) {
       continue;
     }
-    const wildcard = EffectString.indexOf(destination, "*");
-    const prefix = wildcard < 0 ? destination : EffectString.slice(destination, 0, wildcard);
-    const suffix = wildcard < 0 ? "" : EffectString.slice(destination, wildcard + 1);
-    if (
-      wildcard < 0
-        ? path === destination
-        : EffectString.startsWith(path, prefix) && EffectString.endsWith(path, suffix)
-    ) {
+    const wildcard = destination.indexOf("*");
+    const prefix = wildcard < 0 ? destination : destination.slice(0, wildcard);
+    const suffix = wildcard < 0 ? "" : destination.slice(wildcard + 1);
+    if (wildcard < 0 ? path === destination : path.startsWith(prefix) && path.endsWith(suffix)) {
       const matched =
         wildcard < 0
           ? alias
-          : EffectString.replace(
-              alias,
-              "*",
-              EffectString.slice(path, prefix.length, path.length - suffix.length),
-            );
-      return local ? matched : `${String(owner.manifest["name"])}${EffectString.slice(matched, 1)}`;
+          : alias.replace("*", path.slice(prefix.length, path.length - suffix.length));
+      return local ? matched : `${String(owner.manifest["name"])}${matched.slice(1)}`;
     }
   }
   return undefined;
 }
 
 function importRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !EffectArray.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const importPackageCache = new Map<string, ImportPackage | undefined>();
+
 function importPackage(directory: string): ImportPackage | undefined {
-  for (let current = directory; ; current = dirname(current)) {
-    const manifest = resolve(current, "package.json");
-    if (existsSync(manifest)) {
-      const parsed: unknown = JSON.parse(readFileSync(manifest, "utf8"));
-      if (!importRecord(parsed)) {
-        throw new Error(`Expected a package manifest object: ${manifest}`);
-      }
-      return { directory: current, manifest: parsed };
-    }
-    if (current === dirname(current)) {
-      return undefined;
-    }
+  if (importPackageCache.has(directory)) {
+    return importPackageCache.get(directory);
   }
+  const manifest = resolve(directory, "package.json");
+  if (existsSync(manifest)) {
+    const parsed: unknown = JSON.parse(readFileSync(manifest, "utf8"));
+    if (!importRecord(parsed)) {
+      throw new Error(`Expected a package manifest object: ${manifest}`);
+    }
+    const resolved: ImportPackage = { directory, manifest: parsed };
+    importPackageCache.set(directory, resolved);
+    return resolved;
+  }
+  const parent = dirname(directory);
+  const resolved = parent === directory ? undefined : importPackage(parent);
+  importPackageCache.set(directory, resolved);
+  return resolved;
 }
 
 const designSystemStyleProps = new Set(["class", "className", "classList", "style"]);
@@ -748,8 +689,8 @@ const designSystemTokenProperty =
   /^(?:color|background(?:-color)?|font(?:-[a-z]+)?|line-height|letter-spacing|text-[a-z-]+|border(?:-[a-z]+)?-(?:radius|color)|border-radius|box-shadow|transition(?:-[a-z]+)?|animation(?:-[a-z]+)?|fill|stroke|outline-color|caret-color|accent-color)$/;
 
 function designSystemUntokenizedUtilities(text: string): ReadonlyArray<string> {
-  return EffectArray.filter(EffectString.split(text, /\s+/), (token) => {
-    const utility = EffectString.replace(designSystemWithoutVariants(token), /^[!-]+|!$/g, "");
+  return text.split(/\s+/).filter((token) => {
+    const utility = designSystemWithoutVariants(token).replace(/^[!-]+|!$/g, "");
     const property = /^\[([a-z-]+):/.exec(utility)?.[1];
     return property === undefined
       ? designSystemTokenUtility.test(utility) || designSystemNumericTiming.test(utility)
@@ -770,7 +711,7 @@ function designSystemWithoutVariants(token: string): string {
       start = index + 1;
     }
   }
-  return EffectString.slice(token, start);
+  return token.slice(start);
 }
 
 function designSystemIntrinsicName(name: DesignSystemJSXElementName): string | undefined {
@@ -879,8 +820,8 @@ function batchFirstServiceTag(node: BatchFirstAstNode, context: BatchFirstRuleCo
   return (
     typeof source === "string" &&
     /(?:^|\/)[A-Z][^/]*$/u.test(source) &&
-    !EffectString.startsWith(source, "effect/") &&
-    !EffectString.includes(source, "/runtime/")
+    !source.startsWith("effect/") &&
+    !source.includes("/runtime/")
   );
 }
 
@@ -1046,7 +987,7 @@ function serverFunctionTypePosition(node: ServerFunctionAstNode): boolean {
   let parent = node.parent;
   while (parent !== undefined && parent !== null) {
     if (
-      EffectString.startsWith(parent.type, "TS") &&
+      parent.type.startsWith("TS") &&
       parent.type !== "TSAsExpression" &&
       parent.type !== "TSSatisfiesExpression" &&
       parent.type !== "TSNonNullExpression"
@@ -1054,9 +995,9 @@ function serverFunctionTypePosition(node: ServerFunctionAstNode): boolean {
       return true;
     }
     if (
-      EffectString.endsWith(parent.type, "Statement") ||
-      EffectString.endsWith(parent.type, "Declaration") ||
-      EffectString.endsWith(parent.type, "Expression")
+      parent.type.endsWith("Statement") ||
+      parent.type.endsWith("Declaration") ||
+      parent.type.endsWith("Expression")
     ) {
       return false;
     }
@@ -1174,19 +1115,17 @@ const providerIdentityOwners = [
 function isGenericSourceModule(filename: string): boolean {
   const normalized = normalizedPath(filename);
   if (
-    !EffectString.includes(normalized, "/src/") ||
+    !normalized.includes("/src/") ||
     /\.test\.[cm]?[jt]sx?$/u.test(normalized) ||
-    EffectString.endsWith(normalized, "Test.ts")
+    normalized.endsWith("Test.ts")
   ) {
     return false;
   }
-  return !EffectArray.some(providerImplementationOwners, (owner) =>
-    EffectString.includes(normalized, owner),
-  );
+  return !providerImplementationOwners.some((owner) => normalized.includes(owner));
 }
 
 function normalizedPath(filename: string): string {
-  return EffectString.replaceAll(filename, "\\", "/");
+  return filename.replaceAll("\\", "/");
 }
 
 function occurrencesOf(
@@ -1195,10 +1134,10 @@ function occurrencesOf(
 ): ReadonlyArray<readonly [string, number]> {
   const occurrences: Array<readonly [string, number]> = [];
   for (const term of terms) {
-    let offset = EffectString.indexOf(source, term);
+    let offset = source.indexOf(term);
     while (offset >= 0) {
       occurrences.push([term, offset]);
-      offset = EffectString.indexOf(source, term, offset + term.length);
+      offset = source.indexOf(term, offset + term.length);
     }
   }
   return occurrences;
@@ -1215,10 +1154,10 @@ function sourceReport(context: CommentsRuleContext, offset: number, message: str
 }
 
 function forbiddenComments(path: string, source: string): ReadonlyArray<number> {
-  const normalized = EffectString.replaceAll(path, "\\", "/");
+  const normalized = path.replaceAll("\\", "/");
   if (
     normalized === "apps/web/src/routeTree.gen.ts" ||
-    EffectString.endsWith(normalized, "/apps/web/src/routeTree.gen.ts")
+    normalized.endsWith("/apps/web/src/routeTree.gen.ts")
   ) {
     return [];
   }
@@ -1227,20 +1166,17 @@ function forbiddenComments(path: string, source: string): ReadonlyArray<number> 
     throw new Error(`Cannot check comments in ${path}: ${JSON.stringify(parsed.errors)}`);
   }
   const isViteDeclaration =
-    normalized === "apps/web/src/assets.d.ts" ||
-    EffectString.endsWith(normalized, "/apps/web/src/assets.d.ts");
-  return EffectArray.map(
-    EffectArray.filter(
-      parsed.comments,
+    normalized === "apps/web/src/assets.d.ts" || normalized.endsWith("/apps/web/src/assets.d.ts");
+  return parsed.comments
+    .filter(
       (comment) =>
         !(
           isViteDeclaration &&
           comment.type === "Line" &&
-          EffectString.trim(comment.value) === '/ <reference types="vite/client" />'
+          comment.value.trim() === '/ <reference types="vite/client" />'
         ),
-    ),
-    (comment) => comment.start,
-  );
+    )
+    .map((comment) => comment.start);
 }
 
 function testingFacts(path: string, source: string): TestingFacts {
@@ -1256,15 +1192,14 @@ function testingFacts(path: string, source: string): TestingFacts {
       node["type"] === "ImportDeclaration" &&
       node["importKind"] !== "type" &&
       /Tables(?:\.ts)?$/u.test(literal(node["source"]) ?? "") &&
-      EffectArray.isArray(node["specifiers"])
+      Array.isArray(node["specifiers"])
     ) {
-      rowCodecImport ||= EffectArray.some(
-        node["specifiers"],
+      rowCodecImport ||= node["specifiers"].some(
         (specifier: unknown) =>
           isRecord(specifier) &&
           specifier["type"] === "ImportSpecifier" &&
           specifier["importKind"] !== "type" &&
-          EffectString.endsWith(name(specifier["imported"]) ?? "", "Row"),
+          (name(specifier["imported"]) ?? "").endsWith("Row"),
       );
     }
     if (node["type"] !== "CallExpression") {
@@ -1274,7 +1209,7 @@ function testingFacts(path: string, source: string): TestingFacts {
     calls.add(called);
     if (called === "it" || called === "it.effect") {
       const args = node["arguments"];
-      if (EffectArray.isArray(args) && /round.trips?/iu.test(literal(args[0]) ?? "")) {
+      if (Array.isArray(args) && /round.trips?/iu.test(literal(args[0]) ?? "")) {
         const roundTripCalls = new Set<string>();
         visit(args[1], (child) => {
           if (child["type"] === "CallExpression") {
@@ -1300,7 +1235,7 @@ function callName(value: unknown): string {
 }
 
 function visit(value: unknown, inspect: (node: Record<string, unknown>) => void): void {
-  if (EffectArray.isArray(value)) {
+  if (Array.isArray(value)) {
     for (const item of value) {
       visit(item, inspect);
     }
@@ -1321,7 +1256,7 @@ function literal(value: unknown): string | undefined {
   }
   if (
     value["type"] === "TemplateLiteral" &&
-    EffectArray.isArray(value["quasis"]) &&
+    Array.isArray(value["quasis"]) &&
     value["quasis"].length === 1
   ) {
     const quasi: unknown = value["quasis"][0];
@@ -1341,7 +1276,7 @@ function name(value: unknown): string | undefined {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !EffectArray.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const commentPolicyMessage =

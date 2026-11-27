@@ -1,5 +1,3 @@
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { parseExact } from "./Exact.ts";
@@ -14,10 +12,6 @@ import type {
   ValueSource,
 } from "./types.ts";
 
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
-
 const target: Period = { kind: "week", week: 7 };
 
 describe("the period's projection", () => {
@@ -31,7 +25,7 @@ describe("the period's projection", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([4, 1]);
+    expect(result.players.map((entry) => entry.units)).toEqual([4, 1]);
     expect(result.label).toBe("projected rank for week 7");
   });
 
@@ -45,7 +39,7 @@ describe("the period's projection", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([1, 77]);
+    expect(result.players.map((entry) => entry.units)).toEqual([1, 77]);
   });
 
   it("leaves a player without a projection unscored rather than zero", () => {
@@ -115,7 +109,7 @@ describe("the value source ladder", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([4300, 0]);
+    expect(result.players.map((entry) => entry.units)).toEqual([4300, 0]);
     expect(result.label).toBe(
       "percent started for week 7 (using all managers, because a platinum-only figure was missing for one player)",
     );
@@ -136,7 +130,7 @@ describe("the value source ladder", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([5100, 800]);
+    expect(result.players.map((entry) => entry.units)).toEqual([5100, 800]);
     expect(result.label).toBe("percent started for week 7 (platinum managers only)");
   });
 
@@ -155,7 +149,7 @@ describe("the value source ladder", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([4300, 1200]);
+    expect(result.players.map((entry) => entry.units)).toEqual([4300, 1200]);
     expect(result.label).toBe(
       "percent started for week 7 (using all managers, because a platinum-only figure was missing for one player)",
     );
@@ -179,7 +173,7 @@ describe("the value source ladder", () => {
     expect(result.label).toBe(
       "percent started for week 7 (using all managers, because no platinum manager started any player)",
     );
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([4300, 1200]);
+    expect(result.players.map((entry) => entry.units)).toEqual([4300, 1200]);
   });
 
   it("uses one population for the whole plan when the cut omits a measured player", () => {
@@ -201,7 +195,7 @@ describe("the value source ladder", () => {
     expect(result.label).toBe(
       "percent started for week 7 (using all managers, because a platinum-only figure was missing for one player)",
     );
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([4300, 1200, 4000]);
+    expect(result.players.map((entry) => entry.units)).toEqual([4300, 1200, 4000]);
   });
 
   it("keeps a zero cut value when the cut population is populated", () => {
@@ -219,7 +213,7 @@ describe("the value source ladder", () => {
       ),
     );
 
-    expect(EffectArray.map(result.players, (entry) => entry.units)).toEqual([5100, 0]);
+    expect(result.players.map((entry) => entry.units)).toEqual([5100, 0]);
     expect(result.label).toBe("percent started for week 7 (platinum managers only)");
   });
 
@@ -436,10 +430,9 @@ function projection(ranks: Readonly<Record<string, number | undefined>>): ValueS
   return {
     kind: "projection",
     period: target,
-    players: EffectArray.flatMap(EffectRecord.toEntries(ranks), ([id, rank]) => {
-      const flatMapped1 = rank === undefined ? [] : [{ id, rank }];
-      return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-    }),
+    players: Object.entries(ranks).flatMap(([id, rank]) =>
+      rank === undefined ? [] : [{ id, rank }],
+    ),
   };
 }
 
@@ -458,7 +451,7 @@ function startRate(
   return {
     id: playerId,
     percent: percent === null ? undefined : parseExact(percent),
-    cuts: EffectArray.map(cuts, (cut) => ({ cut: cut.cut, percent: parseExact(cut.percent) })),
+    cuts: cuts.map((cut) => ({ cut: cut.cut, percent: parseExact(cut.percent) })),
   };
 }
 

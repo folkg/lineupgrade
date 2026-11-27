@@ -1,6 +1,4 @@
-import { EffectString } from "@lineupkeep/collections";
 import type { IConfiguration, IRegularForbiddenRuleType } from "dependency-cruiser";
-import { Array as EffectArray } from "effect";
 
 const permittedContextImports = {
   auth: [],
@@ -18,7 +16,7 @@ const backendRoot = "^packages/backend/src/";
 const browserRoot = "^apps/web/src/browser/";
 const featureInfrastructure = "^infra/features/([^/]+)/";
 const provisioningPackages =
-  "(?:^|/node_modules/)(?:alchemy|@alchemy.run|@distilled.cloud|@google-cloud|@aws-sdk|@azure|@pulumi|@neondatabase/api-client|cloudflare)(?:/|$)";
+  "(?:^|(?:^|/)node_modules/)(?:alchemy|@alchemy\\.run|@distilled\\.cloud|@google-cloud|@aws-sdk|@azure|@pulumi|@neondatabase/api-client|cloudflare)(?:/|$)";
 
 const providerScoring = "^packages/backend/src/contexts/connections/internal/provider-scoring/";
 const providerAdapters = "^packages/backend/src/contexts/connections/internal/yahoo/";
@@ -48,8 +46,7 @@ const databaseConstruction = [
   `${backendRoot}contexts/auth/internal/BetterAuthAdapter\\.ts$`,
 ];
 const persistenceModules = `${backendRoot}contexts/[^/]+/.*internal/[^/]*(?:Repository|Adapter|Schema|Table|Tables|Database|DatabaseLive|DatabaseTest)\\.ts$`;
-const declaredContexts = EffectArray.map(
-  Object.keys(permittedContextImports),
+const declaredContexts = Object.keys(permittedContextImports).map(
   (context) => `${backendRoot}contexts/${context}/`,
 );
 
@@ -73,7 +70,7 @@ export default {
           "^infra/",
           "^e2e/",
           "^tools/",
-          "(?:^|/node_modules/)(?:effect|@effect|drizzle-orm|drizzle-kit|pg|postgres|better-auth|alchemy|@alchemy\\.run)(?:/|$)",
+          "(?:^|(?:^|/)node_modules/)(?:effect|@effect|drizzle-orm|drizzle-kit|pg|postgres|better-auth|alchemy|@alchemy\\.run)(?:/|$)",
         ],
       },
     ),
@@ -97,7 +94,7 @@ export default {
           "^infra/",
           "^e2e/",
           "^tools/",
-          "(?:^|/node_modules/)(?:effect|@effect|drizzle-orm|drizzle-kit|pg|postgres|better-auth|alchemy|@alchemy\\.run|munkres)(?:/|$)",
+          "(?:^|(?:^|/)node_modules/)(?:effect|@effect|drizzle-orm|drizzle-kit|pg|postgres|better-auth|alchemy|@alchemy\\.run|munkres)(?:/|$)",
         ],
         pathNot: [providerScoring],
       },
@@ -290,7 +287,7 @@ export default {
         pathNot: `${backendRoot}contexts/$1/`,
       },
     ),
-    ...EffectArray.map(Object.entries(permittedContextImports), ([context, imports]) =>
+    ...Object.entries(permittedContextImports).map(([context, imports]) =>
       forbid(
         `context-dependencies-${context}`,
         "This context import has no declared permission; declare only the needed public contract in permittedContextImports and add acceptance/rejection fixtures.",
@@ -299,10 +296,7 @@ export default {
           path: `${backendRoot}(?:contexts|shared-kernels)/`,
           pathNot: [
             `${backendRoot}contexts/${context}/`,
-            ...EffectArray.map(
-              imports,
-              (path) => `${backendRoot}${EffectString.replaceAll(path, ".", "\\.")}$`,
-            ),
+            ...imports.map((path) => `${backendRoot}${path.replaceAll(".", "\\.")}$`),
           ],
         },
       ),
@@ -411,10 +405,7 @@ export default {
       { path: `${browserRoot}([^/]+)/` },
       {
         path: browserRoot,
-        pathNot: [
-          `${browserRoot}$1/`,
-          `${browserRoot}(?:${EffectArray.join(browserPlatform, "|")})/`,
-        ],
+        pathNot: [`${browserRoot}$1/`, `${browserRoot}(?:${browserPlatform.join("|")})/`],
       },
     ),
     forbid(

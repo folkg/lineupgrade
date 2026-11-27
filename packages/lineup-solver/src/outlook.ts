@@ -1,6 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
-import { Array as EffectArray, Option } from "effect";
-
 import { solveLineup } from "./solve.ts";
 import {
   knownSelection,
@@ -15,15 +12,15 @@ import type { RosterSlot } from "./types.ts";
 export function projectLineupOutlook(input: OutlookInput): OutlookResult {
   const moves = [...input.moves].sort(
     (left, right) =>
-      EffectString.localeCompare(left.effectiveDate ?? "", right.effectiveDate ?? "") ||
-      EffectString.localeCompare(left.runDay ?? "", right.runDay ?? "") ||
+      (left.effectiveDate ?? "").localeCompare(right.effectiveDate ?? "") ||
+      (left.runDay ?? "").localeCompare(right.runDay ?? "") ||
       left.order - right.order,
   );
-  const byMove = new Map(EffectArray.map(moves, (move) => [move.id, move] as const));
+  const byMove = new Map(moves.map((move) => [move.id, move] as const));
   const unapplied: Array<{ move: string; reason: string }> = [];
   const events: Array<OutlookMove> = [];
   for (const move of moves) {
-    const dependency = EffectArray.findFirst(move.dependsOn, (id) => {
+    const dependency = move.dependsOn.find((id) => {
       const required = byMove.get(id);
       return (
         required === undefined ||
@@ -38,8 +35,8 @@ export function projectLineupOutlook(input: OutlookInput): OutlookResult {
         ? "The move is illegal."
         : move.effectiveDate === undefined
           ? "The move has no effective date."
-          : dependency._tag === "Some"
-            ? `Dependency ${dependency.value} does not take effect before this move.`
+          : dependency !== undefined
+            ? `Dependency ${dependency} does not take effect before this move.`
             : undefined;
     if (reason !== undefined) {
       unapplied.push({ move: move.id, reason });
@@ -48,12 +45,12 @@ export function projectLineupOutlook(input: OutlookInput): OutlookResult {
     }
   }
 
-  const roster = new Map(EffectArray.map(input.players, (player) => [player.key, player] as const));
+  const roster = new Map(input.players.map((player) => [player.key, player] as const));
   const applied: Array<string> = [];
   const periods: Array<OutlookPeriod> = [];
   let next = 0;
   for (const period of input.periods) {
-    const shownMoves = EffectArray.filter(events, (move) => move.effectiveDate === period.start);
+    const shownMoves = events.filter((move) => move.effectiveDate === period.start);
     while (next < events.length && (events[next]?.effectiveDate ?? "") <= period.start) {
       const move = events[next];
       if (move !== undefined) {
@@ -74,25 +71,20 @@ export function projectLineupOutlook(input: OutlookInput): OutlookResult {
   }
   const players = [
     ...new Map(
-      EffectArray.map(
-        EffectArray.flatMap(periods, (period) => period.players),
-        (player) => [player.key, player] as const,
-      ),
+      periods.flatMap((period) => period.players).map((player) => [player.key, player] as const),
     ).values(),
   ];
   return {
     periods,
-    players: EffectArray.map(players, (player) => {
-      const appearances = EffectArray.filter(periods, (period) =>
-        EffectArray.some(period.players, (entry) => entry.key === player.key),
+    players: players.map((player) => {
+      const appearances = periods.filter((period) =>
+        period.players.some((entry) => entry.key === player.key),
       );
-      const games = EffectArray.flatMap(appearances, (period) => {
-        const entry = Option.getOrUndefined(
-          EffectArray.findFirst(period.players, (row) => row.key === player.key),
-        );
+      const games = appearances.flatMap((period) => {
+        const entry = period.players.find((row) => row.key === player.key);
         return entry?.game === undefined || entry.game === null
           ? []
-          : EffectArray.map(entry.game, (game) => ({
+          : entry.game.map((game) => ({
               ...game,
               fitsStartingSlot: entry.fitsStartingSlot,
               ...(period.date === undefined ? { week: period.week } : { date: period.date }),
@@ -103,33 +95,20 @@ export function projectLineupOutlook(input: OutlookInput): OutlookResult {
         name: player.name,
         ...(player.proTeam === undefined ? {} : { proTeam: player.proTeam }),
         gamesInWindow: games.length,
-        gamesThatFit: EffectArray.filter(games, (game) => game.fitsStartingSlot).length,
-        unknownPeriods: EffectArray.filter(
-          appearances,
+        gamesThatFit: games.filter((game) => game.fitsStartingSlot).length,
+        unknownPeriods: appearances.filter(
           (period) =>
-            Option.getOrUndefined(
-              EffectArray.findFirst(period.players, (entry) => entry.key === player.key),
-            )?.unknown !== undefined,
+            period.players.find((entry) => entry.key === player.key)?.unknown !== undefined,
         ).length,
         games,
       };
     }),
     windowTotals: {
-      openSlotPeriods: EffectArray.reduce(
-        periods,
-        0,
-        (total, period) => total + period.totals.open,
-      ),
-      periodsWithOpenSlot: EffectArray.filter(periods, (period) => period.totals.open > 0).length,
-      rosterGames: EffectArray.reduce(
-        periods,
-        0,
-        (total, period) => total + period.games.rosterGames,
-      ),
+      openSlotPeriods: periods.reduce((total, period) => total + period.totals.open, 0),
+      periodsWithOpenSlot: periods.filter((period) => period.totals.open > 0).length,
+      rosterGames: periods.reduce((total, period) => total + period.games.rosterGames, 0),
       unknownPlayers: new Set(
-        EffectArray.flatMap(periods, (period) =>
-          EffectArray.map(period.unknownGameDays, (player) => player.key),
-        ),
+        periods.flatMap((period) => period.unknownGameDays.map((player) => player.key)),
       ).size,
     },
     moves: { applied, unapplied },
@@ -157,8 +136,8 @@ function fitPeriod(
   slots: ReadonlyArray<OutlookSlot>,
   moves: ReadonlyArray<OutlookMove>,
 ): OutlookPeriod {
-  const starting = EffectArray.filter(slots, (slot) => slot.kind === "starting");
-  const games = EffectArray.map(roster, (player) => ({
+  const starting = slots.filter((slot) => slot.kind === "starting");
+  const games = roster.map((player) => ({
     ...player,
     game: player.games.get(period.date ?? `week:${String(period.week)}`),
     unknown: !player.games.has(period.date ?? `week:${String(period.week)}`)
@@ -167,17 +146,15 @@ function fitPeriod(
         : "No schedule covers this period for this player."
       : undefined,
   }));
-  const available = EffectArray.filter(
-    games,
-    (player) =>
-      !EffectArray.some(slots, (slot) => slot.kind === "reserve" && slot.position === player.slot),
+  const available = games.filter(
+    (player) => !slots.some((slot) => slot.kind === "reserve" && slot.position === player.slot),
   );
   const selectionBasis = makeSelectionBasis("outlook-games");
   const tier = makeAvailabilityTier("available");
   const solved = solveLineup({
     selectionBasis,
     availabilityTiers: [tier],
-    slots: EffectArray.map(slots, (slot): RosterSlot => {
+    slots: slots.map((slot): RosterSlot => {
       const base = {
         id: makeSlotId(slot.position),
         capacity: slot.count,
@@ -190,7 +167,7 @@ function fitPeriod(
         ? { ...base, kind: "starting", requirement: "optional" }
         : { ...base, kind: slot.kind };
     }),
-    players: EffectArray.map(available, (player) => ({
+    players: available.map((player) => ({
       id: makePlayerId(player.key),
       eligiblePositions: player.positions,
       availabilityTier: tier,
@@ -203,7 +180,7 @@ function fitPeriod(
             ),
       reserveEligible: true,
       lockedSlotId: undefined,
-      currentSlotId: EffectArray.some(slots, (slot) => slot.position === player.slot)
+      currentSlotId: slots.some((slot) => slot.position === player.slot)
         ? makeSlotId(player.slot)
         : undefined,
       mayBeLeftInPlace: true,
@@ -211,20 +188,15 @@ function fitPeriod(
   });
   const assignments =
     solved.kind === "refusal"
-      ? new Map(EffectArray.map(available, (player) => [player.key, player.slot] as const))
+      ? new Map(available.map((player) => [player.key, player.slot] as const))
       : new Map(
-          EffectArray.map(
-            solved.plan.assignments,
+          solved.plan.assignments.map(
             (assignment) => [assignment.playerId, assignment.slotId] as const,
           ),
         );
-  const slotRows = EffectArray.map(starting, (slot) => {
-    const assigned = EffectArray.filter(
-      available,
-      (player) => assignments.get(player.key) === slot.position,
-    );
-    const playing = EffectArray.filter(
-      assigned,
+  const slotRows = starting.map((slot) => {
+    const assigned = available.filter((player) => assignments.get(player.key) === slot.position);
+    const playing = assigned.filter(
       (player) => player.game !== undefined && player.game !== null && player.game.length > 0,
     ).length;
     return {
@@ -237,11 +209,11 @@ function fitPeriod(
     };
   });
   const totals = {
-    startingSlots: EffectArray.reduce(slotRows, 0, (sum, slot) => sum + slot.total),
-    assigned: EffectArray.reduce(slotRows, 0, (sum, slot) => sum + slot.assigned),
-    playing: EffectArray.reduce(slotRows, 0, (sum, slot) => sum + slot.playing),
-    open: EffectArray.reduce(slotRows, 0, (sum, slot) => sum + slot.open),
-    empty: EffectArray.reduce(slotRows, 0, (sum, slot) => sum + slot.empty),
+    startingSlots: slotRows.reduce((sum, slot) => sum + slot.total, 0),
+    assigned: slotRows.reduce((sum, slot) => sum + slot.assigned, 0),
+    playing: slotRows.reduce((sum, slot) => sum + slot.playing, 0),
+    open: slotRows.reduce((sum, slot) => sum + slot.open, 0),
+    empty: slotRows.reduce((sum, slot) => sum + slot.empty, 0),
   };
   return {
     ...(period.date === undefined ? { week: period.week } : { date: period.date }),
@@ -249,49 +221,39 @@ function fitPeriod(
     end: period.end,
     totals,
     slots: slotRows,
-    sittingWithGame: EffectArray.map(
-      EffectArray.filter(
-        available,
+    sittingWithGame: available
+      .filter(
         (player) =>
           player.game !== undefined &&
           player.game !== null &&
           player.game.length > 0 &&
-          !EffectArray.some(starting, (slot) => slot.position === assignments.get(player.key)),
-      ),
-      (player) => ({
+          !starting.some((slot) => slot.position === assignments.get(player.key)),
+      )
+      .map((player) => ({
         key: player.key,
         name: player.name,
         positions: player.positions,
         slot: assignments.get(player.key) ?? player.slot,
         reason: "No starting place was assigned for this game.",
-      }),
-    ),
-    unknownGameDays: EffectArray.map(
-      EffectArray.filter(games, (player) => player.unknown !== undefined),
-      (player) => ({
+      })),
+    unknownGameDays: games
+      .filter((player) => player.unknown !== undefined)
+      .map((player) => ({
         key: player.key,
         name: player.name,
         ...(player.proTeam === undefined ? {} : { proTeam: player.proTeam }),
         reason: player.unknown ?? "No schedule covers this period.",
-      }),
-    ),
+      })),
     games: {
-      rosterGames: EffectArray.reduce(
-        games,
-        0,
-        (total, player) => total + (player.game?.length ?? 0),
-      ),
+      rosterGames: games.reduce((total, player) => total + (player.game?.length ?? 0), 0),
     },
-    moves: EffectArray.map(moves, (move) => ({
+    moves: moves.map((move) => ({
       id: move.id,
       kind: move.kind,
       effectiveDate: move.effectiveDate ?? period.start,
-      adds: EffectArray.map(move.adds, (player) => ({ key: player.key, name: player.name })),
-      fallbacks: EffectArray.map(move.fallbacks ?? [], (player) => ({
-        key: player.key,
-        name: player.name,
-      })),
-      drops: EffectArray.map(move.drops, (key) => ({
+      adds: move.adds.map((player) => ({ key: player.key, name: player.name })),
+      fallbacks: (move.fallbacks ?? []).map((player) => ({ key: player.key, name: player.name })),
+      drops: move.drops.map((key) => ({
         key,
         name: move.dropNames?.get(key) ?? "Unknown player",
       })),
@@ -299,28 +261,19 @@ function fitPeriod(
       certainty: move.certainty,
       conditional: move.validation !== "current",
     })),
-    players: EffectArray.map(games, (player) => ({
+    players: games.map((player) => ({
       ...player,
       fitsStartingSlot:
         player.game !== undefined &&
         player.game !== null &&
         player.game.length > 0 &&
-        EffectArray.some(
-          starting,
+        starting.some(
           (slot) =>
             (slot.position === assignments.get(player.key) ||
-              EffectArray.some(
-                slotRows,
-                (row) => row.position === slot.position && row.open > 0,
-              )) &&
+              slotRows.some((row) => row.position === slot.position && row.open > 0)) &&
             (slot.eligibility.length === 0 ||
-              EffectArray.some(player.positions, (position) =>
-                slot.eligibility.includes(position),
-              )) &&
-            !EffectArray.some(
-              slots,
-              (held) => held.kind === "reserve" && held.position === player.slot,
-            ),
+              player.positions.some((position) => slot.eligibility.includes(position))) &&
+            !slots.some((held) => held.kind === "reserve" && held.position === player.slot),
         ),
     })),
     ...(solved.kind === "refusal"

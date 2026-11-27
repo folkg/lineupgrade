@@ -1036,13 +1036,81 @@ it.concurrent.each([
   expect(result.output).toContain("no-restricted-imports");
 });
 
-it.concurrent("rejects Effect re-exports through an otherwise unclassified web helper", async () => {
-  const files = { "apps/web/src/shared/effect.ts": 'export { Effect } from "effect";' };
-
+it.concurrent.each([
+  ["effect", { "apps/web/src/shared/effect.ts": 'export { Effect } from "effect";' }],
+  [
+    "effect subpath",
+    {
+      "apps/web/src/browser/notes/NoteCard.tsx":
+        'import { succeed } from "effect/Effect"; export const x = succeed(1);',
+    },
+  ],
+  [
+    "@effect/ui",
+    {
+      "apps/web/src/browser/ui.d.ts": 'declare module "@effect/ui" { export const tag: string; }',
+      "apps/web/src/browser/notes/NoteCard.tsx":
+        'import { tag } from "@effect/ui"; export const x = tag;',
+    },
+  ],
+])("permits %s in universal and browser web modules", async (_label, files) => {
   const result = await checkLint(files);
+
+  expect(result.status, result.output).toBe(0);
+});
+
+it.concurrent.each([
+  [
+    "@effect/platform-node",
+    'import { NodeRuntime } from "@effect/platform-node"; export const x = NodeRuntime;',
+  ],
+  ["@effect/sql-pg", 'import { PgClient } from "@effect/sql-pg"; export const x = PgClient;'],
+  [
+    "#server alias",
+    'import { runBackend } from "#server/backendEntry.ts"; export const x = runBackend;',
+  ],
+  [
+    "@lineupkeep/backend runtime",
+    'import { Notes } from "@lineupkeep/backend/notes/Notes"; export const x = Notes;',
+  ],
+])("rejects %s in universal or browser web modules", async (_label, source) => {
+  const result = await checkLint({ "apps/web/src/browser/notes/NoteCard.tsx": source });
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("no-restricted-imports");
+});
+
+it.concurrent("rejects notInArray in backend contexts", async () => {
+  const result = await checkLint({
+    "packages/backend/src/contexts/notes/internal/NoteRepository.ts":
+      'import { notInArray } from "drizzle-orm"; export const q = notInArray;',
+  });
+
+  expect(result.status).toBeGreaterThan(0);
+  expect(result.output).toContain("no-restricted-imports");
+  expect(result.output).toContain("anyOf");
+});
+
+it.concurrent("rejects #server runtime references outside erased handlers in server functions", async () => {
+  const result = await checkLint({
+    "apps/web/src/server-functions/notes.ts":
+      'import { runBackend } from "#server/backendEntry.ts"; export const leaked = runBackend;',
+  });
+
+  expect(result.status).toBeGreaterThan(0);
+  expect(result.output).toContain("erased-server-code");
+});
+
+it.concurrent.each([
+  ["Math.random()", "export const pick = Math.random();"],
+  ["performance.now()", "export const now = performance.now();"],
+])("rejects %s in provider scoring even under contexts rules", async (_label, source) => {
+  const result = await checkLint({
+    "packages/backend/src/contexts/connections/internal/provider-scoring/LineupScore.ts": source,
+  });
+
+  expect(result.status).toBeGreaterThan(0);
+  expect(result.output).toContain("no-restricted-properties");
 });
 
 it.concurrent("rejects direct query-client access in web modules", async () => {

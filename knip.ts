@@ -54,13 +54,7 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
       project: ["src/**/*.ts!"],
     },
     "apps/web": {
-      ...(production === true ? { ignore: productionTestOnlyFiles } : {}),
-      ignoreDependencies: [
-        "@solidjs/diagnostics",
-        "@solidjs/vite-plugin!",
-        "@tailwindcss/vite!",
-        ...(production === true ? ["@kobalte/core"] : []),
-      ],
+      ignoreDependencies: ["@solidjs/diagnostics", "@solidjs/vite-plugin!", "@tailwindcss/vite!"],
       project: ["src/**/*.ts!", "src/**/*.tsx!", "src/**/*.css!", "!src/**/*Test.ts!"],
       entry: ["src/server/targets/*.ts!", "deploy/**/*.ts"],
       vite: {
@@ -77,14 +71,6 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
     },
   },
 });
-
-const productionTestOnlyFiles = [
-  "src/browser/navigation/UnsavedChanges.tsx",
-  "src/browser/navigation/useUnsavedChanges.ts",
-  "src/browser/shared-ui/ConfirmDialog.tsx",
-  "src/browser/shared-ui/SearchField.tsx",
-  "src/browser/timing/delay.ts",
-];
 
 const productionTestSeams: Record<string, Array<"exports" | "types">> = {
   "tools/local-stack/*.ts": ["exports", "types"],
