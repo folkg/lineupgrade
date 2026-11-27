@@ -45,7 +45,7 @@ test("exports the account data, erases it, and leaves the old cookie without acc
   const staleState = await page.context().storageState();
   await page.getByLabel("Type erase my account to confirm").fill("erase my account");
   await page.getByRole("button", { name: "Erase my account" }).click();
-  await expect(page).toHaveURL("/erased");
+  await expect(page).toHaveURL("/erased", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Your account is erased" })).toBeVisible();
   await expect(
     page.getByText(

@@ -10,6 +10,7 @@ import { EffectString } from "@lineupkeep/collections";
 import {
   containerNameFor,
   postgresContainer,
+  removeOwnedContainer,
   testContainers,
 } from "@lineupkeep/tools/local-stack/postgresContainer.ts";
 import { Array as EffectArray } from "effect";
@@ -95,6 +96,34 @@ it("skips a listed container that disappears before it is inspected", async () =
   expect(containers).toEqual([{ name: remaining, lockDirectory: "/two/.artifacts/.lock" }]);
 });
 
+it("manages disposable hosted-browser containers by ownership label", async () => {
+  await using docker = await fakeDocker();
+  const ownedName = `${containerNameFor(randomUUID())}-hosted-browser`;
+  const foreignName = `${containerNameFor(randomUUID())}-hosted-browser`;
+  await docker.presentContainer(ownedName, "/lock", "test-hosted-browser");
+  await docker.presentContainer(foreignName, "/other-checkout/.lock", "test-hosted-browser");
+
+  await expect(
+    removeOwnedContainer(
+      foreignName,
+      "/lock",
+      "test-hosted-browser",
+      AbortSignal.timeout(10_000),
+      true,
+    ),
+  ).rejects.toThrow("ownership");
+  expect(existsSync(join(docker.state, foreignName))).toBe(true);
+
+  await removeOwnedContainer(
+    ownedName,
+    "/lock",
+    "test-hosted-browser",
+    AbortSignal.timeout(10_000),
+    true,
+  );
+  expect(existsSync(join(docker.state, ownedName))).toBe(false);
+});
+
 async function fakeDocker(): Promise<{
   executable: string;
   state: string;
@@ -105,7 +134,11 @@ async function fakeDocker(): Promise<{
     }>,
   ) => Promise<void>;
   vanish: (index: number) => Promise<void>;
-  presentContainer: (name: string, lock: string) => Promise<void>;
+  presentContainer: (
+    name: string,
+    lock: string,
+    kind?: "test-database" | "test-web" | "test-hosted-browser",
+  ) => Promise<void>;
   absentRemovalSucceeds: (name: string) => Promise<void>;
   environment: {
     [key: string]: string | undefined;
@@ -170,7 +203,11 @@ esac
       }
     },
     vanish: (index: number) => rm(join(folder, `inspect-id${index}.json`)),
-    presentContainer: async (name: string, lock: string) => {
+    presentContainer: async (
+      name: string,
+      lock: string,
+      kind: "test-database" | "test-web" | "test-hosted-browser" = "test-database",
+    ) => {
       await writeFile(join(state, name), "");
       await writeFile(
         join(folder, `inspect-${name}.json`),
@@ -178,7 +215,7 @@ esac
           {
             Name: `/${name}`,
             Config: {
-              Labels: { "lineupkeep.disposable": "test-database", "lineupkeep.lock": lock },
+              Labels: { "lineupkeep.disposable": kind, "lineupkeep.lock": lock },
             },
           },
         ]),

@@ -86,18 +86,25 @@ async function authorizeStream(
         Config.orElse(() => Config.Literals(["development", "production", "test"], "NODE_ENV")),
         Config.withDefault("production"),
       );
-      return { userId, linking, environment };
+      const fixtureOrigin = yield* Config.option(Config.String("HOSTED_BROWSER_FIXTURE_ORIGIN"));
+      return { userId, linking, environment, fixtureOrigin };
     }).pipe(Effect.option),
   );
   if (authorized._tag === "None") {
     return rejectUpgrade(401, "Unauthorized");
   }
-  const { userId, linking, environment } = authorized.value;
+  const { userId, linking, environment, fixtureOrigin } = authorized.value;
   const factory = deploymentTarget.hostedBrowser;
   if (factory === undefined) {
     return rejectUpgrade(501, "Hosted browser linking is unavailable");
   }
-  const providerLogin = providerLoginConfig(environment, request.url, linking.provider);
+  const fixtureOriginOverride = Option.getOrUndefined(fixtureOrigin);
+  const providerLogin = providerLoginConfig({
+    environment,
+    requestUrl: request.url,
+    providerKey: linking.provider,
+    ...(fixtureOriginOverride === undefined ? {} : { fixtureOriginOverride }),
+  });
   const browserSession: HostedBrowserSession = {
     id: linking.id,
     userId,

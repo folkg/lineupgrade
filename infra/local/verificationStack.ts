@@ -90,6 +90,14 @@ export function verificationStack(
         application: publicUrl,
         email: Output.map(resend.url, requireUrl),
         traces: Output.map(traces.url, requireUrl),
+        ...(application.hostedBrowserHealthUrl === undefined
+          ? {}
+          : {
+              hostedBrowser: Output.map(
+                Output.asOutput(application.hostedBrowserHealthUrl),
+                requireUrl,
+              ),
+            }),
       };
     }),
   );
@@ -115,6 +123,7 @@ type VerificationOutputs = {
   readonly application: Alchemy.Input<string>;
   readonly email: Alchemy.Input<string>;
   readonly traces: Alchemy.Input<string>;
+  readonly hostedBrowser?: Alchemy.Input<string>;
 };
 
 type VerificationRequirements =

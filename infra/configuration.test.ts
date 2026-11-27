@@ -15,7 +15,7 @@ import {
   partitionEnvironment,
   webContainer,
 } from "./hosts/cloudRun.ts";
-import { containerRelayNetwork } from "./hosts/localContainer.ts";
+import { containerRelayNetwork, localContainerPlatform } from "./hosts/localContainer.ts";
 import { DatabaseDeployment } from "./services/DatabaseDeployment.ts";
 import { assertLocalStage, stageSpec } from "./stage.ts";
 
@@ -49,6 +49,11 @@ it("binds macOS container relays only to loopback through Docker Desktop", () =>
   const network = containerRelayNetwork("darwin", ["172.17.0.1"], []);
 
   expect(network).toEqual({ bind: "127.0.0.1", host: "host-gateway" });
+});
+
+it("selects native local container platforms for the host architecture", () => {
+  expect(localContainerPlatform("arm64")).toBe("linux/arm64");
+  expect(localContainerPlatform("x64")).toBe("linux/amd64");
 });
 
 it("binds a Linux container relay to the owned IPv4 bridge gateway", () => {

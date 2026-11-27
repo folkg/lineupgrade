@@ -4,6 +4,7 @@ import { Effect } from "effect";
 
 export function buildNodeImage(
   programs?: string,
+  platform = "linux/amd64",
 ): Effect.Effect<
   Docker.Image,
   never,
@@ -15,7 +16,7 @@ export function buildNodeImage(
       build: {
         context: build.outdir,
         dockerfile: new URL("../../apps/web/deploy/node/Dockerfile", import.meta.url).pathname,
-        platform: "linux/amd64",
+        platform,
       },
     });
   });

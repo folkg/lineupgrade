@@ -2,7 +2,9 @@ import * as Docker from "@alchemy.run/docker";
 import * as Command from "alchemy/Command";
 import { Effect } from "effect";
 
-export function buildHostedBrowserImage(): Effect.Effect<
+export function buildHostedBrowserImage(
+  platform = "linux/amd64",
+): Effect.Effect<
   Docker.Image,
   never,
   import("alchemy").Provider<Command.Build> | Docker.Providers
@@ -21,7 +23,7 @@ export function buildHostedBrowserImage(): Effect.Effect<
         context: build.outdir,
         dockerfile: new URL("../../apps/hosted-browser/deploy/Dockerfile", import.meta.url)
           .pathname,
-        platform: "linux/amd64",
+        platform,
       },
     });
   });

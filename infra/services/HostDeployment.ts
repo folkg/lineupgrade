@@ -9,6 +9,7 @@ export class HostDeployment extends Context.Service<HostDeployment, HostOutputs>
 export type HostOutputs = {
   readonly url: string | undefined | Output<string | undefined>;
   readonly healthUrl: string | undefined | Output<string | undefined>;
+  readonly hostedBrowserHealthUrl?: string | undefined | Output<string | undefined>;
   readonly artifact: string | Output<string>;
 };
 

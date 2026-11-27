@@ -19,6 +19,7 @@ export const LocalEndpointsSchema = Schema.Struct({
   application: Schema.String,
   email: Schema.String,
   traces: Schema.String,
+  hostedBrowser: Schema.optional(Schema.String),
   inspector: Schema.optional(Schema.String),
 });
 

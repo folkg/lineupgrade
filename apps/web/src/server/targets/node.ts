@@ -7,7 +7,10 @@ import {
   chromiumInstalled,
   playwrightHostedBrowser,
 } from "#server/hostedLinking/playwrightHostedBrowser.ts";
-import { createRemoteHostedBrowser } from "#server/hostedLinking/remoteHostedBrowser.ts";
+import {
+  createRemoteHostedBrowser,
+  usesLocalHostedBrowserTransport,
+} from "#server/hostedLinking/remoteHostedBrowser.ts";
 
 import type { DeploymentTarget } from "./DeploymentTarget";
 
@@ -34,7 +37,7 @@ function hostedBrowserFactory(): HostedBrowserFactory | undefined {
   return createRemoteHostedBrowser({
     url,
     descriptorKey,
-    identityToken: cloudRunIdentityToken,
+    ...(usesLocalHostedBrowserTransport(url) ? {} : { identityToken: cloudRunIdentityToken }),
   });
 }
 

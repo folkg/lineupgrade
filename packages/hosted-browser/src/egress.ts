@@ -107,7 +107,10 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       if (addresses === undefined) {
         return { _tag: "Refused", refusal: refuse(host, "unresolvable") };
       }
-      const address = addresses[0];
+      const address =
+        EffectOption.getOrUndefined(
+          EffectArray.findFirst(addresses, (candidate) => isIP(candidate) === 4),
+        ) ?? addresses[0];
       return address === undefined
         ? { _tag: "Refused", refusal: refuse(host, "unresolvable") }
         : { _tag: "Allowed", address };
@@ -377,11 +380,18 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
 function fixtureAuthority(origin: string): string {
   const url = new URL(origin);
-  if (!isLoopbackHostname(url.hostname)) {
-    throw new Error("A hosted browser fixture origin must use a loopback host");
+  if (!isFixtureHostname(url.hostname)) {
+    throw new Error("A hosted browser fixture origin must use a loopback or Docker host address");
   }
   const port = url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
   return authorityKey(stripBrackets(url.hostname), port);
+}
+
+function isFixtureHostname(hostname: string): boolean {
+  return (
+    isLoopbackHostname(hostname) ||
+    EffectString.toLowerCase(stripBrackets(hostname)) === "host.docker.internal"
+  );
 }
 
 function isLoopbackHostname(hostname: string): boolean {

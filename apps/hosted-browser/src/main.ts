@@ -9,8 +9,16 @@ const port = Number.parseInt(process.env["PORT"] ?? "", 10);
 if (!Number.isInteger(port) || port <= 0) {
   throw new Error("PORT must be a positive integer");
 }
+const fixtureOrigin = process.env["HOSTED_BROWSER_FIXTURE_ORIGIN"];
+const appEnv = process.env["APP_ENV"];
+if (fixtureOrigin !== undefined && fixtureOrigin !== "") {
+  if (appEnv !== "test" && appEnv !== "development") {
+    throw new Error("HOSTED_BROWSER_FIXTURE_ORIGIN is only allowed in development or test");
+  }
+}
 const service = createHostedBrowserService({
   descriptorKey,
+  ...(fixtureOrigin === undefined || fixtureOrigin === "" ? {} : { fixtureOrigin }),
   chromiumSandbox: false,
   trustedDeviceProbe: process.env["HOSTED_BROWSER_TRUSTED_DEVICE_PROBE"] === "true",
 });

@@ -14,7 +14,10 @@ import type { WebSocket } from "ws";
 import type { HostedBrowserMessage } from "#contracts/connections/hostedBrowserProtocol.ts";
 
 import type { HostedBrowserSession } from "./HostedBrowser.ts";
-import { createRemoteHostedBrowser } from "./remoteHostedBrowser.ts";
+import {
+  createRemoteHostedBrowser,
+  usesLocalHostedBrowserTransport,
+} from "./remoteHostedBrowser.ts";
 
 const descriptorKey = "remote-browser-test-key";
 
@@ -130,6 +133,74 @@ it("reports a fault when the hosted browser closes without a result", async () =
   }
 
   expect(faults).toEqual(["browser_unavailable"]);
+});
+
+it("omits Authorization when identityToken is absent and completes the stream", async () => {
+  const server = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+  await listening(server);
+  const authorizations: Array<string | undefined> = [];
+  server.on("connection", (socket, request) => {
+    authorizations.push(request.headers.authorization);
+    socket.once("message", () => {
+      socket.send(encodeTransportMessage({ _tag: "Status", status: "waiting" }));
+      socket.send(Buffer.from([9, 8]));
+      socket.send(
+        encodeTransportMessage({
+          _tag: "Captured",
+          session: "T=local-token; Y=local-user",
+        }),
+      );
+    });
+  });
+
+  const factory = createRemoteHostedBrowser({
+    url: `http://127.0.0.1:${port(server)}`,
+    descriptorKey,
+  });
+  const frames: Array<Uint8Array> = [];
+  const ready = Promise.withResolvers<HostedBrowserMessage>();
+  let captured: string | undefined;
+
+  try {
+    const handle = await factory.open(session(), {
+      onFrame: (frame) => frames.push(frame),
+      onMessage: (message) => {
+        if (message._tag === "Ready") {
+          ready.resolve(message);
+        }
+      },
+      complete: (material) => {
+        captured = Redacted.value(material);
+        return Promise.resolve({ status: "ready", connectionId, teamsDiscovered: 1 });
+      },
+      fault: () => Promise.resolve(),
+      expire: () => Promise.resolve(),
+    });
+    expect(await ready.promise).toEqual({
+      _tag: "Ready",
+      connectionId: "018f79ea-7d86-7c18-9b4a-8b4d0c9164a3",
+      teamsDiscovered: 1,
+    });
+    await handle.close();
+  } finally {
+    await factory.closeAll();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  expect(authorizations).toEqual([undefined]);
+  expect(frames).toEqual([new Uint8Array([9, 8])]);
+  expect(captured).toBe("T=local-token; Y=local-user");
+});
+
+it.each([
+  ["http://host.docker.internal:54321", true],
+  ["http://127.0.0.1:8080", true],
+  ["https://host.docker.internal:54321", false],
+  ["https://lineupkeep-hb.run.app", false],
+  ["http://example.com:8080", false],
+  ["not-a-url", false],
+])("classifies local hosted browser transport for %s as %s", (url, expected) => {
+  expect(usesLocalHostedBrowserTransport(url)).toBe(expected);
 });
 
 function session(): HostedBrowserSession {

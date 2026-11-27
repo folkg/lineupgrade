@@ -256,6 +256,48 @@ describe("address-based egress proxy", () => {
     expect(response.body).toBe("fixture /login");
   });
 
+  it("permits host.docker.internal only when configured as a fixture origin and prefers IPv4", async () => {
+    const fixture = await trackedHttpServer((request, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end(`docker-fixture ${request.url}`);
+    });
+    const fixturePort = new URL(fixture.url).port;
+    const refusals: EgressRefusal[] = [];
+    const proxy = await trackedProxy({
+      fixtureOrigins: [`http://host.docker.internal:${fixturePort}`],
+      resolve: () => Promise.resolve(["::1", "127.0.0.1"]),
+      onRefused: (refusal) => refusals.push(refusal),
+    });
+
+    const allowed = await plainRequest(
+      proxy.url,
+      `http://host.docker.internal:${fixturePort}/login`,
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.body).toBe("docker-fixture /login");
+
+    const blockedStandardPort = await connectRequest(proxy.url, "host.docker.internal:80");
+    expect(blockedStandardPort.status).toBe(403);
+    blockedStandardPort.socket.destroy();
+
+    const blockedCustomPort = await plainRequest(
+      proxy.url,
+      `http://host.docker.internal:${Number(fixturePort) === 65_535 ? 65_534 : Number(fixturePort) + 1}/login`,
+    );
+    expect(blockedCustomPort.status).toBe(403);
+
+    expect(refusals).toEqual([
+      { host: "host.docker.internal", reason: "non_public_address" },
+      { host: "host.docker.internal", reason: "invalid_destination" },
+    ]);
+  });
+
+  it("rejects fixture origins that are neither loopback nor host.docker.internal", async () => {
+    await expect(trackedProxy({ fixtureOrigins: ["http://example.com:8080"] })).rejects.toThrow(
+      "loopback or Docker host",
+    );
+  });
+
   it("refuses public non-HTTP/HTTPS ports while keeping fixture origins reachable", async () => {
     const refusals: EgressRefusal[] = [];
     const proxy = await trackedProxy({

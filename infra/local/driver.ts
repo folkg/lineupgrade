@@ -45,7 +45,13 @@ async function serveStack(driver: Driver): Promise<void> {
       ),
     );
     await assertTestArtifact(run);
-    for (const url of [endpoints.application, endpoints.email, endpoints.traces]) {
+    const urls = [
+      endpoints.application,
+      endpoints.email,
+      endpoints.traces,
+      ...(endpoints.hostedBrowser === undefined ? [] : [endpoints.hostedBrowser]),
+    ];
+    for (const url of urls) {
       await healthy(url, stop.signal);
     }
     const inspector =

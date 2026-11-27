@@ -21,8 +21,27 @@ const closeTimeoutMillis = 5_000;
 export type RemoteHostedBrowserOptions = {
   readonly url: string;
   readonly descriptorKey: string;
-  readonly identityToken: (audience: string) => Promise<string>;
+  readonly identityToken?: (audience: string) => Promise<string | undefined>;
 };
+
+export function usesLocalHostedBrowserTransport(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:") {
+    return false;
+  }
+  const hostname = EffectString.toLowerCase(EffectString.replace(parsed.hostname, /^\[|\]$/gu, ""));
+  return (
+    hostname === "127.0.0.1" ||
+    hostname === "localhost" ||
+    hostname === "::1" ||
+    hostname === "host.docker.internal"
+  );
+}
 
 export function createRemoteHostedBrowser(
   options: RemoteHostedBrowserOptions,
@@ -33,7 +52,8 @@ export function createRemoteHostedBrowser(
 
   return {
     open: async (session, callbacks) => {
-      const token = await options.identityToken(audience);
+      const token =
+        options.identityToken === undefined ? undefined : await options.identityToken(audience);
       const descriptor = signHostedBrowserDescriptor(options.descriptorKey, {
         sessionId: session.id,
         provider: session.provider,
@@ -42,7 +62,7 @@ export function createRemoteHostedBrowser(
         viewport: session.viewport,
       });
       const socket = new WebSocket(streamUrl, {
-        headers: { authorization: `Bearer ${token}` },
+        ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),
         handshakeTimeout: handshakeTimeoutMillis,
         maxPayload: 4_000_000,
       });

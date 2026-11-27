@@ -207,9 +207,26 @@ async function collectOrphanedContainers(signal: AbortSignal): Promise<OrphanCol
   const problems: Array<string> = [];
   const describe = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
-  let containers: Awaited<ReturnType<typeof testContainers>> = [];
+  let containers: Array<{
+    readonly name: string;
+    readonly lockDirectory: string;
+    readonly kind: "test-database" | "test-web" | "test-hosted-browser";
+  }> = [];
+  const listKind = async (
+    kind: "test-database" | "test-web" | "test-hosted-browser",
+  ): Promise<
+    ReadonlyArray<{
+      readonly name: string;
+      readonly lockDirectory: string;
+      readonly kind: "test-database" | "test-web" | "test-hosted-browser";
+    }>
+  > => EffectArray.map(await testContainers(signal, kind), (entry) => ({ ...entry, kind }));
   try {
-    containers = [...(await testContainers(signal)), ...(await testContainers(signal, "test-web"))];
+    containers = [
+      ...(await listKind("test-database")),
+      ...(await listKind("test-web")),
+      ...(await listKind("test-hosted-browser")),
+    ];
   } catch (error) {
     problems.push(`Test containers could not be listed: ${describe(error)}`);
   }
@@ -218,13 +235,17 @@ async function collectOrphanedContainers(signal: AbortSignal): Promise<OrphanCol
       continue;
     }
     try {
-      const web = EffectString.endsWith(container.name, "-web");
-      const databaseName = web ? EffectString.slice(container.name, 0, -4) : container.name;
+      const databaseName =
+        container.kind === "test-web"
+          ? EffectString.slice(container.name, 0, -"-web".length)
+          : container.kind === "test-hosted-browser"
+            ? EffectString.slice(container.name, 0, -"-hosted-browser".length)
+            : container.name;
       if (await isOrphaned(container.lockDirectory, databaseName)) {
         await removeOwnedContainer(
           container.name,
           container.lockDirectory,
-          web ? "test-web" : "test-database",
+          container.kind,
           signal,
           true,
         );

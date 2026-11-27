@@ -58,7 +58,7 @@ export function postgresContainer(name: string, lockDirectory: string): Disposab
 export async function removeOwnedContainer(
   name: string,
   lockDirectory: string,
-  kind: "test-database" | "test-web",
+  kind: "test-database" | "test-web" | "test-hosted-browser",
   signal: AbortSignal,
   creationConfirmed: boolean,
 ): Promise<void> {
@@ -94,7 +94,7 @@ export async function postgresConnection(name: string, signal: AbortSignal): Pro
 
 export async function testContainers(
   signal: AbortSignal,
-  kind: "test-database" | "test-web" = "test-database",
+  kind: "test-database" | "test-web" | "test-hosted-browser" = "test-database",
 ): Promise<ReadonlyArray<{ readonly name: string; readonly lockDirectory: string }>> {
   const ids = EffectArray.filter(
     EffectString.split(
@@ -137,7 +137,7 @@ export async function testContainers(
 async function removeIfPresent(
   name: string,
   lockDirectory: string,
-  kind: "test-database" | "test-web",
+  kind: "test-database" | "test-web" | "test-hosted-browser",
   signal: AbortSignal,
 ): Promise<boolean> {
   try {
@@ -251,7 +251,7 @@ export const serverSettings = [
 ];
 
 const ownedContainerName =
-  /^(?:lineupkeep-test-[0-9a-f]{32}(?:-web)?|lineupkeep-alchemy-[a-z0-9-]+)$/u;
+  /^(?:lineupkeep-test-[0-9a-f]{32}(?:-(?:web|hosted-browser))?|lineupkeep-alchemy-[a-z0-9-]+)$/u;
 const InspectedContainers = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({

@@ -69,6 +69,9 @@ export function localStack(name: string, lockDirectory: string): OwnedInfrastruc
               app: Number(new URL(endpoints.application).port),
               email: Number(new URL(endpoints.email).port),
               traces: Number(new URL(endpoints.traces).port),
+              ...(endpoints.hostedBrowser === undefined
+                ? {}
+                : { hostedBrowser: Number(new URL(endpoints.hostedBrowser).port) }),
               ...(endpoints.inspector === undefined
                 ? {}
                 : { inspector: Number(new URL(endpoints.inspector).port) }),
@@ -122,6 +125,13 @@ export function localStack(name: string, lockDirectory: string): OwnedInfrastruc
         await log.close();
       }
 
+      await removeOwnedContainer(
+        `${name}-hosted-browser`,
+        lockDirectory,
+        "test-hosted-browser",
+        signal,
+        creationConfirmed,
+      );
       await removeOwnedContainer(
         `${name}-web`,
         lockDirectory,

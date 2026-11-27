@@ -9,6 +9,7 @@ import { Effect, Layer, Redacted, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 
+import { buildHostedBrowserImage } from "#infra/build/hostedBrowser.ts";
 import { buildNodeImage } from "#infra/build/node.ts";
 import { localDatabaseName } from "#infra/local/Postgres.ts";
 import { HostDeployment } from "#infra/services/HostDeployment.ts";
@@ -16,6 +17,10 @@ import type { HostEnvironment, LocalHostOptions } from "#infra/services/HostDepl
 
 function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
   return EffectArray.isArray(value);
+}
+
+export function localContainerPlatform(arch: string): string {
+  return arch === "arm64" ? "linux/arm64" : "linux/amd64";
 }
 
 export function localContainerHost(
@@ -43,65 +48,88 @@ export function localContainerHost(
       });
       const ownedAddresses = yield* Effect.promise(() => bindableAddresses(gateways));
       const relayNetwork = containerRelayNetwork(process.platform, gateways, ownedAddresses);
-      const image = yield* buildNodeImage(options.programs);
-      const containerEnvironment = { ...environment };
+      const platform = localContainerPlatform(process.arch);
+      const image = yield* buildNodeImage(options.programs, platform);
+      const containerEnvironment: Record<string, HostEnvironment[string]> = { ...environment };
 
       for (const name of ["DATABASE_URL", "RESEND_API_BASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT"]) {
         const value = environment[name];
         if (value === undefined) {
           continue;
         }
-        const endpoint = Output.map(Output.asOutput(value), (input) => {
-          const url = new URL(Redacted.isRedacted(input) ? Redacted.value(input) : input);
-          return {
-            value: input,
-            url,
-            secret: Redacted.isRedacted(input),
-            loopback: ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname),
-          };
-        });
-        const relay = yield* Command.Dev(`Relay-${name}`, {
-          cwd: new URL("../../", import.meta.url).pathname,
-          command: "node infra/local/loopbackRelay.ts",
-          env: {
-            RELAY_HOST: Output.map(endpoint, ({ url }) =>
-              EffectString.replace(url.hostname, /^\[|\]$/gu, ""),
-            ),
-            RELAY_BIND: Output.map(endpoint, ({ loopback }) =>
-              loopback ? relayNetwork.bind : "127.0.0.1",
-            ),
-            RELAY_PORT: Output.map(
-              endpoint,
-              ({ url }) =>
-                url.port ||
-                (url.protocol === "postgres:" || url.protocol === "postgresql:"
-                  ? "5432"
-                  : url.protocol === "https:"
-                    ? "443"
-                    : "80"),
-            ),
-          },
-        });
-        containerEnvironment[name] = Output.map(
-          Output.all(endpoint, relay.url),
-          ([original, address]) => {
-            if (address === undefined) {
-              throw new Error("Container relay did not report an assigned port");
-            }
-            if (!original.loopback) {
-              return original.value;
-            }
-            const url = new URL(original.url.href);
-            url.hostname = "host.docker.internal";
-            url.port = new URL(address).port;
-            return original.secret ? Redacted.make(url.href) : url.href;
-          },
+        containerEnvironment[name] = yield* relayLoopbackEndpoint(
+          `Relay-${name}`,
+          value,
+          relayNetwork,
         );
       }
       const ownership = options.ownership ?? {
         name: localDatabaseName(yield* Stage),
         lockDirectory: new URL("../.alchemy", import.meta.url).pathname,
       };
+      const descriptorKey = environment["HOSTED_BROWSER_DESCRIPTOR_KEY"];
+      let hostedBrowserHealthUrl: Output.Output<string> | undefined;
+      if (descriptorKey !== undefined && descriptorKey !== "") {
+        const hostedBrowserImage = yield* buildHostedBrowserImage(platform);
+        const appEnv = environment["APP_ENV"];
+        const betterAuthUrl = environment["BETTER_AUTH_URL"];
+        const allowFixtureOrigin =
+          (appEnv === "test" || appEnv === "development") && betterAuthUrl !== undefined;
+        const fixtureOrigin = allowFixtureOrigin
+          ? yield* relayLoopbackEndpoint(
+              "Relay-HOSTED_BROWSER_FIXTURE_ORIGIN",
+              betterAuthUrl,
+              relayNetwork,
+              { originOnly: true },
+            )
+          : undefined;
+        const hostedBrowser = yield* Docker.Container("HostedBrowser", {
+          name: `${ownership.name}-hosted-browser`,
+          image: hostedBrowserImage,
+          environment: {
+            NODE_ENV: "production",
+            PORT: "8080",
+            HOSTED_BROWSER_DESCRIPTOR_KEY: descriptorKey,
+            ...(appEnv === undefined ? {} : { APP_ENV: appEnv }),
+            ...(fixtureOrigin === undefined
+              ? {}
+              : { HOSTED_BROWSER_FIXTURE_ORIGIN: fixtureOrigin }),
+          },
+          ports: [
+            {
+              external: "127.0.0.1:",
+              internal: 8080,
+            },
+          ],
+          labels: {
+            "lineupkeep.disposable": "test-hosted-browser",
+            "lineupkeep.lock": ownership.lockDirectory,
+          },
+          networkMode: "bridge",
+          extraHosts: [`host.docker.internal:${relayNetwork.host}`],
+          stopTimeout: "15 seconds",
+          start: true,
+        });
+        const hostedBrowserHostUrl = Output.map(hostedBrowser.ports, (ports) => {
+          const port = ports["8080/tcp"];
+          if (port === undefined) {
+            throw new Error("Hosted browser container did not publish its port");
+          }
+          return `http://127.0.0.1:${port}`;
+        });
+        const hostedBrowserRelayUrl = yield* relayLoopbackEndpoint(
+          "Relay-HOSTED_BROWSER_URL",
+          hostedBrowserHostUrl,
+          relayNetwork,
+          { originOnly: true },
+        );
+        containerEnvironment["HOSTED_BROWSER_URL"] = hostedBrowserRelayUrl;
+        containerEnvironment["HOSTED_BROWSER_DESCRIPTOR_KEY"] = descriptorKey;
+        if (fixtureOrigin !== undefined) {
+          containerEnvironment["HOSTED_BROWSER_FIXTURE_ORIGIN"] = fixtureOrigin;
+        }
+        hostedBrowserHealthUrl = Output.map(hostedBrowserHostUrl, (base) => `${base}/healthz`);
+      }
       const web = yield* Docker.Container("Web", {
         name: `${ownership.name}-web`,
         image,
@@ -130,9 +158,72 @@ export function localContainerHost(
         }
         return `http://127.0.0.1:${port}`;
       });
-      return { url, healthUrl: url, artifact: image.imageRef };
+      return {
+        url,
+        healthUrl: url,
+        ...(hostedBrowserHealthUrl === undefined ? {} : { hostedBrowserHealthUrl }),
+        artifact: image.imageRef,
+      };
     }),
   );
+}
+
+function relayLoopbackEndpoint(
+  id: string,
+  value: HostEnvironment[string],
+  relayNetwork: { readonly bind: string; readonly host: string },
+  options: { readonly originOnly?: boolean } = {},
+): Effect.Effect<
+  Output.Output<string | Redacted.Redacted<string>>,
+  never,
+  import("alchemy").Provider<Command.Dev>
+> {
+  return Effect.gen(function* () {
+    const endpoint = Output.map(Output.asOutput(value), (input) => {
+      const url = new URL(Redacted.isRedacted(input) ? Redacted.value(input) : input);
+      return {
+        value: input,
+        url,
+        secret: Redacted.isRedacted(input),
+        loopback: ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname),
+      };
+    });
+    const relay = yield* Command.Dev(id, {
+      cwd: new URL("../../", import.meta.url).pathname,
+      command: "node infra/local/loopbackRelay.ts",
+      env: {
+        RELAY_HOST: Output.map(endpoint, ({ url }) =>
+          EffectString.replace(url.hostname, /^\[|\]$/gu, ""),
+        ),
+        RELAY_BIND: Output.map(endpoint, ({ loopback }) =>
+          loopback ? relayNetwork.bind : "127.0.0.1",
+        ),
+        RELAY_PORT: Output.map(
+          endpoint,
+          ({ url }) =>
+            url.port ||
+            (url.protocol === "postgres:" || url.protocol === "postgresql:"
+              ? "5432"
+              : url.protocol === "https:"
+                ? "443"
+                : "80"),
+        ),
+      },
+    });
+    return Output.map(Output.all(endpoint, relay.url), ([original, address]) => {
+      if (address === undefined) {
+        throw new Error("Container relay did not report an assigned port");
+      }
+      if (!original.loopback) {
+        return original.value;
+      }
+      const url = new URL(original.url.href);
+      url.hostname = "host.docker.internal";
+      url.port = new URL(address).port;
+      const formatted = options.originOnly === true ? url.origin : url.href;
+      return original.secret ? Redacted.make(formatted) : formatted;
+    });
+  });
 }
 
 export function containerRelayNetwork(
