@@ -5,8 +5,6 @@ import {
   HostedLinkingSessionId,
   HostedLinkingTicket,
 } from "@lineupkeep/backend/connections/HostedLinking";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { Config, Effect, Option, Schema } from "effect";
 import { dual } from "effect/Function";
 import type { WebSocketHooks } from "h3";
@@ -40,11 +38,7 @@ export const hostedLinkingHooks: {
   (sessionId: string): (request: Request) => Promise<Partial<WebSocketHooks>>;
   (request: Request, sessionId: string): Promise<Partial<WebSocketHooks>>;
 } = dual(2, (request: Request, sessionId: string): Promise<Partial<WebSocketHooks>> => {
-  if (
-    optionalStringValue(request.headers.get("upgrade"), (value) =>
-      EffectString.toLowerCase(value),
-    ) !== "websocket"
-  ) {
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return Promise.resolve(rejectUpgrade(426, "WebSocket upgrade is required."));
   }
   const viewport = new URL(request.url).searchParams.get("viewport");
@@ -296,15 +290,10 @@ function hostedLinkingTicket(cookieHeader: string | null): string | undefined {
   if (cookieHeader === null) {
     return undefined;
   }
-  for (const entry of EffectString.split(cookieHeader, ";")) {
-    const [name, value] = EffectString.split(entry, "=");
-    if (
-      optionalStringValue(name, (value) => EffectString.trim(value)) === "lineupkeep_hosted_link" &&
-      value !== undefined
-    ) {
-      return Option.getOrUndefined(
-        Schema.decodeOption(HostedLinkingTicket)(EffectString.trim(value)),
-      );
+  for (const entry of cookieHeader.split(";")) {
+    const [name, value] = entry.split("=");
+    if (name?.trim() === "lineupkeep_hosted_link" && value !== undefined) {
+      return Option.getOrUndefined(Schema.decodeOption(HostedLinkingTicket)(value.trim()));
     }
   }
   return undefined;

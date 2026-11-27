@@ -1,11 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { makeTelemetryTest } from "@lineupkeep/backend/runtime/internal/TelemetryTest";
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
-import {
-  type RequestContext,
-  requestContextLayer,
-} from "@lineupkeep/backend/runtime/RequestContext";
-import { Effect, Exit, Layer, Tracer, Logger } from "effect";
+import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { Effect, Exit, Tracer, Logger } from "effect";
 import { Array as EffectArray, String as EffectString } from "effect";
 import { TestClock } from "effect/testing";
 
@@ -27,7 +23,7 @@ function provideTestContext<A, E>(
   program: Effect.Effect<A, E, RequestContext>,
 ): Effect.Effect<A, E, never> {
   return program.pipe(
-    layerTools.provide(requestContextLayer({ request, requestId: "request-telemetry-1" })),
+    Effect.provideService(RequestContext, { request, requestId: "request-telemetry-1" }),
     Effect.withSpan("telemetry-test"),
     Effect.scoped,
   );
@@ -176,19 +172,15 @@ it.effect("exports client reports without any caller-controlled text", () =>
         recordClientReport(report, budget).pipe(Effect.withSpan("telemetry.client_report")),
       { concurrency: 1 },
     ).pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          requestContextLayer({
-            request: new Request("https://app.test/api/telemetry"),
-            requestId: "client-report-test",
-          }),
-          Logger.layer([Logger.tracerLogger]),
-        ),
-      ),
+      Effect.provide(Logger.layer([Logger.tracerLogger])),
+      Effect.provideService(RequestContext, {
+        request: new Request("https://app.test/api/telemetry"),
+        requestId: "client-report-test",
+      }),
     );
 
     const telemetry = makeTelemetryTest();
-    const exit = yield* Effect.exit(program).pipe(layerTools.provide(telemetry.layer));
+    const exit = yield* Effect.exit(program).pipe(Effect.provide(telemetry.layer));
     const { payloads, spans } = telemetry.read();
 
     assert.isTrue(Exit.isSuccess(exit));

@@ -1,5 +1,4 @@
 import { correlateRequestEffect } from "@lineupkeep/backend/runtime/RequestContext";
-import { EffectString } from "@lineupkeep/collections";
 import { createStartHandler, defaultStreamHandler } from "@tanstack/solid-start/server";
 import { createServerEntry } from "@tanstack/solid-start/server-entry";
 import { Config, Effect, Option } from "effect";
@@ -34,9 +33,9 @@ export default createServerEntry({
       deploymentTarget.backend
         .runHttpHandler(correlated.request, (request) =>
           renderWakingShell(request, {
-            deadlineMs: EffectString.startsWith(new URL(request.url).pathname, "/transactions")
+            deadlineMs: new URL(request.url).pathname.startsWith("/transactions")
               ? transactionWakingShellDeadlineMs
-              : EffectString.startsWith(new URL(request.url).pathname, "/teams")
+              : new URL(request.url).pathname.startsWith("/teams")
                 ? teamWakingShellDeadlineMs
                 : defaultWakingShellDeadlineMs,
             render: (request) =>

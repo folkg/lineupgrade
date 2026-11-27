@@ -1,8 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import type {
   FullConfig,
   FullResult,
@@ -95,7 +93,7 @@ export default class VerificationReporter implements Reporter {
     );
     await writeFile(
       join(this.directory, "results.json"),
-      jsonTools.jsonString(
+      JSON.stringify(
         { verdict, planned: this.planned, attempts: this.attempts, errors: this.errors },
         null,
         2,
@@ -246,11 +244,10 @@ function allSteps(steps: ReadonlyArray<TestStep>): ReadonlyArray<TestStep> {
 }
 
 function slug(name: string): string {
-  return EffectString.replaceAll(
-    EffectString.replaceAll(EffectString.toLowerCase(name), /[^a-z0-9]+/gu, "-"),
-    /^-|-$/gu,
-    "",
-  );
+  return name
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
 }
 
 function extension(contentType: string): string {

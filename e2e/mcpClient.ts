@@ -1,8 +1,5 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { type Page, expect, test, type TestInfo } from "@playwright/test";
 import { Effect } from "effect";
 import { Schema } from "effect";
@@ -62,7 +59,7 @@ export function mcpClient(
         ...(typeof params["name"] === "string" ? { "mcp-name": params["name"] } : {}),
         ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
       },
-      body: jsonTools.jsonString({
+      body: JSON.stringify({
         jsonrpc: "2.0",
         id: randomUUID(),
         method,
@@ -196,7 +193,7 @@ export async function registerPublicClientDetails(
   const response = await fetch(new URL("/api/auth/oauth2/register", origin), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: clientName,
       redirect_uris: [callback],
       grant_types: ["authorization_code", "refresh_token"],
@@ -330,19 +327,17 @@ export function authorizedMcp(
         "mcp",
         new Headers(init?.headers).get("mcp-method") ?? init?.method ?? "GET",
         async (traceparent) => {
-          const traceId = EffectString.split(traceparent, "-")[1];
+          const traceId = traceparent.split("-")[1];
           const headers = new Headers(init?.headers);
           headers.set("traceparent", traceparent);
           const body = typeof init?.body === "string" ? init.body : init?.body?.toString();
           const rpc: unknown =
             headers.get("content-type") === "application/json" && body !== undefined
-              ? jsonTools.jsonValue(body)
+              ? JSON.parse(body)
               : undefined;
           const response = await fetch(url, { ...init, headers });
           const responseBody: unknown =
-            optionalStringValue(response.headers.get("content-type"), (value) =>
-              EffectString.includes(value, "application/json"),
-            ) === true
+            response.headers.get("content-type")?.includes("application/json") === true
               ? await response.clone().json()
               : await response.clone().text();
           const exchange = redactEvidence({
@@ -366,7 +361,7 @@ export function authorizedMcp(
           await info.attach(
             mcpExchangeName(++sequence, headers.get("mcp-method") ?? init?.method ?? "GET"),
             {
-              body: jsonTools.jsonString(exchange, null, 2),
+              body: JSON.stringify(exchange, null, 2),
               contentType: "application/json",
             },
           );

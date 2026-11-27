@@ -1,5 +1,4 @@
 import { productName } from "@lineupkeep/brand/product";
-import { EffectString } from "@lineupkeep/collections";
 import { Duration, Effect, Schema } from "effect";
 import { dual } from "effect/Function";
 
@@ -89,25 +88,17 @@ function isDocumentNavigation(request: Request): boolean {
     return false;
   }
   const { pathname } = new URL(request.url);
-  if (
-    EffectString.startsWith(pathname, "/api/") ||
-    pathname === "/mcp" ||
-    EffectString.startsWith(pathname, "/.well-known/")
-  ) {
+  if (pathname.startsWith("/api/") || pathname === "/mcp" || pathname.startsWith("/.well-known/")) {
     return false;
   }
-  return EffectString.includes(request.headers.get("accept") ?? "", "text/html");
+  return (request.headers.get("accept") ?? "").includes("text/html");
 }
 
 function escapeAttribute(value: string): string {
-  return EffectString.replaceAll(
-    EffectString.replaceAll(EffectString.replaceAll(value, "&", "&amp;"), '"', "&quot;"),
-    "<",
-    "&lt;",
-  );
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
-const wordmark = EffectString.toLowerCase(productName);
+const wordmark = productName.toLowerCase();
 
 export type WakingShellOptions = {
   readonly deadlineMs: number;

@@ -1,4 +1,3 @@
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -39,7 +38,7 @@ test("signs in named personas headlessly and isolates persisted service outcomes
 }) => {
   const owner = await services.signIn("owner");
   expect(owner).toBeInstanceOf(ServiceIdentity);
-  expect(jsonTools.jsonString(owner)).toBe('{"persona":"owner"}');
+  expect(JSON.stringify(owner)).toBe('{"persona":"owner"}');
   const other = await services.signIn("other");
   await services.arrange(owner, "verify the empty starting collection", "readConnections");
 

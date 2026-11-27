@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
 import { TeamSummaryData } from "@lineupkeep/backend/connections/QueryResults";
-import { recordHas } from "@lineupkeep/collections";
 import { Effect, Schema } from "effect";
 
 import { seasonFactsUnavailableReason, toTeamOverviewView } from "./teamOverviewPresentation.ts";
@@ -103,8 +102,8 @@ it.effect(
       assert.strictEqual(view.record?.percentage, null);
       assert.strictEqual(view.matchup?.categories[0]?.own, 0);
       assert.strictEqual(view.gamesUsage?.status, "available");
-      assert.strictEqual(recordHas(view.matchup ?? {}, "team"), false);
-      assert.strictEqual(recordHas(view.matchup?.categories[0] ?? {}, "stat"), false);
+      assert.strictEqual(Object.hasOwn(view.matchup ?? {}, "team"), false);
+      assert.strictEqual(Object.hasOwn(view.matchup?.categories[0] ?? {}, "stat"), false);
     }),
 );
 

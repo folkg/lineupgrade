@@ -4,8 +4,6 @@ import {
   currentScopeName,
   retiredScopeAliases,
 } from "@lineupkeep/backend/auth/AuthorizationScopes";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 import { Schema } from "effect";
@@ -105,7 +103,7 @@ async function registerLegacyClient(
         "; ",
       ),
     },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: legacyClientName,
       redirect_uris: [callback],
       grant_types: ["authorization_code", "refresh_token"],
@@ -162,16 +160,14 @@ async function authorize(
         .locator("main")
         .innerText()
         .catch(() => "no page text");
-      throw new Error(
-        `Authorization did not reach consent. Page says: ${EffectString.slice(text, 0, 400)}`,
-      );
+      throw new Error(`Authorization did not reach consent. Page says: ${text.slice(0, 400)}`);
     }
     await expectConsentScopes(page, scopes);
     await page.getByRole("button", { name: "Allow access", exact: true }).click();
     await expect(page).toHaveURL(callbackPattern);
     const credentials = await exchangeCode(page, authorization);
     await page.goto("about:blank");
-    const granted = EffectArray.filter(EffectString.split(credentials.scope, " "), Boolean);
+    const granted = EffectArray.filter(credentials.scope.split(" "), Boolean);
     if (!sameSet(granted, scopes)) {
       throw new Error(
         `Authorization returned ${EffectArray.join(granted, " ")} instead of the requested ${EffectArray.join(scopes, " ")}.`,
@@ -265,4 +261,4 @@ const scopePhrases: Readonly<Record<string, RegExp>> = {
   offline_access: /Stay connected with renewable access/u,
 };
 
-const callbackPattern = new RegExp(`^${EffectString.replaceAll(callback, ".", "\\.")}\\?`);
+const callbackPattern = new RegExp(`^${callback.replaceAll(".", "\\.")}\\?`);

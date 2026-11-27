@@ -1,5 +1,3 @@
-import { jsonString } from "@lineupkeep/collections";
-
 import { createHostedBrowserService } from "./server.ts";
 const descriptorKey = process.env["HOSTED_BROWSER_DESCRIPTOR_KEY"];
 if (descriptorKey === undefined || descriptorKey === "") {
@@ -23,7 +21,7 @@ const service = createHostedBrowserService({
   trustedDeviceProbe: process.env["HOSTED_BROWSER_TRUSTED_DEVICE_PROBE"] === "true",
 });
 const bound = await service.listen(port);
-console.log(jsonString({ event: "hosted_browser.ready", port: bound }));
+console.log(JSON.stringify({ event: "hosted_browser.ready", port: bound }));
 let stopping = false;
 const stop = (): void => {
   if (stopping) {

@@ -1,7 +1,5 @@
 import { createServer } from "node:http";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Array as EffectArray } from "effect";
 import { assert, expect, it } from "vitest";
 
@@ -21,11 +19,11 @@ it("decodes tool discovery and calls while preserving raw protocol responses", a
       }
       response.setHeader("content-type", "application/json");
       response.end(
-        EffectString.includes(body, "tools/list")
-          ? jsonTools.jsonString({
+        body.includes("tools/list")
+          ? JSON.stringify({
               result: { tools: [{ name: "echo", inputSchema: { type: "object" } }] },
             })
-          : jsonTools.jsonString({
+          : JSON.stringify({
               result: {
                 isError: false,
                 content: [{ type: "text", text: "hello" }],

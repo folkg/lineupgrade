@@ -1,10 +1,7 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Exit, Option, Redacted, Tracer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { Record as EffectRecord } from "effect";
-
-import jsonTools from "#runtime/JsonText.ts";
 
 const maximumAttributes = 64;
 const maximumAttributeLength = 512;
@@ -73,7 +70,7 @@ function makeRecorder(write: (line: string) => void): SpanRecorder {
         if (!record.nested) {
           traces.delete(record.traceId);
         }
-        write(jsonTools.jsonString(entryOf(unitKind, spans, record)));
+        write(JSON.stringify(entryOf(unitKind, spans, record)));
       } catch {
         return;
       }
@@ -231,10 +228,10 @@ function mergedAttributes(spans: ReadonlyArray<SpanRecord>): SafeAttributes {
 
 function isTransportDetail(key: string): boolean {
   return (
-    EffectString.startsWith(key, "db.") ||
-    EffectString.startsWith(key, "effect.sql.") ||
-    EffectString.startsWith(key, "network.") ||
-    EffectString.startsWith(key, "server.") ||
+    key.startsWith("db.") ||
+    key.startsWith("effect.sql.") ||
+    key.startsWith("network.") ||
+    key.startsWith("server.") ||
     key === "url.path" ||
     key === "http.request.method" ||
     key === "http.response.status_code"
@@ -375,17 +372,17 @@ function safeValue(value: unknown): SafeValue | undefined {
 }
 
 function isSuppressedKey(key: string): boolean {
-  const lower = EffectString.toLowerCase(key);
+  const lower = key.toLowerCase();
   return (
-    EffectString.endsWith(lower, ".cookie") ||
-    EffectString.endsWith(lower, ".crumb") ||
-    EffectString.endsWith(lower, ".token") ||
-    EffectString.endsWith(lower, ".secret") ||
-    EffectString.endsWith(lower, ".password") ||
-    EffectString.endsWith(lower, ".email") ||
-    EffectString.endsWith(lower, ".note") ||
-    EffectString.endsWith(lower, ".body") ||
-    EffectString.endsWith(lower, ".payload")
+    lower.endsWith(".cookie") ||
+    lower.endsWith(".crumb") ||
+    lower.endsWith(".token") ||
+    lower.endsWith(".secret") ||
+    lower.endsWith(".password") ||
+    lower.endsWith(".email") ||
+    lower.endsWith(".note") ||
+    lower.endsWith(".body") ||
+    lower.endsWith(".payload")
   );
 }
 
@@ -411,7 +408,7 @@ function roundMillis(value: number): number {
 }
 
 function truncate(value: string, length: number): string {
-  return value.length <= length ? value : `${EffectString.slice(value, 0, length - 1)}…`;
+  return value.length <= length ? value : `${value.slice(0, length - 1)}…`;
 }
 
 const outcomeRank: Readonly<Record<Outcome, number>> = {

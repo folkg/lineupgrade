@@ -1,5 +1,4 @@
 import type { TeamSummaryResult } from "@lineupkeep/backend/connections/QueryResults";
-import { EffectArray } from "@lineupkeep/collections";
 
 import type { TeamOverviewView } from "#contracts/connections/teamContract.ts";
 
@@ -32,8 +31,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
   const totals = summary.categoryTotals;
   const usage = summary.acquisitionUsage;
   const totalsByStat = new Map(
-    EffectArray.map(
-      totals?.status === "available" ? totals.values : [],
+    (totals?.status === "available" ? totals.values : []).map(
       (entry) => [entry.stat, entry.value] as const,
     ),
   );
@@ -115,7 +113,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
               ? {}
               : { opponentRemainingGames: matchup.opponentRemainingGames.remaining }),
             ...(matchup.statusLabel === undefined ? {} : { statusLabel: matchup.statusLabel }),
-            categories: EffectArray.map(matchup.categories ?? [], (row) => ({
+            categories: (matchup.categories ?? []).map((row) => ({
               name: row.name,
               scoring: row.scoring,
               own: row.own,
@@ -126,7 +124,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
       : { matchupReason: matchup?.detail ?? "No current matchup was published." }),
     ...(categories?.status === "available"
       ? {
-          categoryPoints: EffectArray.map(categories.values, (row) => ({
+          categoryPoints: categories.values.map((row) => ({
             name: row.name,
             scoring: row.scoring,
             value: row.value,
@@ -141,7 +139,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
             usage.gamesPlayedUsage.status === "available"
               ? {
                   status: "available" as const,
-                  games: EffectArray.map(usage.gamesPlayedUsage.games, (game) => ({
+                  games: usage.gamesPlayedUsage.games.map((game) => ({
                     position: game.position,
                     played: game.played,
                     projected: game.projected,

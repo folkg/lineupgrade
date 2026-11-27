@@ -1,7 +1,6 @@
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 
-import { jsonString } from "@lineupkeep/collections";
 import { createHostedBrowser, type HostedBrowserHandle } from "@lineupkeep/hosted-browser/browser";
 import {
   verifyHostedBrowserDescriptor,
@@ -360,7 +359,7 @@ export function createHostedBrowserService(
   };
 }
 function respond(response: ServerResponse, status: number, body: unknown): void {
-  const payload = jsonString(body);
+  const payload = JSON.stringify(body);
   response.writeHead(status, {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -369,7 +368,7 @@ function respond(response: ServerResponse, status: number, body: unknown): void 
   response.end(payload);
 }
 function writeLog(event: HostedBrowserLogEvent): void {
-  console.log(jsonString(event));
+  console.log(JSON.stringify(event));
 }
 function textOf(data: RawData): string | undefined {
   if (typeof data === "string") {

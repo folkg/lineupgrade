@@ -2,8 +2,6 @@ import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
@@ -75,17 +73,17 @@ async function reportModel(
           EffectArray.filter(
             attempt.attachments,
             (attachment) =>
-              EffectString.startsWith(attachment.name, "measurement: ") ||
-              EffectString.startsWith(attachment.name, "profile: "),
+              attachment.name.startsWith("measurement: ") ||
+              attachment.name.startsWith("profile: "),
           ),
           async (attachment) => ({
             test: attempt.title,
-            kind: EffectString.startsWith(attachment.name, "profile: ")
+            kind: attachment.name.startsWith("profile: ")
               ? ("profile" as const)
               : ("measurement" as const),
             file: attachment.path,
             attachments: attempt.attachments,
-            result: EffectString.startsWith(attachment.name, "profile: ")
+            result: attachment.name.startsWith("profile: ")
               ? await read(attachment.path, ProfileJson)
               : await read(attachment.path, MeasurementJson).then((result) =>
                   result === undefined
@@ -102,7 +100,7 @@ async function reportModel(
   const spans =
     spansPath === undefined
       ? undefined
-      : EffectArray.flatMap(EffectString.split(await readFile(spansPath, "utf8"), "\n"), (line) => {
+      : EffectArray.flatMap((await readFile(spansPath, "utf8")).split("\n"), (line) => {
           const flatMapped1 = Option.toArray(Schema.decodeOption(SpanLine)(line));
           return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
         });
@@ -175,7 +173,7 @@ function reportBlocks(model: ReportModel, directory: string): ReadonlyArray<Bloc
     heading(2, "Criteria"),
     ...EffectArray.flatMap(criteria, (criterion) => {
       const flatMapped2 = [
-        heading(3, `${criterion.id} — ${EffectString.toUpperCase(criterion.status)}`),
+        heading(3, `${criterion.id} — ${criterion.status.toUpperCase()}`),
         paragraph(criterion.statement),
         paragraph(`Observed: ${criterion.observation}`),
         table(
@@ -286,9 +284,7 @@ function mcpBlocks(model: ReportModel): ReadonlyArray<Block> {
           const flatMapped4 = optionalArrayValue(
             EffectArray.filter(
               attempt.steps,
-              (step) =>
-                !EffectString.startsWith(step.title, "Setup") &&
-                (step.mcpExchanges?.length ?? 0) > 0,
+              (step) => !step.title.startsWith("Setup") && (step.mcpExchanges?.length ?? 0) > 0,
             ),
             (value) =>
               EffectArray.map(value, (step) => [
@@ -311,7 +307,7 @@ function mcpBlocks(model: ReportModel): ReadonlyArray<Block> {
         {
           kind: "transcript",
           id: `mcp-${index + 1}`,
-          text: `${entry.test} — ${entry.name}\nArtifact: ${entry.file}\n${exchange === undefined ? "Missing or invalid transcript" : jsonTools.jsonString(exchange, null, 2)}`,
+          text: `${entry.test} — ${entry.name}\nArtifact: ${entry.file}\n${exchange === undefined ? "Missing or invalid transcript" : JSON.stringify(exchange, null, 2)}`,
         },
         paragraph(
           spans.length === 0
@@ -343,9 +339,7 @@ function serviceBlocks(model: ReportModel): ReadonlyArray<Block> {
           const flatMapped5 = optionalArrayValue(
             EffectArray.filter(
               attempt.steps,
-              (step) =>
-                !EffectString.startsWith(step.title, "Setup") &&
-                (step.serviceCalls?.length ?? 0) > 0,
+              (step) => !step.title.startsWith("Setup") && (step.serviceCalls?.length ?? 0) > 0,
             ),
             (value) =>
               EffectArray.map(value, (step) => [
@@ -367,7 +361,7 @@ function serviceBlocks(model: ReportModel): ReadonlyArray<Block> {
         {
           kind: "transcript",
           id: `service-${index + 1}`,
-          text: `${entry.test} — ${entry.name}\nArtifact: ${entry.file}\n${entry.call === undefined ? "Missing or invalid service evidence" : jsonTools.jsonString(entry.call, null, 2)}`,
+          text: `${entry.test} — ${entry.name}\nArtifact: ${entry.file}\n${entry.call === undefined ? "Missing or invalid service evidence" : JSON.stringify(entry.call, null, 2)}`,
         },
         paragraph(
           spans.length === 0
@@ -770,8 +764,8 @@ function groupBlocks(group: GroupSummary): ReadonlyArray<Block> {
             EffectArray.filter(
               sample.attachments,
               (attachment) =>
-                EffectString.startsWith(attachment.name, "backend spans: ") ||
-                EffectString.startsWith(attachment.name, "database statements: "),
+                attachment.name.startsWith("backend spans: ") ||
+                attachment.name.startsWith("database statements: "),
             ),
             (attachment) => `Full evidence (${attachment.name}): ${attachment.path}`,
           ),
@@ -937,9 +931,7 @@ function telemetryBlocks(model: ReportModel): ReadonlyArray<Block> {
   if (model.spans === undefined) {
     return [];
   }
-  const reports = EffectArray.filter(model.spans, (span) =>
-    EffectString.startsWith(span.name, "telemetry."),
-  );
+  const reports = EffectArray.filter(model.spans, (span) => span.name.startsWith("telemetry."));
   const failed = EffectArray.filter(model.spans, (span) => span.error !== undefined);
   return [
     heading(2, "Application telemetry"),
@@ -965,7 +957,7 @@ function telemetryBlocks(model: ReportModel): ReadonlyArray<Block> {
                           /^(ui|error|telemetry)\./u.test(key),
                         ),
                         ([key, value]) =>
-                          `${key}=${typeof value === "string" ? value : jsonTools.jsonString(value)}`,
+                          `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`,
                       ),
                       "; ",
                     ),
@@ -1083,14 +1075,14 @@ function table(columns: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray
 }
 
 function status(value: string): Cell {
-  return { text: EffectString.toUpperCase(value), status: value };
+  return { text: value.toUpperCase(), status: value };
 }
 
 function code(value: string): Cell {
-  const line = EffectString.trim(EffectString.replaceAll(value, /\s+/gu, " "));
-  const elided = EffectString.replace(line, /^select (.{40,}?) from /iu, "select … from ");
+  const line = value.replaceAll(/\s+/gu, " ").trim();
+  const elided = line.replace(/^select (.{40,}?) from /iu, "select … from ");
   return {
-    text: elided.length > 300 ? `${EffectString.slice(elided, 0, 299)}…` : elided,
+    text: elided.length > 300 ? `${elided.slice(0, 299)}…` : elided,
     code: true,
   };
 }
@@ -1101,20 +1093,18 @@ function count(value: number, noun: string): string {
 
 function renderMarkdown(blocks: ReadonlyArray<Block>): string {
   const cell = (value: Cell): string => {
-    const content = EffectString.replaceAll(
-      EffectString.replaceAll(typeof value === "string" ? value : value.text, "|", "\\|"),
-      /\s*\n\s*/gu,
-      " ",
-    );
+    const content = (typeof value === "string" ? value : value.text)
+      .replaceAll("|", "\\|")
+      .replaceAll(/\s*\n\s*/gu, " ");
     return typeof value !== "string" && value.code === true && content !== ""
-      ? `\`${EffectString.replaceAll(content, "`", "'")}\``
+      ? `\`${content.replaceAll("`", "'")}\``
       : content;
   };
   return `${EffectArray.join(
     EffectArray.flatMap(blocks, (block) => {
       switch (block.kind) {
         case "heading":
-          return [`${EffectString.repeat("#", block.level)} ${block.text}`];
+          return [`${"#".repeat(block.level)} ${block.text}`];
         case "verdict":
           return [`**${block.text}**`];
         case "paragraph":
@@ -1151,7 +1141,7 @@ function renderMarkdown(blocks: ReadonlyArray<Block>): string {
           return [`[${block.text}](${block.href})`];
         case "transcript":
           return [
-            `<a id="${block.id}"></a>\n\n\`\`\`\`json\n${EffectString.replaceAll(block.text, "`", "\\u0060")}\n\`\`\`\``,
+            `<a id="${block.id}"></a>\n\n\`\`\`\`json\n${block.text.replaceAll("`", "\\u0060")}\n\`\`\`\``,
           ];
         case "image":
           return [`![${block.alt}](${block.artifact})`];
@@ -1241,19 +1231,12 @@ ${EffectArray.join(EffectArray.filter(rendered, Boolean), "\n")}
 }
 
 function escape(value: string): string {
-  return EffectString.replaceAll(
-    EffectString.replaceAll(
-      EffectString.replaceAll(
-        EffectString.replaceAll(EffectString.replaceAll(value, "&", "&amp;"), "<", "&lt;"),
-        ">",
-        "&gt;",
-      ),
-      '"',
-      "&quot;",
-    ),
-    "'",
-    "&#39;",
-  );
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 const SpanLine = Schema.fromJsonString(

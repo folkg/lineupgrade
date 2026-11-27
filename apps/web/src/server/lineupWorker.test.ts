@@ -16,15 +16,14 @@ import {
   FeedbackRetention,
   type FeedbackRetentionShape,
 } from "@lineupkeep/backend/feedback/FeedbackRetention";
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
 import {
   correlateRequestEffect,
   makeRequestContext,
-  type RequestContext,
-  requestContextLayer,
+  RequestContext,
 } from "@lineupkeep/backend/runtime/RequestContext";
 import { Clock, ConfigProvider, Effect, Layer, Schema } from "effect";
 import { String as EffectString } from "effect";
+import { FetchHttpClient, type HttpClient } from "effect/http";
 
 import { type GoogleJwk } from "./googleOidc.ts";
 import { makeLineupWorkerHandler } from "./lineupWorker.ts";
@@ -162,6 +161,7 @@ function makeWorkerTestHarness(options: {
     Layer.succeed(Automation)(idleAutomation),
     Layer.succeed(Notifications)(idleNotifications),
     Layer.succeed(FeedbackRetention)(idleFeedbackRetention),
+    FetchHttpClient.layer,
   );
 
   const jwk = options.publicJwk;
@@ -177,6 +177,7 @@ function makeWorkerTestHarness(options: {
         | Automation
         | Notifications
         | FeedbackRetention
+        | HttpClient.HttpClient
         | RequestContext
       >,
     ): Promise<A> =>
@@ -184,13 +185,11 @@ function makeWorkerTestHarness(options: {
         const correlated = yield* correlateRequestEffect(request);
         const context = yield* makeRequestContext(correlated.request);
         return yield* program.pipe(
-          layerTools.provide(
-            Layer.mergeAll(
-              services,
-              requestContextLayer(context),
-              ConfigProvider.layer(ConfigProvider.fromUnknown(options.env)),
-            ),
-          ),
+          Effect.provide([
+            services,
+            Layer.succeed(RequestContext)(context),
+            ConfigProvider.layer(ConfigProvider.fromUnknown(options.env)),
+          ]),
         );
       }).pipe(Effect.runPromise),
   });

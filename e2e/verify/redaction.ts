@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
 
@@ -45,26 +44,21 @@ function collectStringCredentials(value: string, key: string, credentials: Set<s
     credentials.add(value);
     if (/^(cookie|set-cookie)$/iu.test(key)) {
       const cookies =
-        EffectString.toLowerCase(key) === "cookie"
-          ? EffectString.split(value, ";")
-          : EffectString.split(value, ";").slice(0, 1);
+        key.toLowerCase() === "cookie" ? value.split(";") : value.split(";").slice(0, 1);
       for (const cookie of cookies) {
-        const secret = EffectString.trim(
-          EffectString.slice(cookie, EffectString.indexOf(cookie, "=") + 1),
-        );
+        const secret = cookie.slice(cookie.indexOf("=") + 1).trim();
         if (secret !== "") {
           credentials.add(secret);
         }
       }
     } else if (/^(authorization|proxy-authorization)$/iu.test(key)) {
-      const secret = EffectString.slice(value, EffectString.indexOf(value, " ") + 1);
+      const secret = value.slice(value.indexOf(" ") + 1);
       if (secret !== "") {
         credentials.add(secret);
       }
     }
   }
-  for (const match of EffectString.matchAll(
-    value,
+  for (const match of value.matchAll(
     /(?:[?&]|^)(?:code|code_verifier|access_token|refresh_token|id_token|client_secret)=([^&\s]+)/giu,
   )) {
     const encoded = match[1];
@@ -80,7 +74,7 @@ function scrubEvidence(value: unknown, credentials: ReadonlyArray<string>, key =
     return sensitive.test(key)
       ? "[REDACTED]"
       : EffectArray.reduce(credentials, value, (text, secret) =>
-          EffectString.replaceAll(text, secret, "[REDACTED]"),
+          text.replaceAll(secret, "[REDACTED]"),
         );
   }
   if (EffectArray.isArray(value)) {

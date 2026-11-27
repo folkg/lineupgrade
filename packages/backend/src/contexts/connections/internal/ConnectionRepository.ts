@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { and, asc, eq, getTableColumns, not, or } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -312,7 +311,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
           .transaction((tx) =>
             Effect.gen(function* () {
               const sortedRows = sortWithComparator(rows, (left, right) =>
-                EffectString.localeCompare(left.requestId, right.requestId),
+                left.requestId.localeCompare(right.requestId),
               );
               const inserted = yield* chunked(
                 sortedRows,

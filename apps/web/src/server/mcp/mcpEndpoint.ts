@@ -11,7 +11,6 @@ import type {
   ToolCallDecision,
   ToolCallQuotaUnavailable,
 } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
-import { optionalStringValue } from "@lineupkeep/collections";
 import type { Cause } from "effect";
 import {
   Context,
@@ -454,7 +453,7 @@ function invalidArgumentsDetail(message: string): {
   const location = Option.isSome(index)
     ? EffectString.slice(index.value + separator.length)(message)
     : undefined;
-  const field = optionalStringValue(location, (value) => EffectString.trim(value));
+  const field = location === undefined ? undefined : EffectString.trim(location);
   return {
     message: field === undefined ? reason : `${reason} at ${field}`,
     field,

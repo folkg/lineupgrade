@@ -6,8 +6,6 @@ import { Array as EffectArray } from "effect";
 import { Digest } from "effect/crypto";
 import { TestClock } from "effect/testing";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { AccountErasure } from "./AccountErasure.ts";
 import { AccountExport } from "./AccountExport.ts";
 import { AccountDataRepository } from "./internal/AccountDataRepository.ts";
@@ -51,7 +49,7 @@ it.effect(
           `the erasure inventory names ${entry.table}, which is not a table in the catalog`,
         );
       }
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -69,7 +67,7 @@ it.effect(
       assert.strictEqual(refused._tag, "account_erasure.export_required");
       const yielded1 = yield* countClasses(account);
       assert.deepStrictEqual(yielded1, before);
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -90,7 +88,7 @@ it.effect(
       assert.strictEqual(refused._tag, "account_erasure.export_required");
       const yielded2 = yield* countClasses(account);
       assert.deepStrictEqual(yielded2, before);
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -116,7 +114,7 @@ it.effect(
       );
       const refused = yield* Effect.flip(erasure.erase(owner.id));
       assert.strictEqual(refused._tag, "account_erasure.export_required");
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -137,7 +135,7 @@ it.effect(
       yield* exporter.exportData(owner.id);
       const second = yield* erasure.erase(owner.id);
       assert.deepStrictEqual(second, { removed: [] });
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -193,7 +191,7 @@ it.effect(
         EffectArray.reduce(summary.removed, 0, (total, entry) => total + entry.count),
         0,
       );
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -211,7 +209,7 @@ it.effect(
       const second = yield* erasure.erase(owner.id);
 
       assert.deepStrictEqual(second, { removed: [] });
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 
@@ -240,7 +238,7 @@ it.effect(
         countRowsCarryingOwnerColumn("user", "id", owner.id),
       );
       assert.strictEqual(storedUser.rows[0]?.["count"], 1);
-    }).pipe(layerTools.provide(ErasureTestLayer)),
+    }).pipe(Effect.provide(ErasureTestLayer)),
   30_000,
 );
 

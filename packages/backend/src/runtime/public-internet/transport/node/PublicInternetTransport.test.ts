@@ -6,13 +6,11 @@ import type { LookupFunction } from "node:net";
 
 import { isPublicRoutableHost } from "@better-auth/core/utils/host";
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect, Exit, Fiber, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 import { Agent } from "undici";
 
-import layerTools from "#runtime/ProvideLayer.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 import { makePublicInternetProcess } from "./PublicInternetProcess.ts";
@@ -27,7 +25,7 @@ class TestResponseReadFailed extends Schema.TaggedError<
 it.effect("sends JSON and headers over process HTTPS", () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const response = yield* internet.request(
       new Request(`${fixture.origin}/echo`, {
@@ -53,7 +51,7 @@ it.effect("sends JSON and headers over process HTTPS", () =>
 it.effect(`sends bytes with other HTTP methods on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     for (const method of ["PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND"]) {
       const response = yield* internet.request(
         new Request(`${fixture.origin}/echo`, {
@@ -72,7 +70,7 @@ it.effect(`sends bytes with other HTTP methods on process`, () =>
 it.effect(`uploads a stream before its producer finishes on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/echo");
     const control = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
     const body = new ReadableStream<Uint8Array>({ start: control.resolve });
@@ -101,7 +99,7 @@ it.effect(`uploads a stream before its producer finishes on process`, () =>
 it.effect(`cancels an unfinished upload and its socket on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/echo");
     const cancelled = Promise.withResolvers<void>();
     const abort = yield* Effect.sync(() => new AbortController());
@@ -142,7 +140,7 @@ it.effect(`cancels an unfinished upload and its socket on process`, () =>
 it.effect(`closes a response when its caller scope ends on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/stall-body");
 
     yield* Effect.scoped(internet.request(new Request(exchange.url)));
@@ -154,7 +152,7 @@ it.effect(`closes a response when its caller scope ends on process`, () =>
 it.effect(`interrupts an upload with its consumer scope on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/echo");
     const cancelled = Promise.withResolvers<void>();
     const body = new ReadableStream<Uint8Array>({
@@ -188,7 +186,7 @@ it.effect(`interrupts an upload with its consumer scope on process`, () =>
 it.effect(`rejects POST redirects without replaying the body on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const followedBefore = fixture.followed;
 
     const result = yield* Effect.exit(
@@ -205,7 +203,7 @@ it.effect(`rejects POST redirects without replaying the body on process`, () =>
 it.effect(`times out a POST before response headers on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/stall");
 
     const pending = yield* internet
@@ -223,7 +221,7 @@ it.effect(`times out a POST before response headers on process`, () =>
 it.effect(`keeps the deadline active through a stalled response body on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/stall-body");
     const response = yield* internet.request(new Request(exchange.url), { timeoutMs: 50 });
     const reader = response.body?.getReader();
@@ -245,7 +243,7 @@ it.effect(`keeps the deadline active through a stalled response body on process`
 it.effect(`rejects oversized responses and closes the socket before EOF on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
     const exchange = fixture.observe("/oversize");
 
     const response = yield* internet.request(new Request(exchange.url), { maxResponseBytes: 8 });
@@ -264,7 +262,7 @@ it.effect(`rejects oversized responses and closes the socket before EOF on proce
 it.effect(`allows an exact byte limit and a larger caller override on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const exact = yield* internet.request(
       new Request(`${fixture.origin}/echo`, { method: "POST", body: "1234" }),
@@ -284,7 +282,7 @@ it.effect(`allows an exact byte limit and a larger caller override on process`, 
 it.effect(`enforces the default response cap on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const response = yield* internet.request(new Request(`${fixture.origin}/fixed-large`));
     const result = yield* Effect.exit(
@@ -301,7 +299,7 @@ it.effect(`enforces the default response cap on process`, () =>
 it.effect(`preserves HEAD and bodyless statuses, including 304, on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const head = yield* internet.request(new Request(`${fixture.origin}/echo`, { method: "HEAD" }));
 
@@ -317,7 +315,7 @@ it.effect(`preserves HEAD and bodyless statuses, including 304, on process`, () 
 it.effect(`rejects invalid response statuses without escaping the transport on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const result = yield* Effect.exit(
       internet.request(new Request(`${fixture.origin}/status/999`)),
@@ -330,17 +328,11 @@ it.effect(`rejects invalid response statuses without escaping the transport on p
 it.effect(`verifies the TLS certificate against the original hostname on process`, () =>
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(fixture.processLayer));
 
     const result = yield* Effect.exit(
       internet.request(
-        new Request(
-          EffectString.replace(
-            fixture.origin,
-            "public-internet.test",
-            "wrong.public-internet.test",
-          ),
-        ),
+        new Request(fixture.origin.replace("public-internet.test", "wrong.public-internet.test")),
       ),
     );
 
@@ -363,7 +355,7 @@ for (const autoSelectFamily of [true, false]) {
     });
     return Effect.gen(function* () {
       const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(layerTools.provide(layer));
+      const internet = yield* PublicInternet.pipe(Effect.provide(layer));
 
       const response = yield* internet.request(
         new Request(`${fixture.origin}/echo`, { headers: { host: "spoofed.test" } }),
@@ -401,7 +393,7 @@ it.effect("rejects every special-use DNS answer before opening a process connect
           "192.0.2.1",
           "224.0.0.1",
         ],
-        (address) => [{ address, family: EffectString.includes(address, ":") ? 6 : 4 }],
+        (address) => [{ address, family: address.includes(":") ? 6 : 4 }],
       ),
     ];
     for (const addresses of cases) {
@@ -417,7 +409,7 @@ it.effect("rejects every special-use DNS answer before opening a process connect
       const result = yield* Effect.exit(
         Effect.flatMap(PublicInternet, (internet) =>
           internet.request(new Request(fixture.origin, { method: "POST", body: "secret" })),
-        ).pipe(layerTools.provide(layer)),
+        ).pipe(Effect.provide(layer)),
       );
 
       assert.isTrue(
@@ -448,7 +440,7 @@ it.effect("times out unresolved DNS and refuses to connect when the answer arriv
   });
   return Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-    const internet = yield* PublicInternet.pipe(layerTools.provide(layer));
+    const internet = yield* PublicInternet.pipe(Effect.provide(layer));
 
     const pending = yield* internet
       .request(new Request(fixture.origin), { timeoutMs: 50 })
@@ -468,7 +460,7 @@ it.effect("rejects an untrusted process certificate without disabling verificati
   Effect.gen(function* () {
     const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
     const internet = yield* PublicInternet.pipe(
-      layerTools.provide(makePublicInternetProcess({ resolve, connect: connectLocal })),
+      Effect.provide(makePublicInternetProcess({ resolve, connect: connectLocal })),
     );
 
     const result = yield* Effect.exit(internet.request(new Request(fixture.origin)));
@@ -530,8 +522,8 @@ async function setupHTTPS(): Promise<HTTPSFixture> {
     if (url.pathname === "/redirect-target") {
       followed++;
     }
-    if (EffectString.startsWith(url.pathname, "/status/")) {
-      response.statusCode = Number(EffectString.slice(url.pathname, "/status/".length));
+    if (url.pathname.startsWith("/status/")) {
+      response.statusCode = Number(url.pathname.slice("/status/".length));
       response.end();
       return;
     }

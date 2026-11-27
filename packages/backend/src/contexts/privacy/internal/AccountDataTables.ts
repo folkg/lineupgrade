@@ -5,7 +5,6 @@ import { dual } from "effect/Function";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import type { AccountExportArea } from "#contexts/privacy/AccountExport.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 import { accountExports } from "./AccountExportTable.ts";
 
@@ -324,7 +323,7 @@ export const recordOwnerExport: {
   3,
   (userId: UserId, takenAt: Date, contents: ReadonlyArray<AccountExportArea>): SQL => sql`
     insert into ${accountExports} (user_id, taken_at, contents)
-    values (${userId}, ${takenAt}, ${jsonTools.jsonString(contents)}::jsonb)
+    values (${userId}, ${takenAt}, ${JSON.stringify(contents)}::jsonb)
     on conflict (user_id) do update
       set taken_at = excluded.taken_at, contents = excluded.contents
   `,

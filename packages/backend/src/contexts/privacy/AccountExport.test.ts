@@ -2,13 +2,10 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { AccountErasure } from "@lineupkeep/backend/privacy/AccountErasure";
 import { AccountExport, AccountExportDocument } from "@lineupkeep/backend/privacy/AccountExport";
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Duration, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
 import { TestClock } from "effect/testing";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { AccountDataRepository } from "./internal/AccountDataRepository.ts";
 import { ownedDataInventory } from "./internal/AccountDataTables.ts";
@@ -140,9 +137,9 @@ it.effect(
         otherOwner.providerEnvelope,
         otherOwner.agentNoteBody,
       ]) {
-        assert.isFalse(EffectString.includes(exported, secret), `the export contains ${secret}`);
+        assert.isFalse(exported.includes(secret), `the export contains ${secret}`);
       }
-    }).pipe(layerTools.provide(ExportTestLayer)),
+    }).pipe(Effect.provide(ExportTestLayer)),
   30_000,
 );
 
@@ -158,8 +155,8 @@ it.effect(
         document,
       );
 
-      assert.isTrue(EffectString.includes(exported, owner.id));
-      assert.isFalse(EffectString.includes(exported, otherOwner.id));
+      assert.isTrue(exported.includes(owner.id));
+      assert.isFalse(exported.includes(otherOwner.id));
       for (const table of document.tables) {
         for (const row of table.rows) {
           if ("user_id" in row) {
@@ -167,7 +164,7 @@ it.effect(
           }
         }
       }
-    }).pipe(layerTools.provide(ExportTestLayer)),
+    }).pipe(Effect.provide(ExportTestLayer)),
   30_000,
 );
 
@@ -212,7 +209,7 @@ it.effect(
         held.latest?.takenAt.pipe(DateTime.formatIso),
       );
       assert.strictEqual(stale.latest?.records, held.latest?.records);
-    }).pipe(layerTools.provide(ExportTestLayer)),
+    }).pipe(Effect.provide(ExportTestLayer)),
   30_000,
 );
 

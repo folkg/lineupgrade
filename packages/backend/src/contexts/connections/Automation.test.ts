@@ -12,7 +12,6 @@ import { AccountRetention } from "#contexts/auth/AccountRetention.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { DatabaseConnection } from "#database/DatabaseConnection.ts";
 import { PostgresLive } from "#database/internal/PostgresLive.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { Automation } from "./Automation.ts";
 import { Connections } from "./Connections.ts";
@@ -112,7 +111,7 @@ it.effect("runs one current-period automation per team per hour", () =>
     assert.strictEqual(nextHour.scheduledRuns, 1);
     const yielded3 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded3, 2);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("reports stored credential key versions with the maintenance tick", () =>
@@ -128,7 +127,7 @@ it.effect("reports stored credential key versions with the maintenance tick", ()
     assert.deepStrictEqual(summary.credentialKeys.usage, [{ keyVersion: 1, envelopes: 1 }]);
     assert.strictEqual(summary.credentialKeys.olderEnvelopes, 0);
     assert.strictEqual(summary.credentialKeys.unreadableEnvelopes, 0);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("checks all five owner teams at minute 55 without repeating an hour's period", () =>
@@ -176,7 +175,7 @@ it.effect("checks all five owner teams at minute 55 without repeating an hour's 
 
     assert.strictEqual(manual.runs[0]?.trigger, "manual");
     assert.strictEqual(manual.runs[0]?.status, "completed");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("collapses several missed hourly ticks into one current run", () =>
@@ -195,7 +194,7 @@ it.effect("collapses several missed hourly ticks into one current run", () =>
     assert.strictEqual(summary.delivered, 1);
     const yielded5 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded5, 1);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("leaves a saved move for the owner when its date arrives on the hourly tick", () =>
@@ -228,7 +227,7 @@ it.effect("leaves a saved move for the owner when its date arrives on the hourly
     assert.strictEqual(move?.runDay, "2026-11-01");
     const yielded6 = yield* fake.transactionRequests;
     assert.deepStrictEqual(yielded6, []);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("runs a confirmed move when its date arrives on the hourly tick", () =>
@@ -282,7 +281,7 @@ it.effect("runs a confirmed move when its date arrives on the hourly tick", () =
       EffectArray.map(yielded7, (request) => request.drops),
       [["461.p.10002"]],
     );
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("sends the funding drop before the activate and leaves the roster legal", () =>
@@ -335,7 +334,7 @@ it.effect("sends the funding drop before the activate and leaves the roster lega
         ["461.p.10004", { status: "verified", slot: "BN" }],
       ],
     );
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("runs a drop and an activate group so the paperwork ends legal", () =>
@@ -408,7 +407,7 @@ it.effect("runs a drop and an activate group so the paperwork ends legal", () =>
         ["461.p.10004", { status: "verified", slot: "BN" }],
       ],
     );
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("uses the league's published week start for a weekly-lock move", () =>
@@ -437,7 +436,7 @@ it.effect("uses the league's published week start for a weekly-lock move", () =>
     });
 
     assert.strictEqual(proposed.plan.moves[0]?.effectiveDate, "2026-11-09");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("excludes disabled and paused teams but still schedules an available-flag team", () =>
@@ -474,7 +473,7 @@ it.effect("excludes disabled and paused teams but still schedules an available-f
     const yielded10 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded10, 1);
     assert.notStrictEqual(disabled, paused);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("completes a current hockey run in a rotisserie league with no scoring weeks", () =>
@@ -507,7 +506,7 @@ it.effect("completes a current hockey run in a rotisserie league with no scoring
     assert.deepStrictEqual(yielded12, [{ type: "date", date: "2026-10-25" }]);
     const yielded13 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded13, 1);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("resolves the current fantasy day for a head-to-head hockey league with weeks", () =>
@@ -539,7 +538,7 @@ it.effect("resolves the current fantasy day for a head-to-head hockey league wit
     assert.deepStrictEqual(yielded15, [{ type: "date", date: "2026-10-25" }]);
     const yielded16 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded16, 1);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("blocks a current hockey run outside the declared season with the actual cause", () =>
@@ -566,7 +565,7 @@ it.effect("blocks a current hockey run outside the declared season with the actu
     assert.deepStrictEqual(yielded17, []);
     const yielded18 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded18, 0);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("repairs an undispatched scheduled delivery before scheduling another", () =>
@@ -596,7 +595,7 @@ it.effect("repairs an undispatched scheduled delivery before scheduling another"
     assert.strictEqual(loaded.runs[0]?.status, "completed");
     const yielded19 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded19, 1);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("recovers a queued run whose delivery was dispatched but never claimed", () =>
@@ -633,7 +632,7 @@ it.effect("recovers a queued run whose delivery was dispatched but never claimed
     assert.strictEqual(summary.delivered, 1);
     assert.strictEqual(loaded.runs[0]?.run, queued.runs[0]?.id);
     assert.strictEqual(loaded.runs[0]?.status, "completed");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("rejects illegal delivery finishes without changing the stored delivery", () =>
@@ -692,7 +691,7 @@ it.effect("rejects illegal delivery finishes without changing the stored deliver
       assert.strictEqual(repeated.failure._tag, "lineup.persistence_failed");
     }
     assert.strictEqual((yield* repository.loadDelivery(owner, requestId))?.status, "dispatched");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("ignores a delivery finish from a claim that was replaced", () =>
@@ -745,7 +744,7 @@ it.effect("ignores a delivery finish from a claim that was replaced", () =>
       },
     ]);
     assert.strictEqual((yield* repository.loadDelivery(owner, requestId))?.status, "dispatched");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("treats a team with an in-flight manual run as busy for scheduling", () =>
@@ -777,7 +776,7 @@ it.effect("treats a team with an in-flight manual run as busy for scheduling", (
     const busy = yield* repository.scheduledTeamIds([team]);
 
     assert.isTrue(busy.has(team));
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("joins the run that is already waiting for a team", () =>
@@ -806,7 +805,7 @@ it.effect("joins the run that is already waiting for a team", () =>
     assert.strictEqual(submitted.delivery, "queued");
     const listed = yield* runs.get(owner, { team });
     assert.strictEqual(listed.runs.length, 1);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("starts the waiting run once the run ahead of it finishes", () =>
@@ -871,7 +870,7 @@ it.effect("starts the waiting run once the run ahead of it finishes", () =>
 
     const loaded = yield* runs.get(owner, { runs: [successor.run] });
     assert.strictEqual(Array.getUnsafe(loaded.runs, 0).status, "completed");
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 it.effect("blocks a stale explicit week instead of replaying or editing a future period", () =>
@@ -889,7 +888,7 @@ it.effect("blocks a stale explicit week instead of replaying or editing a future
     assert.strictEqual(submitted.runs[0]?.status, "blocked");
     const yielded21 = yield* fake.nativeCallCount;
     assert.strictEqual(yielded21, 0);
-  }).pipe(layerTools.provide(AutomationTestLayer)),
+  }).pipe(Effect.provide(AutomationTestLayer)),
 );
 
 type SeedShape = {
@@ -1419,5 +1418,5 @@ it.effect("isolates failed automation stages so retention and key census still r
     assert.isTrue(retentionRan);
     assert.deepStrictEqual(summary.failedStages, ["plans"]);
     assert.strictEqual(summary.credentialKeys.currentKeyVersion, 1);
-  }).pipe(layerTools.provide(IsolatedAutomationTest));
+  }).pipe(Effect.provide(IsolatedAutomationTest));
 });

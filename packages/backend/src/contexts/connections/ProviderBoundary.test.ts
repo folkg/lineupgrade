@@ -1,7 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { EffectString } from "@lineupkeep/collections";
 import { Array, DateTime, Effect, Layer, Redacted } from "effect";
 import { Array as EffectArray } from "effect";
 
@@ -9,7 +8,6 @@ import { Connections } from "#contexts/connections/Connections.ts";
 import { FantasyQueries } from "#contexts/connections/FantasyQueries.ts";
 import { GameSourceRegistry, gameSourceRegistryOf } from "#contexts/connections/GameSource.ts";
 import { ProviderRegistry, providerRegistryOf } from "#contexts/connections/ProviderRegistry.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { ConnectionCredentialEncryption } from "./internal/ConnectionCredentialEncryption.ts";
 import { ConnectionEncryptionKey } from "./internal/ConnectionEncryptionKey.ts";
@@ -91,7 +89,7 @@ it("plans a second provider's dated rotisserie league from its own declared slot
   }
   assert.deepStrictEqual(
     [...result.assignments].sort((left, right) =>
-      EffectString.localeCompare(left.providerPlayerKey, right.providerPlayerKey),
+      left.providerPlayerKey.localeCompare(right.providerPlayerKey),
     ),
     [
       { providerPlayerKey: "atlas.p.3", slot: "UTIL" },
@@ -164,7 +162,7 @@ it.effect("reads a second provider's player search and states its own schedule b
       EffectArray.map(summary.roster ?? [], (row) => row.slot),
       EffectArray.map(secondProviderRoster.players, (player) => player.slot),
     );
-  }).pipe(layerTools.provide(SecondProviderTestLayer)),
+  }).pipe(Effect.provide(SecondProviderTestLayer)),
 );
 
 it.effect("refuses a schedule window wider than one read of the league's roster schedule", () =>
@@ -195,5 +193,5 @@ it.effect("refuses a schedule window wider than one read of the league's roster 
       assert.include(summary.schedule.detail, "narrower window");
       assert.include(summary.schedule.detail, "`days`");
     }
-  }).pipe(layerTools.provide(SecondProviderTestLayer)),
+  }).pipe(Effect.provide(SecondProviderTestLayer)),
 );

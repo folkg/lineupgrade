@@ -4,10 +4,6 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { BlockList, Socket, connect as openSocket, isIP } from "node:net";
 import type { Duplex } from "node:stream";
 
-import { EffectArray } from "@lineupkeep/collections";
-import { EffectOption } from "@lineupkeep/collections";
-import { EffectString } from "@lineupkeep/collections";
-
 export type EgressRefusalReason = "non_public_address" | "unresolvable" | "invalid_destination";
 
 export type EgressRefusal = {
@@ -54,22 +50,17 @@ export function choosePublicAddress(
   if (addresses.length === 0) {
     return { _tag: "Refused", reason: "unresolvable" };
   }
-  if (!EffectArray.every(addresses, isPublicAddress)) {
+  if (!addresses.every(isPublicAddress)) {
     return { _tag: "Refused", reason: "non_public_address" };
   }
-  const address =
-    EffectOption.getOrUndefined(
-      EffectArray.findFirst(addresses, (candidate) => isIP(candidate) === 4),
-    ) ?? addresses[0];
+  const address = addresses.find((candidate) => isIP(candidate) === 4) ?? addresses[0];
   return address === undefined
     ? { _tag: "Refused", reason: "unresolvable" }
     : { _tag: "Allowed", address };
 }
 
 export async function createEgressProxy(options: EgressProxyOptions = {}): Promise<EgressProxy> {
-  const fixtureAuthorities = new Set(
-    EffectArray.map(options.fixtureOrigins ?? [], fixtureAuthority),
-  );
+  const fixtureAuthorities = new Set((options.fixtureOrigins ?? []).map(fixtureAuthority));
   const refusals: EgressRefusal[] = [];
   const refusedKeys = new Set<string>();
   const sockets = new Set<Duplex>();
@@ -107,10 +98,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       if (addresses === undefined) {
         return { _tag: "Refused", refusal: refuse(host, "unresolvable") };
       }
-      const address =
-        EffectOption.getOrUndefined(
-          EffectArray.findFirst(addresses, (candidate) => isIP(candidate) === 4),
-        ) ?? addresses[0];
+      const address = addresses.find((candidate) => isIP(candidate) === 4) ?? addresses[0];
       return address === undefined
         ? { _tag: "Refused", refusal: refuse(host, "unresolvable") }
         : { _tag: "Allowed", address };
@@ -389,13 +377,12 @@ function fixtureAuthority(origin: string): string {
 
 function isFixtureHostname(hostname: string): boolean {
   return (
-    isLoopbackHostname(hostname) ||
-    EffectString.toLowerCase(stripBrackets(hostname)) === "host.docker.internal"
+    isLoopbackHostname(hostname) || stripBrackets(hostname).toLowerCase() === "host.docker.internal"
   );
 }
 
 function isLoopbackHostname(hostname: string): boolean {
-  const host = EffectString.toLowerCase(stripBrackets(hostname));
+  const host = stripBrackets(hostname).toLowerCase();
   return host === "localhost" || host === "127.0.0.1" || host === "::1";
 }
 
@@ -430,33 +417,33 @@ function connectTarget(
   if (authority === undefined) {
     return undefined;
   }
-  if (EffectString.startsWith(authority, "[")) {
-    const end = EffectString.indexOf(authority, "]");
+  if (authority.startsWith("[")) {
+    const end = authority.indexOf("]");
     if (end === -1) {
       return undefined;
     }
-    const host = EffectString.slice(authority, 1, end);
-    const remainder = EffectString.slice(authority, end + 1);
+    const host = authority.slice(1, end);
+    const remainder = authority.slice(end + 1);
     if (remainder === "") {
       return { host, port: 443 };
     }
-    if (!EffectString.startsWith(remainder, ":")) {
+    if (!remainder.startsWith(":")) {
       return undefined;
     }
-    return { host, port: Number(EffectString.slice(remainder, 1)) };
+    return { host, port: Number(remainder.slice(1)) };
   }
-  const colon = EffectString.lastIndexOf(authority, ":");
+  const colon = authority.lastIndexOf(":");
   if (colon === -1) {
     return { host: authority, port: 443 };
   }
   return {
-    host: EffectString.slice(authority, 0, colon),
-    port: Number(EffectString.slice(authority, colon + 1)),
+    host: authority.slice(0, colon),
+    port: Number(authority.slice(colon + 1)),
   };
 }
 
 function authorityKey(host: string, port: number): string {
-  return `${EffectString.toLowerCase(host)}:${port}`;
+  return `${host.toLowerCase()}:${port}`;
 }
 
 function isValidHostname(host: string): boolean {
@@ -488,7 +475,7 @@ async function addressesOf(
 
 async function resolveHostname(hostname: string): Promise<ReadonlyArray<string>> {
   const addresses = await lookup(hostname, { all: true, verbatim: true });
-  return EffectArray.map(addresses, (entry) => entry.address);
+  return addresses.map((entry) => entry.address);
 }
 
 function dialAddress(address: string, port: number): Promise<Socket> {
@@ -511,9 +498,7 @@ function listen(server: Server): Promise<void> {
 }
 
 function stripBrackets(hostname: string): string {
-  return EffectString.startsWith(hostname, "[") && EffectString.endsWith(hostname, "]")
-    ? EffectString.slice(hostname, 1, -1)
-    : hostname;
+  return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 }
 
 function mappedIpv4(address: string): string | undefined {
@@ -552,7 +537,7 @@ function refusalPage(refusal: EgressRefusal): string {
 }
 
 function escapeHtml(value: string): string {
-  return EffectString.replace(value, /[&<>"']/gu, (character) => {
+  return value.replace(/[&<>"']/gu, (character) => {
     switch (character) {
       case "&":
         return "&amp;";

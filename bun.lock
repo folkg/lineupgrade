@@ -5,7 +5,6 @@
     "": {
       "name": "starter",
       "dependencies": {
-        "@lineupkeep/collections": "workspace:*",
         "effect": "4.1.5",
       },
       "devDependencies": {
@@ -118,7 +117,6 @@
         "@better-auth/oauth-provider": "catalog:",
         "@effect/platform-node-shared": "catalog:",
         "@lineupkeep/brand": "workspace:*",
-        "@lineupkeep/collections": "workspace:*",
         "@lineupkeep/lineup-solver": "workspace:*",
         "@lineupkeep/yahoo-sdk": "workspace:*",
         "@xstate/effect": "catalog:",
@@ -144,7 +142,6 @@
     "packages/hosted-browser": {
       "name": "@lineupkeep/hosted-browser",
       "dependencies": {
-        "@lineupkeep/collections": "workspace:*",
         "playwright": "catalog:",
       },
     },

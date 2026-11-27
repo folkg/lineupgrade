@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import {
   Array as EffectArray,
   Context,
@@ -2706,7 +2705,7 @@ export const TransactionPlanServiceLive = Layer.effect(
         { concurrency: 1 },
       ))
         .flat()
-        .sort((left, right) => EffectString.localeCompare(left.team, right.team));
+        .sort((left, right) => left.team.localeCompare(right.team));
       return {
         status: "ok",
         team,
@@ -3283,14 +3282,14 @@ function selectRunGroups(input: {
         (left, right) =>
           runPositionOf(entryOf(input.entries, left.id), left) -
             runPositionOf(entryOf(input.entries, right.id), right) ||
-          EffectString.localeCompare(left.id, right.id),
+          left.id.localeCompare(right.id),
       ),
     });
   }
   groups.sort(
     (left, right) =>
       groupPosition(left, input.entries) - groupPosition(right, input.entries) ||
-      EffectString.localeCompare(left.key, right.key),
+      left.key.localeCompare(right.key),
   );
   return {
     selected: EffectArray.flatMap(groups, (group) => {
@@ -4381,7 +4380,7 @@ function withCure(
 }
 
 function cured(detail: string, cure: string | undefined): string {
-  return cure === undefined || EffectString.endsWith(detail, cure) ? detail : `${detail} ${cure}`;
+  return cure === undefined || detail.endsWith(cure) ? detail : `${detail} ${cure}`;
 }
 
 function fixPeers(

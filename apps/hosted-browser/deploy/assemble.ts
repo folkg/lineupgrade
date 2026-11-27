@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
-import { jsonString, jsonValue } from "@lineupkeep/collections";
 import { Array as EffectArray } from "effect";
 const output = new URL("../.output/", import.meta.url);
 const catalog = await readCatalog(new URL("../../../package.json", import.meta.url));
@@ -31,7 +30,7 @@ if (build.status !== 0) {
 }
 await writeFile(
   new URL("package.json", output),
-  `${jsonString(
+  `${JSON.stringify(
     {
       name: "lineupkeep-hosted-browser-service",
       private: true,
@@ -46,7 +45,7 @@ await writeFile(
   )}\n`,
 );
 async function readCatalog(manifestUrl: URL): Promise<Readonly<Record<string, string>>> {
-  const manifest: unknown = jsonValue(await readFile(manifestUrl, "utf8"));
+  const manifest: unknown = JSON.parse(await readFile(manifestUrl, "utf8"));
   if (!isRecord(manifest) || !isRecord(manifest["catalog"])) {
     throw new Error("The workspace manifest has no dependency catalog");
   }

@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
@@ -156,8 +155,8 @@ export const ProfessionalCalendarLive = Layer.effect(
             return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
           }),
           (left, right) =>
-            EffectString.localeCompare(left.game.date, right.game.date) ||
-            EffectString.localeCompare(left.sourceReference, right.sourceReference),
+            left.game.date.localeCompare(right.game.date) ||
+            left.sourceReference.localeCompare(right.sourceReference),
         ),
         unresolvedTeams: EffectArray.flatMap(served, (week) => {
           const flatMapped2 = week.unresolvedTeams;

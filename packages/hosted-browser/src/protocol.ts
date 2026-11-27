@@ -1,5 +1,3 @@
-import { EffectArray } from "@lineupkeep/collections";
-import { jsonString, jsonValue } from "@lineupkeep/collections";
 export const hostedBrowserViewports = {
   desktop: { width: 1100, height: 720 },
   phone: { width: 390, height: 844 },
@@ -82,7 +80,7 @@ export type HostedBrowserTransportMessage =
   | { readonly _tag: "Failed"; readonly reason: HostedBrowserFailure }
   | { readonly _tag: "Expired" };
 export function encodeHostedBrowserInput(input: HostedBrowserInput): string {
-  return jsonString(input);
+  return JSON.stringify(input);
 }
 export function parseHostedBrowserInput(value: string): HostedBrowserInput | undefined {
   const decoded = parseJson(value);
@@ -120,7 +118,7 @@ export function parseHostedBrowserInput(value: string): HostedBrowserInput | und
   }
 }
 export function encodeHostedBrowserMessage(message: HostedBrowserMessage): string {
-  return jsonString(message);
+  return JSON.stringify(message);
 }
 export function parseHostedBrowserMessage(value: string): HostedBrowserMessage | undefined {
   const decoded = parseJson(value);
@@ -165,7 +163,7 @@ export function parseHostedBrowserMessage(value: string): HostedBrowserMessage |
   }
 }
 export function encodeTransportMessage(message: HostedBrowserTransportMessage): string {
-  return jsonString(message);
+  return JSON.stringify(message);
 }
 export function parseTransportMessage(value: string): HostedBrowserTransportMessage | undefined {
   const decoded = parseJson(value);
@@ -207,7 +205,8 @@ export function parseTransportMessage(value: string): HostedBrowserTransportMess
 }
 function parseJson(value: string): unknown {
   try {
-    return jsonValue(value);
+    const parsed: unknown = JSON.parse(value);
+    return parsed;
   } catch {
     return undefined;
   }
@@ -259,5 +258,5 @@ function isHostedBrowserFailure(value: unknown): value is HostedBrowserFailure {
   );
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !EffectArray.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

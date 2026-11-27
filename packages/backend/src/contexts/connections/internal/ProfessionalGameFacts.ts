@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Effect, Option } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
@@ -187,8 +186,8 @@ function servedWeek(input: {
       servedGame({ league: input.league, source: input.source, observation }),
     ),
     (left, right) =>
-      EffectString.localeCompare(left.fact.game.date, right.fact.game.date) ||
-      EffectString.localeCompare(left.fact.sourceReference, right.fact.sourceReference),
+      left.fact.game.date.localeCompare(right.fact.game.date) ||
+      left.fact.sourceReference.localeCompare(right.fact.sourceReference),
   );
   return {
     league: input.league,

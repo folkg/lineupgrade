@@ -5,8 +5,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
-
-import jsonTools from "#runtime/JsonText.ts";
+import * as Schema from "effect/Schema";
 
 import { databaseUrlConfig } from "./DatabaseUrl.ts";
 
@@ -34,7 +33,8 @@ it.effect("keeps database credentials redacted in diagnostics", () =>
 
     expect(Redacted.isRedacted(url)).toBe(true);
     expect(String(url)).toBe("<redacted>");
-    expect(jsonTools.jsonString({ url })).toBe('{"url":"<redacted>"}');
+    const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))({ url });
+    expect(encoded).toBe('{"url":"<redacted>"}');
     expect(inspect(url)).toBe("<redacted>");
   }),
 );

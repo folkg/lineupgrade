@@ -1,8 +1,6 @@
 import { readFile } from "node:fs/promises";
 
 import * as GCP from "@alchemy.run/gcp";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import * as Command from "alchemy/Command";
 import type { Input } from "alchemy/Input";
 import * as Output from "alchemy/Output";
@@ -259,7 +257,7 @@ export function cloudRunHost(
           uri: Output.interpolate`${workerUrl}/api/internal/lineup-worker`,
           httpMethod: "POST",
           headers: { "content-type": "application/json" },
-          body: jsonTools.jsonString({ action: "tick", limit: 50 }),
+          body: JSON.stringify({ action: "tick", limit: 50 }),
           oidcToken: {
             serviceAccountEmail: queueEnqueuer.email,
             audience: workerUrl,
@@ -336,9 +334,7 @@ export function cloudRunHost(
 }
 
 function deterministicRunUrl(urls: ReadonlyArray<string>, region: string, service: string): string {
-  const url = EffectArray.findFirst(urls, (candidate) =>
-    EffectString.endsWith(candidate, `.${region}.run.app`),
-  );
+  const url = EffectArray.findFirst(urls, (candidate) => candidate.endsWith(`.${region}.run.app`));
   if (Option.isNone(url)) {
     throw new Error(`Cloud Run did not return a deterministic ${service} URL`);
   }
@@ -458,7 +454,7 @@ function publishImage(
 > {
   return Effect.gen(function* () {
     const image = Output.map(Output.all(registry, build.imageId), ([name, hash]) => {
-      return `${name}/${tag}:${EffectString.replace(hash, "sha256:", "")}`;
+      return `${name}/${tag}:${hash.replace("sha256:", "")}`;
     });
     const published = yield* Command.Exec(id, {
       cwd: new URL("../../", import.meta.url).pathname,
@@ -555,10 +551,7 @@ function runtimeSecret(
       Output.mapEffect(() =>
         Effect.promise(async () => {
           const resourceName = await readFile(new URL("version", directory), "utf8");
-          const number = EffectString.match(
-            EffectString.trim(resourceName),
-            /\/versions\/([1-9]\d*)$/,
-          )?.[1];
+          const number = resourceName.trim().match(/\/versions\/([1-9]\d*)$/)?.[1];
           if (number === undefined) {
             throw new Error("Secret Manager did not return an immutable version identity");
           }

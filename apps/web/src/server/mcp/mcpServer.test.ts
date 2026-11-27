@@ -55,11 +55,8 @@ import {
 } from "@lineupkeep/backend/feedback/Feedback";
 import type { FeedbackShape } from "@lineupkeep/backend/feedback/Feedback";
 import { FeedbackPersistenceFailed } from "@lineupkeep/backend/feedback/Feedback";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
 import { ToolCallQuota, toolCallLimits } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
 import type { ToolCall } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
-import { EffectString } from "@lineupkeep/collections";
 import { Context, DateTime, Duration, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
@@ -198,7 +195,7 @@ it("derives the endpoint path and discovery challenge from the Auth resource", a
           ...auth,
           oauthResource: "https://connections.example/agents",
         })),
-        layerTools.provide(Layer.merge(authentication, permissiveQuota)),
+        Effect.provide(Layer.merge(authentication, permissiveQuota)),
       ),
     );
   const input = request("tools/list", {}, "read");
@@ -257,7 +254,7 @@ it("serves composed feature toolkits without requiring connection services", asy
     Effect.runPromise(
       endpoint
         .handle(invocation)
-        .pipe(layerTools.provide(Layer.merge(authentication, permissiveQuota))),
+        .pipe(Effect.provide(Layer.merge(authentication, permissiveQuota))),
     );
 
   const listing = await run(request("tools/list", {}, "read"));
@@ -289,7 +286,7 @@ it("challenges an unauthenticated client with protected-resource discovery and a
     scope: "fantasy:read offline_access",
     resource_metadata: "https://connections.example/.well-known/oauth-protected-resource/mcp",
   });
-  expect(jsonTools.jsonString(body)).not.toContain("teams:manage");
+  expect(JSON.stringify(body)).not.toContain("teams:manage");
 });
 
 it("names an expired presented token as invalid_token so a client refreshes instead of authorizing again", async () => {
@@ -306,7 +303,7 @@ it("names an expired presented token as invalid_token so a client refreshes inst
     scope: "fantasy:read offline_access",
     resource_metadata: "https://connections.example/.well-known/oauth-protected-resource/mcp",
   });
-  expect(jsonTools.jsonString(body)).toContain("refresh token");
+  expect(JSON.stringify(body)).toContain("refresh token");
 });
 
 it("names an invalid non-expired token as terminal so a client authorizes again", async () => {
@@ -319,7 +316,7 @@ it("names an invalid non-expired token as terminal so a client authorizes again"
     error: "invalid_token",
     error_code: "token_invalid",
   });
-  expect(jsonTools.jsonString(body)).not.toContain("token_expired");
+  expect(JSON.stringify(body)).not.toContain("token_expired");
 });
 
 it("names only the calling tool's missing scope in a 403 body", async () => {
@@ -338,8 +335,8 @@ it("names only the calling tool's missing scope in a 403 body", async () => {
   expect(response.status).toBe(403);
   expect(response.headers.get("www-authenticate")).toContain('scope="teams:manage"');
   expect(body).toMatchObject({ error: "insufficient_scope", scope: "teams:manage" });
-  expect(jsonTools.jsonString(body)).not.toContain("transactions:review");
-  expect(jsonTools.jsonString(body)).not.toContain("fantasy:read");
+  expect(JSON.stringify(body)).not.toContain("transactions:review");
+  expect(JSON.stringify(body)).not.toContain("fantasy:read");
 });
 
 it("reads on the restricted grant and refuses only the automation tool", async () => {
@@ -400,7 +397,7 @@ it("asks the auth service only for the calling tool's scope", async () => {
   const run = (invocation: Request): Promise<Response> =>
     Effect.runPromise(
       endpoint.handle(invocation).pipe(
-        layerTools.provide(
+        Effect.provide(
           Layer.merge(
             Layer.succeed(AuthService)({
               signInMethods: { google: false },
@@ -473,7 +470,7 @@ it("reuses the compiled endpoint across requests while isolating per-request con
     Effect.runPromise(
       endpoint.handle(invocation).pipe(
         Effect.provideService(RequestTag, tag),
-        layerTools.provide(
+        Effect.provide(
           Layer.merge(
             Layer.succeed(AuthService)({
               signInMethods: { google: false },
@@ -577,7 +574,7 @@ effectIt.effect(
         });
         const response = yield* endpoint
           .handle(request("tools/call", { name: "echo", arguments: {} }, "read"))
-          .pipe(layerTools.provide(Layer.merge(authentication, quota)));
+          .pipe(Effect.provide(Layer.merge(authentication, quota)));
         const span = yield* Effect.currentSpan;
         const body = yield* Effect.promise(() => response.json() as Promise<unknown>);
         return { response, body, attributes: span.attributes };
@@ -680,8 +677,8 @@ it("lists only the read-only connection tool without exposing account identity",
   const body = await json(response);
 
   expect(response.status).toBe(200);
-  expect(jsonTools.jsonString(body)).toContain('"readOnlyHint":true');
-  expect(jsonTools.jsonString(body)).not.toContain('"userId"');
+  expect(JSON.stringify(body)).toContain('"readOnlyHint":true');
+  expect(JSON.stringify(body)).not.toContain('"userId"');
   const decoded = Effect.runSync(
     Schema.decodeUnknownEffect(
       Schema.Struct({
@@ -841,8 +838,7 @@ it("composes the team snapshot from the reads in one tool call", async () => {
   );
   const response = await handleMcpRequest(
     request("tools/call", { name: "get_team_snapshot", arguments: { team } }, "fantasy"),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   const body = await json(response);
 
@@ -1027,8 +1023,7 @@ it("reads independent snapshot sections concurrently and preserves failure order
   );
   const response = await handleMcpRequest(
     request("tools/call", { name: "get_team_snapshot", arguments: { team: teamId } }, "fantasy"),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   const content = Effect.runSync(
     Schema.decodeUnknownEffect(
@@ -1071,14 +1066,13 @@ it("fails the whole snapshot when the provider session is dead", async () => {
   );
   const response = await handleMcpRequest(
     request("tools/call", { name: "get_team_snapshot", arguments: { team: teamId } }, "fantasy"),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   const body = await json(response);
 
   expect(response.status).toBe(200);
   expect(body).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(body)).toContain('\\"code\\":\\"connection_not_ready\\"');
+  expect(JSON.stringify(body)).toContain('\\"code\\":\\"connection_not_ready\\"');
 });
 
 it("redacts unexpected section defects in get_team_snapshot responses", async () => {
@@ -1102,10 +1096,9 @@ it("redacts unexpected section defects in get_team_snapshot responses", async ()
   );
   const response = await handleMcpRequest(
     request("tools/call", { name: "get_team_snapshot", arguments: { team: teamId } }, "fantasy"),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
-  const serialized = jsonTools.jsonString(await json(response));
+  const serialized = JSON.stringify(await json(response));
 
   expect(response.status).toBe(200);
   expect(serialized).toContain("internal_error");
@@ -1170,8 +1163,8 @@ it("scrubs unexpected persistence details from the tool response", async () => {
   const body = await json(response);
 
   expect(body).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(body)).toContain("internal server error");
-  expect(jsonTools.jsonString(body)).not.toContain("private database");
+  expect(JSON.stringify(body)).toContain("internal server error");
+  expect(JSON.stringify(body)).not.toContain("private database");
 });
 
 it("enforces fantasy read scope and serves bounded query results over MCP", async () => {
@@ -1198,7 +1191,7 @@ it("enforces fantasy read scope and serves bounded query results over MCP", asyn
   );
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   const denied = await run(request("tools/call", { name: "list_teams", arguments: {} }, "review"));
@@ -1269,7 +1262,7 @@ it("accepts ISO 8601 instants for transaction and feedback filters", async () =>
   );
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   for (const since of [
@@ -1321,20 +1314,17 @@ it("refuses a malformed or tagged instant with a readable field message", async 
       request("tools/call", { name, arguments: arguments_ }, "fantasy"),
       (_request, _operation, program) =>
         Effect.runPromise(
-          layerTools.provideLayer(
-            program,
-            Layer.mergeAll(
-              authentication,
-              permissiveQuota,
-              Layer.succeed(Connections)(unavailableConnections),
-              Layer.succeed(FantasyQueries)(unavailableQueries),
-              Layer.succeed(TransactionOffers)(unavailableOffers),
-              Layer.succeed(TransactionPlanService)(unavailablePlans),
-              Layer.succeed(LineupRuns)(unavailableLineups),
-              Layer.succeed(Teams)(unavailableTeams),
-              Layer.succeed(Feedback)(unavailableFeedback),
-            ),
-          ),
+          Effect.provide(program, [
+            authentication,
+            permissiveQuota,
+            Layer.succeed(Connections)(unavailableConnections),
+            Layer.succeed(FantasyQueries)(unavailableQueries),
+            Layer.succeed(TransactionOffers)(unavailableOffers),
+            Layer.succeed(TransactionPlanService)(unavailablePlans),
+            Layer.succeed(LineupRuns)(unavailableLineups),
+            Layer.succeed(Teams)(unavailableTeams),
+            Layer.succeed(Feedback)(unavailableFeedback),
+          ]),
         ),
     );
 
@@ -1345,8 +1335,8 @@ it("refuses a malformed or tagged instant with a readable field message", async 
     const taggedBody = await json(tagged);
 
     expect(malformedBody).toMatchObject({ result: { isError: true } });
-    expect(jsonTools.jsonString(malformedBody)).toContain("Expected a valid UTC DateTime string");
-    expect(jsonTools.jsonString(malformedBody)).toContain("since");
+    expect(JSON.stringify(malformedBody)).toContain("Expected a valid UTC DateTime string");
+    expect(JSON.stringify(malformedBody)).toContain("since");
     expect(tagged.status).toBe(400);
     expect(taggedBody).toMatchObject({ error: { code: -32_602, data: { field: '["since"]' } } });
   }
@@ -1383,15 +1373,14 @@ it("reaches search_players with an empty query and returns the remedy instead of
       { name: "search_players", arguments: { team: teamId, query: "" } },
       "fantasy",
     ),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   const body = await json(response);
 
   expect(response.status).toBe(200);
   expect(body).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(body)).toContain('\\"code\\":\\"selection_invalid\\"');
-  expect(jsonTools.jsonString(body)).toContain("Omit the query");
+  expect(JSON.stringify(body)).toContain('\\"code\\":\\"selection_invalid\\"');
+  expect(JSON.stringify(body)).toContain("Omit the query");
 });
 
 it("publishes and serves the scoring-period schedule group over MCP", async () => {
@@ -1472,7 +1461,7 @@ it("publishes and serves the scoring-period schedule group over MCP", async () =
   );
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   const listed = await json(await run(request("tools/list", {}, "fantasy")));
@@ -1485,7 +1474,7 @@ it("publishes and serves the scoring-period schedule group over MCP", async () =
   );
 
   expect(response.status).toBe(200);
-  expect(jsonTools.jsonString(listed)).toContain("schedule.detail");
+  expect(JSON.stringify(listed)).toContain("schedule.detail");
   expect(await json(response)).toMatchObject({
     result: {
       isError: false,
@@ -1545,11 +1534,10 @@ it("names the cause when a continuation cursor is reused with different argument
       },
       "fantasy",
     ),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   const body = await json(response);
-  const text = jsonTools.jsonString(body);
+  const text = JSON.stringify(body);
 
   expect(response.status).toBe(200);
   expect(body).toMatchObject({ result: { isError: true } });
@@ -1697,20 +1685,17 @@ it("appends moves to one team queue and lists them across teams", async () => {
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
       Effect.runPromise(
-        layerTools.provideLayer(
-          program,
-          Layer.mergeAll(
-            authentication,
-            permissiveQuota,
-            Layer.succeed(Connections)(unavailableConnections),
-            Layer.succeed(FantasyQueries)(unavailableQueries),
-            Layer.succeed(TransactionOffers)(unavailableOffers),
-            Layer.succeed(TransactionPlanService)(plans),
-            Layer.succeed(LineupRuns)(unavailableLineups),
-            Layer.succeed(Teams)(unavailableTeams),
-            Layer.succeed(Feedback)(unavailableFeedback),
-          ),
-        ),
+        Effect.provide(program, [
+          authentication,
+          permissiveQuota,
+          Layer.succeed(Connections)(unavailableConnections),
+          Layer.succeed(FantasyQueries)(unavailableQueries),
+          Layer.succeed(TransactionOffers)(unavailableOffers),
+          Layer.succeed(TransactionPlanService)(plans),
+          Layer.succeed(LineupRuns)(unavailableLineups),
+          Layer.succeed(Teams)(unavailableTeams),
+          Layer.succeed(Feedback)(unavailableFeedback),
+        ]),
       ),
     );
 
@@ -1874,7 +1859,7 @@ it("appends moves to one team queue and lists them across teams", async () => {
       },
     },
   });
-  expect(jsonTools.jsonString(planBody)).not.toContain("461.p.");
+  expect(JSON.stringify(planBody)).not.toContain("461.p.");
 });
 
 it("discards one saved move and reports why a run move stays", async () => {
@@ -1966,7 +1951,7 @@ it("discards one saved move and reports why a run move stays", async () => {
   );
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   const denied = await run(
@@ -2134,7 +2119,7 @@ it("reads every effect of an activate and the reason a failed move ended", async
   );
   const run = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   const planResponse = await run(
@@ -2221,20 +2206,17 @@ it("returns a coded remedy instead of a 500 when a move list cannot be read", as
     request("tools/call", { name: "list_transaction_proposals", arguments: { team } }, "fantasy"),
     (_request, _operation, program) =>
       Effect.runPromise(
-        layerTools.provideLayer(
-          program,
-          Layer.mergeAll(
-            authentication,
-            permissiveQuota,
-            Layer.succeed(Connections)(unavailableConnections),
-            Layer.succeed(FantasyQueries)(unavailableQueries),
-            Layer.succeed(TransactionOffers)(unavailableOffers),
-            Layer.succeed(TransactionPlanService)(plans),
-            Layer.succeed(LineupRuns)(unavailableLineups),
-            Layer.succeed(Teams)(unavailableTeams),
-            Layer.succeed(Feedback)(unavailableFeedback),
-          ),
-        ),
+        Effect.provide(program, [
+          authentication,
+          permissiveQuota,
+          Layer.succeed(Connections)(unavailableConnections),
+          Layer.succeed(FantasyQueries)(unavailableQueries),
+          Layer.succeed(TransactionOffers)(unavailableOffers),
+          Layer.succeed(TransactionPlanService)(plans),
+          Layer.succeed(LineupRuns)(unavailableLineups),
+          Layer.succeed(Teams)(unavailableTeams),
+          Layer.succeed(Feedback)(unavailableFeedback),
+        ]),
       ),
   );
   const body = await json(response);
@@ -2293,7 +2275,7 @@ it("returns a durable queued lineup reference without claiming success", async (
   );
   const call = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
 
   const response = await call(
@@ -2322,7 +2304,7 @@ it("returns a durable queued lineup reference without claiming success", async (
       },
     },
   });
-  expect(jsonTools.jsonString(body)).not.toContain("completed");
+  expect(JSON.stringify(body)).not.toContain("completed");
 });
 
 it("requires teams:manage and changes automation through the shared team service", async () => {
@@ -2363,7 +2345,7 @@ it("requires teams:manage and changes automation through the shared team service
   );
   const call = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
   const arguments_ = { teams: [{ team, action: "enable" }] };
 
@@ -2412,7 +2394,7 @@ it("requires notes:write and attributes an agent note to the authenticated clien
   const withClient: AuthService["Service"] = {
     ...authenticationService,
     resolveAccessToken: (token, scopes) => {
-      const granted = EffectString.startsWith(token, "notes")
+      const granted = token.startsWith("notes")
         ? ["fantasy:read", "notes:write"]
         : ["fantasy:read"];
       return Effect.succeed(
@@ -2439,8 +2421,7 @@ it("requires notes:write and attributes an agent note to the authenticated clien
   const call = (token: string, body: string): Promise<Response> =>
     handleMcpRequest(
       request("tools/call", { name: "add_team_agent_note", arguments: { team, body } }, token),
-      (_request, _operation, program) =>
-        Effect.runPromise(layerTools.provideLayer(program, services)),
+      (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
     );
 
   const denied = await call("read", "The goalie bubble is thin.");
@@ -2470,7 +2451,7 @@ it("requires notes:write and attributes an agent note to the authenticated clien
   ]);
   const unattributedBody = await json(unattributed);
   expect(unattributedBody).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(unattributedBody)).toContain("identified client");
+  expect(JSON.stringify(unattributedBody)).toContain("identified client");
   expect(recorded).toHaveLength(1);
 });
 
@@ -2530,7 +2511,7 @@ it("records agent feedback for the authenticated account on a read grant", async
   );
   const call = (invocation: Request): Promise<Response> =>
     handleMcpRequest(invocation, (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+      Effect.runPromise(Effect.provide(program, services)),
     );
   const arguments_ = {
     kind: "bug",
@@ -2566,7 +2547,7 @@ it("records agent feedback for the authenticated account on a read grant", async
     },
   });
   expect(submitted).toEqual([{ userId: "reader", submitter: { kind: "agent", reference: "mcp" } }]);
-  expect(jsonTools.jsonString(body)).not.toContain("cause");
+  expect(JSON.stringify(body)).not.toContain("cause");
 
   const listed = await call(
     request("tools/call", { name: "list_feedback", arguments: {} }, "read"),
@@ -2619,20 +2600,17 @@ it("returns an actionable failure for refused feedback instead of leaking persis
       request("tools/call", { name, arguments: arguments_ }, token),
       (_request, _operation, program) =>
         Effect.runPromise(
-          layerTools.provideLayer(
-            program,
-            Layer.mergeAll(
-              authentication,
-              permissiveQuota,
-              Layer.succeed(Connections)(unavailableConnections),
-              Layer.succeed(FantasyQueries)(unavailableQueries),
-              Layer.succeed(TransactionOffers)(unavailableOffers),
-              Layer.succeed(TransactionPlanService)(unavailablePlans),
-              Layer.succeed(LineupRuns)(unavailableLineups),
-              Layer.succeed(Teams)(unavailableTeams),
-              Layer.succeed(Feedback)(service),
-            ),
-          ),
+          Effect.provide(program, [
+            authentication,
+            permissiveQuota,
+            Layer.succeed(Connections)(unavailableConnections),
+            Layer.succeed(FantasyQueries)(unavailableQueries),
+            Layer.succeed(TransactionOffers)(unavailableOffers),
+            Layer.succeed(TransactionPlanService)(unavailablePlans),
+            Layer.succeed(LineupRuns)(unavailableLineups),
+            Layer.succeed(Teams)(unavailableTeams),
+            Layer.succeed(Feedback)(service),
+          ]),
         ),
     );
   const submission = { kind: "bug", title: "Title", body: "Body" };
@@ -2645,13 +2623,13 @@ it("returns an actionable failure for refused feedback instead of leaking persis
   const throttledBody = await json(throttled);
   const invalidBody = await json(invalid);
   expect(throttledBody).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(throttledBody)).toContain("900 seconds");
+  expect(JSON.stringify(throttledBody)).toContain("900 seconds");
   expect(invalidBody).toMatchObject({ result: { isError: true } });
-  expect(jsonTools.jsonString(invalidBody)).toContain("control characters");
+  expect(JSON.stringify(invalidBody)).toContain("control characters");
   const failedBody = await json(failed);
   expect(failed.status).toBe(200);
-  expect(jsonTools.jsonString(failedBody)).not.toContain("private database");
-  expect(jsonTools.jsonString(failedBody)).toContain("internal server error");
+  expect(JSON.stringify(failedBody)).not.toContain("private database");
+  expect(JSON.stringify(failedBody)).toContain("internal server error");
   expect(invalidLimit.status).toBe(400);
   expect(await json(invalidLimit)).toMatchObject({ error: { code: -32602 } });
 });
@@ -2744,7 +2722,7 @@ function handle(
     Layer.succeed(Feedback)(unavailableFeedback),
   );
   return handleMcpRequest(request, (_request, _operation, program) =>
-    Effect.runPromise(layerTools.provideLayer(program, services)),
+    Effect.runPromise(Effect.provide(program, services)),
   );
 }
 
@@ -2786,8 +2764,7 @@ it("advertises and calls the owner-scoped lineup outlook read", async () => {
   );
   const response = await handleMcpRequest(
     request("tools/call", { name: "get_lineup_outlook", arguments: { team } }, "fantasy"),
-    (_request, _operation, program) =>
-      Effect.runPromise(layerTools.provideLayer(program, services)),
+    (_request, _operation, program) => Effect.runPromise(Effect.provide(program, services)),
   );
   expect(response.status).toBe(200);
   expect(await json(response)).toMatchObject({
@@ -2860,7 +2837,7 @@ function request(
       ...(typeof params["name"] === "string" ? { "mcp-name": params["name"] } : {}),
       ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
     },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method,
@@ -2887,18 +2864,18 @@ it("publishes one queue per team", async () => {
   if (propose === undefined || plan === undefined) {
     throw new Error("Expected the tool list to include both plan tools");
   }
-  const published = jsonTools.jsonString(propose.inputSchema);
+  const published = JSON.stringify(propose.inputSchema);
   expect(published).toContain('"team"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"moves"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"validation"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"places"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"reserve"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"canFree"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"addsWithFixes"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"illegal"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"groups"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"partly_done"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"actions"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"moves"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"validation"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"places"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"reserve"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"canFree"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"addsWithFixes"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"illegal"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"groups"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"partly_done"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"actions"');
 });
 
 it("leaves confirmation to the owner and says a saved move waits", async () => {
@@ -2967,20 +2944,20 @@ it("publishes fallback choices, a group label, and a stored check on the plan", 
     throw new Error("Expected the tool list to include both plan tools");
   }
 
-  expect(jsonTools.jsonString(propose.inputSchema)).toContain('"fallbacks"');
-  expect(jsonTools.jsonString(propose.inputSchema)).toContain('"group"');
-  expect(jsonTools.jsonString(propose.inputSchema)).toContain('"window"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"checkedAt"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"effectiveDate"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"runDay"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"sendsAt"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"nextCheckAt"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"groupedBy"');
-  expect(jsonTools.jsonString(plan.outputSchema)).not.toContain('"runsOn"');
-  expect(jsonTools.jsonString(plan.outputSchema)).not.toContain('"nextRunAt"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"reason"');
-  expect(jsonTools.jsonString(plan.outputSchema)).toContain('"check"');
-  expect(jsonTools.jsonString(propose.inputSchema)).toContain("not the effective date");
+  expect(JSON.stringify(propose.inputSchema)).toContain('"fallbacks"');
+  expect(JSON.stringify(propose.inputSchema)).toContain('"group"');
+  expect(JSON.stringify(propose.inputSchema)).toContain('"window"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"checkedAt"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"effectiveDate"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"runDay"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"sendsAt"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"nextCheckAt"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"groupedBy"');
+  expect(JSON.stringify(plan.outputSchema)).not.toContain('"runsOn"');
+  expect(JSON.stringify(plan.outputSchema)).not.toContain('"nextRunAt"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"reason"');
+  expect(JSON.stringify(plan.outputSchema)).toContain('"check"');
+  expect(JSON.stringify(propose.inputSchema)).toContain("not the effective date");
 });
 
 it("publishes the rolling move list with today, saved, and ended filters", async () => {
@@ -2996,14 +2973,14 @@ it("publishes the rolling move list with today, saved, and ended filters", async
     throw new Error("Expected the tool list to include list_transaction_proposals");
   }
 
-  expect(jsonTools.jsonString(list.inputSchema)).toContain('"saved"');
-  expect(jsonTools.jsonString(list.inputSchema)).toContain('"ended"');
-  expect(jsonTools.jsonString(list.outputSchema)).toContain('"counts"');
-  expect(jsonTools.jsonString(list.outputSchema)).toContain('"teamCount"');
-  expect(jsonTools.jsonString(list.outputSchema)).toContain('"days"');
-  expect(jsonTools.jsonString(list.outputSchema)).toContain('"checkedAt"');
-  expect(jsonTools.jsonString(list.outputSchema)).toContain('"teamFacts"');
-  expect(jsonTools.jsonString(list.outputSchema)).not.toContain('"sets"');
+  expect(JSON.stringify(list.inputSchema)).toContain('"saved"');
+  expect(JSON.stringify(list.inputSchema)).toContain('"ended"');
+  expect(JSON.stringify(list.outputSchema)).toContain('"counts"');
+  expect(JSON.stringify(list.outputSchema)).toContain('"teamCount"');
+  expect(JSON.stringify(list.outputSchema)).toContain('"days"');
+  expect(JSON.stringify(list.outputSchema)).toContain('"checkedAt"');
+  expect(JSON.stringify(list.outputSchema)).toContain('"teamFacts"');
+  expect(JSON.stringify(list.outputSchema)).not.toContain('"sets"');
 });
 
 it("points compact player search rows at get_players for detail", async () => {
@@ -3091,30 +3068,30 @@ it("publishes the accepted player-statistics periods and the compact standings f
     return found;
   };
 
-  const playersSchema = jsonTools.jsonString(tool("get_players").inputSchema);
+  const playersSchema = JSON.stringify(tool("get_players").inputSchema);
   for (const shape of ["season", "week", "last_days", "last_weeks", "range"]) {
     expect(playersSchema).toContain(shape);
   }
   expect(playersSchema).toContain("periodSupport");
-  const searchWindow = jsonTools.jsonString(tool("search_players").inputSchema);
+  const searchWindow = JSON.stringify(tool("search_players").inputSchema);
   expect(searchWindow).toContain("last_days");
   expect(searchWindow).toContain("last_weeks");
   expect(searchWindow).toContain("get_league");
   expect(searchWindow).toContain("every player off a roster");
   expect(searchWindow).toContain("`free_agent` lists free agents only");
   expect(searchWindow).toContain("`waiver` lists waiver-listed players only");
-  expect(jsonTools.jsonString(tool("get_league").outputSchema)).toContain("playerSearch");
-  expect(jsonTools.jsonString(tool("get_players").outputSchema)).toContain("aggregated");
+  expect(JSON.stringify(tool("get_league").outputSchema)).toContain("playerSearch");
+  expect(JSON.stringify(tool("get_players").outputSchema)).toContain("aggregated");
   expect(playersSchema).toContain("1 to 25 private player references");
   expect(playersSchema).toContain("another team");
   expect(playersSchema).toContain('"maxItems":25');
   expect(playersSchema).toContain("league named by");
-  const rosterInput = jsonTools.jsonString(tool("get_rosters").inputSchema);
+  const rosterInput = JSON.stringify(tool("get_rosters").inputSchema);
   expect(rosterInput).toContain("`full` adds `undroppable` and `ownerNote`");
   expect(rosterInput).toContain("scope: league");
   expect(rosterInput).toContain("league");
   expect(rosterInput).toContain("whole teams");
-  const rosterOutput = jsonTools.jsonString(tool("get_rosters").outputSchema);
+  const rosterOutput = JSON.stringify(tool("get_rosters").outputSchema);
   expect(rosterOutput).toContain('"teams"');
   expect(rosterOutput).toContain('"owned"');
   expect(rosterOutput).toContain('"total"');
@@ -3124,14 +3101,14 @@ it("publishes the accepted player-statistics periods and the compact standings f
   expect(rosterOutput).toContain('"reserve"');
   expect(rosterOutput).not.toContain("playerSchedule");
 
-  const calendarOutput = jsonTools.jsonString(tool("get_calendar").outputSchema);
+  const calendarOutput = JSON.stringify(tool("get_calendar").outputSchema);
   expect(calendarOutput).toContain('"week"');
   expect(calendarOutput).toContain('"games"');
   expect(calendarOutput).toContain("notCovered");
   expect(calendarOutput).not.toContain("lockContext");
   expect(calendarOutput).not.toContain("historical");
 
-  const summaryOutput = jsonTools.jsonString(tool("get_team_summary").outputSchema);
+  const summaryOutput = JSON.stringify(tool("get_team_summary").outputSchema);
   expect(summaryOutput).toContain("playsThisWeek");
   expect(summaryOutput).not.toContain("probableStarters");
   expect(summaryOutput).toContain("could not be identified");
@@ -3144,43 +3121,41 @@ it("publishes the accepted player-statistics periods and the compact standings f
   expect(summaryOutput).toContain("seasonProgress");
   expect(searchWindow).toContain("gamesWindow");
   expect(searchWindow).toContain("next_weeks");
-  expect(jsonTools.jsonString(tool("search_players").outputSchema)).toContain("gameDays");
-  expect(jsonTools.jsonString(tool("search_players").outputSchema)).toContain("gameWeeks");
-  expect(jsonTools.jsonString(tool("search_players").outputSchema)).toContain(
+  expect(JSON.stringify(tool("search_players").outputSchema)).toContain("gameDays");
+  expect(JSON.stringify(tool("search_players").outputSchema)).toContain("gameWeeks");
+  expect(JSON.stringify(tool("search_players").outputSchema)).toContain(
     "plays in a requested window",
   );
-  const leagueGames = jsonTools.jsonString(tool("get_league").outputSchema);
+  const leagueGames = JSON.stringify(tool("get_league").outputSchema);
   expect(leagueGames).toContain("date_window");
   expect(leagueGames).toContain("scoring_week");
   expect(leagueGames).toContain("refuses a date window");
   expect(leagueGames).toContain("next_weeks");
 
-  const playersOutput = jsonTools.jsonString(tool("get_players").outputSchema);
+  const playersOutput = JSON.stringify(tool("get_players").outputSchema);
   expect(playersOutput).toContain("not_published");
   expect(playersOutput).toContain("basis");
   expect(playersOutput).toContain("period");
   expect(playersOutput).toContain("gameDays");
   expect(playersOutput).toContain("gameWeeks");
-  expect(jsonTools.jsonString(tool("get_players").inputSchema)).toContain('"schedule"');
-  expect(jsonTools.jsonString(tool("get_players").inputSchema)).toContain("gamesWindow");
-  expect(jsonTools.jsonString(tool("get_players").inputSchema)).toContain("search_players");
+  expect(JSON.stringify(tool("get_players").inputSchema)).toContain('"schedule"');
+  expect(JSON.stringify(tool("get_players").inputSchema)).toContain("gamesWindow");
+  expect(JSON.stringify(tool("get_players").inputSchema)).toContain("search_players");
   expect(tool("get_calendar").description).toContain("dated league returns week `unsupported`");
-  expect(jsonTools.jsonString(tool("search_players").outputSchema)).toContain("playsThisWeek");
-  expect(jsonTools.jsonString(tool("get_league").outputSchema)).toContain("inline player name");
-  expect(jsonTools.jsonString(tool("get_pending_trade_offers").outputSchema)).toContain(
-    "ownerNote",
-  );
+  expect(JSON.stringify(tool("search_players").outputSchema)).toContain("playsThisWeek");
+  expect(JSON.stringify(tool("get_league").outputSchema)).toContain("inline player name");
+  expect(JSON.stringify(tool("get_pending_trade_offers").outputSchema)).toContain("ownerNote");
   const agentNote = tool("add_team_agent_note");
-  const summaryAgentNotes = jsonTools.jsonString(tool("get_team_summary").outputSchema);
+  const summaryAgentNotes = JSON.stringify(tool("get_team_summary").outputSchema);
   expect(summaryAgentNotes).toContain("client memory");
   expect(summaryAgentNotes).toContain("owner's note");
   expect(agentNote.description).toContain("append-only");
   expect(agentNote.description).toContain("owner's note");
-  expect(jsonTools.jsonString(agentNote.outputSchema)).toContain("writtenAt");
+  expect(JSON.stringify(agentNote.outputSchema)).toContain("writtenAt");
 
   const league = tool("get_league");
-  const leagueInput = jsonTools.jsonString(league.inputSchema);
-  const leagueOutput = jsonTools.jsonString(league.outputSchema);
+  const leagueInput = JSON.stringify(league.inputSchema);
+  const leagueOutput = JSON.stringify(league.outputSchema);
   expect(leagueInput).toContain("standingsDetail");
   expect(leagueInput).toContain("compact");
   expect(leagueOutput).toContain("transactionRules");
@@ -3191,7 +3166,7 @@ it("publishes the accepted player-statistics periods and the compact standings f
   expect(league.description).not.toContain("13-team league fits in one result");
   expect(league.description).not.toContain("acquisition usage is not published");
 
-  const transactionRules = jsonTools.jsonString(league.outputSchema);
+  const transactionRules = JSON.stringify(league.outputSchema);
   expect(transactionRules).toContain("transactionRules");
   expect(transactionRules).toContain("acquisitionLimits");
   expect(transactionRules).toContain("acquisitionUsage");
@@ -3200,18 +3175,18 @@ it("publishes the accepted player-statistics periods and the compact standings f
   expect(transactionRules).toContain("not_published");
   expect(transactionRules).toContain("ratification");
 
-  const search = jsonTools.jsonString(tool("search_players").outputSchema);
+  const search = JSON.stringify(tool("search_players").outputSchema);
   expect(search).toContain("percentOwnedDelta");
   expect(search).not.toContain("percentOwnedChange");
   expect(search).toContain("ownership-change window");
   expect(search).toContain("injured_reserve");
   expect(search).toContain("observedAt");
 
-  const scoring = jsonTools.jsonString(tool("get_league").outputSchema);
+  const scoring = JSON.stringify(tool("get_league").outputSchema);
   expect(scoring).toContain("informational");
   expect(scoring).toContain("published but does not count");
 
-  const cursor = jsonTools.jsonString(tool("get_team_summary").inputSchema);
+  const cursor = JSON.stringify(tool("get_team_summary").inputSchema);
   expect(cursor).toContain("bound to the call's arguments");
 });
 

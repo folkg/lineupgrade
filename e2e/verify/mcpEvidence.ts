@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Schema } from "effect";
 
 export function mcpExchangeName(sequence: number, method: string): string {
@@ -6,7 +5,7 @@ export function mcpExchangeName(sequence: number, method: string): string {
 }
 
 export function isMcpExchangeAttachment(attachment: { readonly name: string }): boolean {
-  return EffectString.startsWith(attachment.name, exchangePrefix);
+  return attachment.name.startsWith(exchangePrefix);
 }
 
 const exchangePrefix = "MCP exchange ";

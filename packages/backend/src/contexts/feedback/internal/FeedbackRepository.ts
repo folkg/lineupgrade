@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { and, asc, desc, eq, gte, lt, lte } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -97,7 +96,7 @@ export class FeedbackRepository extends Context.Service<FeedbackRepository>()(
         const ids = yield* Effect.replicateEffect(input.submissions.length)(newId);
         const rows = sortWithComparator(
           Array.zipWith(ids, input.submissions, (id, submission) => toRow(id, input, submission)),
-          (left, right) => EffectString.localeCompare(left.id, right.id),
+          (left, right) => left.id.localeCompare(right.id),
         );
         const inserted = yield* chunked(rows, maxInsertRows(feedback), (chunk) =>
           database

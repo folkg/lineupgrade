@@ -1,13 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { EffectString } from "@lineupkeep/collections";
-import { recordKeys } from "@lineupkeep/collections";
 import { Array, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import {
   Feedback,
@@ -44,7 +40,7 @@ it.effect("records an owner's submission with normalized text and an open status
     assert.strictEqual(report.resolutionNote, undefined);
     assert.strictEqual(report.closedAt, undefined);
     assert.deepStrictEqual(report.createdAt, report.updatedAt);
-    assert.deepStrictEqual(recordKeys(report).sort(), [
+    assert.deepStrictEqual(Object.keys(report).sort(), [
       "body",
       "context",
       "createdAt",
@@ -55,7 +51,7 @@ it.effect("records an owner's submission with normalized text and an open status
       "title",
       "updatedAt",
     ]);
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("accepts null context fields and stores only the provided context", () =>
@@ -83,7 +79,7 @@ it.effect("accepts null context fields and stores only the provided context", ()
 
     assert.deepStrictEqual(withNullFields?.context, {});
     assert.deepStrictEqual(withNullContext?.context, {});
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("returns only the owner's reports, newest first", () =>
@@ -109,7 +105,7 @@ it.effect("returns only the owner's reports, newest first", () =>
       ["agent", "user"],
     );
     assert.deepStrictEqual(otherReports, []);
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("pages older reports from a before cursor", () =>
@@ -131,7 +127,7 @@ it.effect("pages older reports from a before cursor", () =>
       EffectArray.map(older, (report) => report.title),
       ["First report"],
     );
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("filters the owner's reports by status, kind, and start time", () =>
@@ -167,7 +163,7 @@ it.effect("filters the owner's reports by status, kind, and start time", () =>
       EffectArray.map(recent, (report) => report.title),
       ["Slow run"],
     );
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("limits submissions per acting client and per owner", () =>
@@ -206,7 +202,7 @@ it.effect("limits submissions per acting client and per owner", () =>
     ]);
     const accepted = Array.getUnsafe(yielded2, 0);
     assert.strictEqual(accepted.status, "open");
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 it.effect("refuses content that is blank or too long once control characters are removed", () =>
@@ -219,7 +215,7 @@ it.effect("refuses content that is blank or too long once control characters are
     );
     const tooLong = yield* Effect.flip(
       feedback.submit(user, { kind: "user", reference: "web" }, [
-        submission({ body: EffectString.repeat("x", 4_001) }),
+        submission({ body: "x".repeat(4_001) }),
       ]),
     );
 
@@ -227,7 +223,7 @@ it.effect("refuses content that is blank or too long once control characters are
     assert.instanceOf(tooLong, FeedbackContentInvalid);
     const yielded3 = yield* feedback.list(user, {});
     assert.deepStrictEqual(yielded3, []);
-  }).pipe(layerTools.provide(FeedbackTestLayer)),
+  }).pipe(Effect.provide(FeedbackTestLayer)),
 );
 
 const user = decodeUserId("owner");

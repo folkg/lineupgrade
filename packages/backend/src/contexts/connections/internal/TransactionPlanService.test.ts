@@ -2,8 +2,6 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import type { UserId } from "@lineupkeep/backend/auth/User";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import { DateTime, Effect, Fiber, Layer, Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -24,7 +22,6 @@ import type {
   TransactionPlanMoveDraft,
   TransactionPlanView,
 } from "#contexts/connections/TransactionPlans.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { nextCheckAt } from "./CheckSchedule.ts";
 import { ConnectionsDatabase } from "./ConnectionsDatabase.ts";
@@ -128,9 +125,7 @@ it.effect("proposes into an empty team and leaves a move for today undecided", (
     const stored = yield* database.select().from(transactionMoves);
     assert.strictEqual(stored.length, 1);
     assert.strictEqual(stored[0]?.decision, "undecided");
-  }).pipe(
-    layerTools.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])])),
-  ),
+  }).pipe(Effect.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])]))),
 );
 
 it.effect("refuses a settlement from a run claim that was replaced", () =>
@@ -200,9 +195,7 @@ it.effect("refuses a settlement from a run claim that was replaced", () =>
     assert.isTrue(settled);
     const afterSettlement = yield* repository.readPlanMoves({ userId: owner, team });
     assert.strictEqual(afterSettlement[0]?.result, "executed");
-  }).pipe(
-    layerTools.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])])),
-  ),
+  }).pipe(Effect.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])]))),
 );
 
 it.effect("proposes into an existing queue and keeps one plan", () =>
@@ -238,7 +231,7 @@ it.effect("proposes into an existing queue and keeps one plan", () =>
     assert.strictEqual((yield* database.select().from(transactionPlans)).length, 1);
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 2);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [],
@@ -273,7 +266,7 @@ it.effect("orders the plan by what each move needs, not by proposal order", () =
     assert.deepStrictEqual(result.plan.moves[1]?.dependsOn.length, 1);
     assert.strictEqual(result.plan.moves[1]?.validation.status, "current");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -318,7 +311,7 @@ it.effect("refuses a group whole when one of its moves cannot run", () =>
     const yielded1 = yield* database.select().from(transactionMoves);
     assert.deepStrictEqual(yielded1, []);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league([rostered("a1", "Roster One", "BN", ["RB"])], [waived("w1", "Waiver One", ["RB"])]),
       ]),
@@ -353,7 +346,7 @@ it.effect("orders a stash before the add that uses the place it frees", () =>
     );
     assert.deepStrictEqual(result.plan.moves[1]?.dependsOn, [requireMoveId(result.plan.moves[0])]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["WR"])],
@@ -397,7 +390,7 @@ it.effect("accepts and validates a standalone activate", () => {
       ["activate"],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -437,7 +430,7 @@ it.effect("refuses a second stash that claims the same reserve place", () =>
       [["a1", [{ kind: "place", key: "IR" }]]],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -478,9 +471,7 @@ it.effect("refuses a proposed move for a player who has already played today", (
     assert.deepStrictEqual(result.plan.moves, []);
     const yielded2 = yield* database.select().from(transactionMoves);
     assert.deepStrictEqual(yielded2, []);
-  }).pipe(
-    layerTools.provide(serviceLayer([league([locked("a1", "Locked One", "BN", ["RB"])], [])])),
-  ),
+  }).pipe(Effect.provide(serviceLayer([league([locked("a1", "Locked One", "BN", ["RB"])], [])]))),
 );
 
 it.effect("refuses a second drop of the same player in one plan", () =>
@@ -507,7 +498,7 @@ it.effect("refuses a second drop of the same player in one plan", () =>
     );
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -542,7 +533,7 @@ it.effect("refuses a second move to the same place in one plan", () =>
     );
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -597,7 +588,7 @@ it.effect("saves one move of a group for one day and revalidates the plan", () =
       ],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -662,7 +653,7 @@ it.effect("edits a saved move in place and revalidates the moves after it", () =
     assert.strictEqual(result.plan.moves[1]?.reason, "Add the other free agent instead.");
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 2);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -714,7 +705,7 @@ it.effect("refuses an edit that would make a later move impossible", () =>
       ["Drop Roster One.", "Add Free Agent One."],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -790,7 +781,7 @@ it.effect("amends a saved move's reason and fallbacks in place and revalidates t
       "fa3",
     ]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [],
@@ -892,7 +883,7 @@ it.effect("changes a saved move's run day and reorders the plan", () =>
       positionBefore(downstream),
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -961,9 +952,7 @@ it.effect("reports a cleared confirmation when a real amend changes a confirmed 
     assert.strictEqual(stored[0]?.decision, "saved");
     assert.strictEqual(stored[0]?.confirmedAt, null);
     assert.strictEqual(stored[0]?.confirmedBy, null);
-  }).pipe(
-    layerTools.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])])),
-  ),
+  }).pipe(Effect.provide(serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])]))),
 );
 
 it.effect("refuses an amendment for a move in another owner's queue", () =>
@@ -1008,7 +997,7 @@ it.effect("refuses an amendment for a move in another owner's queue", () =>
     assert.strictEqual(failure.team, team);
     assert.strictEqual(failure.move, otherMove);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league([rostered("a1", "Roster One", "BN", ["RB"])], []),
         leagueFor(secondTeam, [rostered("a1", "Roster One", "BN", ["RB"])], []),
@@ -1051,7 +1040,7 @@ it.effect("discards a saved move and leaves the plan open", () =>
     );
     assert.strictEqual((yield* database.select().from(transactionPlans)).length, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -1106,7 +1095,7 @@ it.effect("rechecks the queue after discarding the move that funds an add", () =
     );
     assert.strictEqual(remaining?.runPosition, undefined);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -1151,9 +1140,7 @@ it.effect("refuses to discard a move that has already run", () =>
     assert.include(result.refused[0]?.detail ?? "", "has ended");
     const stored = yield* database.select().from(transactionMoves);
     assert.strictEqual(stored[0]?.decision, "saved");
-  }).pipe(
-    layerTools.provide(serviceLayer([league([rostered("a1", "Roster One", "BN", ["RB"])], [])])),
-  ),
+  }).pipe(Effect.provide(serviceLayer([league([rostered("a1", "Roster One", "BN", ["RB"])], [])]))),
 );
 
 it.effect("discards one move and leaves the plan's other moves", () =>
@@ -1190,7 +1177,7 @@ it.effect("discards one move and leaves the plan's other moves", () =>
     assert.deepStrictEqual((yield* database.select().from(transactionPlans)).length, 1);
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 2);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -1265,7 +1252,7 @@ it.effect("discards a failed move and a stale move out of the open list", () => 
     const counts = yield* service.counts(owner, { team });
     assert.strictEqual(counts.totals.open, 0);
     assert.strictEqual(counts.totals.ended, 0);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("resolves concurrent proposals to one plan without losing a move", () =>
@@ -1305,7 +1292,7 @@ it.effect("resolves concurrent proposals to one plan without losing a move", () 
       "fa2",
     ]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [],
@@ -1356,7 +1343,7 @@ it.effect("rechecks a saved drop when the league no longer rosters the player", 
     );
     assert.deepStrictEqual(move?.check, { status: "checked" });
     assert.strictEqual(move === undefined ? 0 : checkedAtOf(move), DateTime.toEpochMillis(readAt));
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("publishes places and each reserve list on the plan read", () => {
@@ -1403,7 +1390,7 @@ it.effect("publishes places and each reserve list on the plan read", () => {
     ]);
     assert.strictEqual(read.addsPossible, 1);
     assert.strictEqual(DateTime.formatIso(read.nextCheckAt), DateTime.formatIso(nextCheckAt(at)));
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("counts a player in IR+ and accepts an add that fits", () => {
@@ -1457,7 +1444,7 @@ it.effect("counts a player in IR+ and accepts an add that fits", () => {
       checkedAt: at,
       reasons: [],
     });
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("states the last recorded check when the live roster cannot be read", () => {
@@ -1490,7 +1477,7 @@ it.effect("states the last recorded check when the live roster cannot be read", 
     );
     assert.strictEqual(read.places, undefined);
     assert.strictEqual(read.moves[0]?.check.status, "last_checked");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("flags a saved free-agent add when the league moves the player to waivers", () => {
@@ -1534,7 +1521,7 @@ it.effect("flags a saved free-agent add when the league moves the player to waiv
       ),
       [["player_unavailable", "Free Agent One is not in the league's available player pool."]],
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("flags an open move when its player becomes locked before the read", () => {
@@ -1569,7 +1556,7 @@ it.effect("flags an open move when its player becomes locked before the read", (
         ],
       ],
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("reads a healthy player in an injury reserve place as illegal", () => {
@@ -1641,7 +1628,7 @@ it.effect("reads a healthy player in an injury reserve place as illegal", () => 
     assert.deepStrictEqual(refs, ["h1"]);
     assert.deepStrictEqual(read.canFree, []);
     assert.strictEqual(read.addsWithFixes, 1);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("publishes both reserve moves and the adds a full roster gains from them", () => {
@@ -1688,7 +1675,7 @@ it.effect("publishes both reserve moves and the adds a full roster gains from th
         ) ?? [],
     });
     assert.deepStrictEqual(refs, ["a1", "a2"]);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("groups the timeline by run day and team with today first", () => {
@@ -1789,7 +1776,7 @@ it.effect("groups the timeline by run day and team with today first", () => {
         ["2026-11-15", false, 1],
       ],
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("keeps a team's ended moves in its plan read", () =>
@@ -1823,7 +1810,7 @@ it.effect("keeps a team's ended moves in its plan read", () =>
       ],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -1911,7 +1898,7 @@ it.effect("counts open, today, saved, and ended moves, overall and per team", ()
       teams: [{ team, open: 2, today: 1, saved: 1, ended: 1 }],
       teamCount: 1,
     });
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("pages the timeline by run day, team, position, and move", () =>
@@ -1967,7 +1954,7 @@ it.effect("pages the timeline by run day, team, position, and move", () =>
       [["2026-11-14", true]],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [
@@ -2035,7 +2022,7 @@ it.effect("lists earlier moves newest first and resumes with the next older page
     );
     assert.isTrue(second.page.complete);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [
@@ -2094,7 +2081,7 @@ it.effect("returns the stored check and its time when the league cannot be read"
       status: "last_checked",
       note: `Last checked ${DateTime.formatIso(at)}.`,
     });
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("lists one team's moves by today, saved, and ended", () => {
@@ -2182,7 +2169,7 @@ it.effect("lists one team's moves by today, saved, and ended", () => {
     const everyTeam = yield* service.list(owner, { state: "today" });
     assert.strictEqual(everyTeam.team, undefined);
     assert.strictEqual(everyTeam.moves.length, 1);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("submits today's chosen move and records its result, steps, and check time", () => {
@@ -2259,7 +2246,7 @@ it.effect("submits today's chosen move and records its result, steps, and check 
       "executed",
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -2322,7 +2309,7 @@ it.effect("confirms today's move, runs only it, and discards another", () => {
       "discarded",
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -2389,7 +2376,7 @@ it.effect("waits for a recorded run that is still in progress", () => {
     assert.strictEqual(result.counts.recovered, 1);
     assert.strictEqual(writes.requests.length, 0);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])], writes.layer),
     ),
   );
@@ -2503,7 +2490,7 @@ it.effect("runs a confirmed future move on the check after its day, recording bo
       DateTime.formatIso(later),
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       mutableFactsLayer(facts, writes.layer, () => {
         providerReads += 1;
       }),
@@ -2535,7 +2522,7 @@ it.effect("records an agent's discard over MCP", () => {
     assert.strictEqual(read.moves[0]?.decision, "discarded");
     assert.strictEqual(read.moves[0]?.decidedBy, "agent");
     assert.strictEqual(read.moves[0]?.surface, "discard_transaction_move");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("names the bidless shape and accepts a claim with no bid", () => {
@@ -2567,7 +2554,7 @@ it.effect("names the bidless shape and accepts a claim with no bid", () => {
     assert.deepStrictEqual(read.waiverBid, { kind: "bidless" });
     assert.deepStrictEqual(read.moves[0]?.validation.reasons, []);
     assert.strictEqual(read.moves[0]?.validation.status, "current");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("names the published bid shape and accepts a zero bid", () => {
@@ -2597,7 +2584,7 @@ it.effect("names the published bid shape and accepts a zero bid", () => {
     });
     assert.strictEqual(omitted.refused[0]?.code, "bid_required");
     assert.include(omitted.refused[0]?.detail ?? "", "takes a FAAB bid and publishes the balance");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("refuses a bidless claim at save when the league publishes a balance", () => {
@@ -2663,7 +2650,7 @@ it.effect("refuses a bidless claim at save when the league publishes a balance",
       (yield* service.plan(owner, { team })).moves[0]?.validation.status,
       "current",
     );
-  }).pipe(layerTools.provide(bidAwareFactsLayer(facts)));
+  }).pipe(Effect.provide(bidAwareFactsLayer(facts)));
 });
 
 it.effect("refuses a bid at save when the league takes bidless claims", () => {
@@ -2723,7 +2710,7 @@ it.effect("refuses a bid at save when the league takes bidless claims", () => {
       (yield* service.plan(owner, { team })).moves[0]?.validation.status,
       "current",
     );
-  }).pipe(layerTools.provide(bidAwareFactsLayer(facts)));
+  }).pipe(Effect.provide(bidAwareFactsLayer(facts)));
 });
 
 it.effect("refuses a bidless claim at save after the league starts publishing a balance", () => {
@@ -2763,7 +2750,7 @@ it.effect("refuses a bidless claim at save after the league starts publishing a 
       ),
       ["bid_required"],
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("returns the recorded run when one submit key is used twice", () => {
@@ -2805,7 +2792,7 @@ it.effect("returns the recorded run when one submit key is used twice", () => {
     );
     assert.strictEqual(recordedCounts.executed, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])], writes.layer),
     ),
   );
@@ -2843,7 +2830,7 @@ it.effect("confirms a whole group from one member", () => {
     const decisions = EffectArray.map(result.plan.moves, (move) => move.decision);
     assert.deepStrictEqual(decisions.sort(), ["now", "now"]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -2888,7 +2875,7 @@ it.effect("submits a two move group in the evaluated order", () => {
     const steps = yield* database.select().from(transactionMoveSteps);
     assert.deepStrictEqual(
       EffectArray.map(steps, (step) => [step.playerKey, step.outcome]).sort((left, right) =>
-        EffectString.localeCompare(String(left[0]), String(right[0])),
+        String(left[0]).localeCompare(String(right[0])),
       ),
       [
         ["fa1", "executed"],
@@ -2896,7 +2883,7 @@ it.effect("submits a two move group in the evaluated order", () => {
       ],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -2975,7 +2962,7 @@ it.effect("refuses a group whole when one of its moves fails, and runs an indepe
       )?.result,
       "executed",
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("settles a refusal that cannot change with its reason", () => {
@@ -3007,7 +2994,7 @@ it.effect("settles a refusal that cannot change with its reason", () => {
     const next = yield* service.runDue(10, at);
     assert.strictEqual(next.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 0);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("leaves a transient provider failure for the next hourly tick", () => {
@@ -3046,7 +3033,7 @@ it.effect("leaves a transient provider failure for the next hourly tick", () => 
     const stored = yield* repository.readPlanMoves({ userId: owner, team });
     assert.strictEqual(stored[0]?.result, "executed");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])], writes.layer),
     ),
   );
@@ -3076,7 +3063,7 @@ it.effect("never runs an undecided move on the tick", () => {
     assert.strictEqual(stored[0]?.result, undefined);
     assert.strictEqual(stored[0]?.decision, "undecided");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])], writes.layer),
     ),
   );
@@ -3133,7 +3120,7 @@ it.effect("waits undecided on its day and runs only after the owner confirms", (
       DateTime.formatIso(Option.getOrThrow(Option.fromNullishOr(stored[0]?.runAt))),
       DateTime.formatIso(at),
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("skips a plan that another run holds", () => {
@@ -3171,7 +3158,7 @@ it.effect("skips a plan that another run holds", () => {
 
     const plans = yield* database.select().from(transactionPlans);
     assert.strictEqual(plans[0]?.runClaim, "held-run");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("recovers a stale claim before running the due moves", () => {
@@ -3215,7 +3202,7 @@ it.effect("recovers a stale claim before running the due moves", () => {
     assert.strictEqual(writes.requests.length, 1);
     const plans = yield* database.select().from(transactionPlans);
     assert.strictEqual(plans[0]?.runClaim, null);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("blocks a dependent when its move fails and runs an independent move", () => {
@@ -3279,7 +3266,7 @@ it.effect("blocks a dependent when its move fails and runs an independent move",
       "executed",
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -3330,7 +3317,7 @@ it.effect("records an unknown provider outcome and never retries it", () => {
     assert.strictEqual(second.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([league([], [freeAgent("fa1", "Free Agent One", ["RB"])])], writes.layer),
     ),
   );
@@ -3372,7 +3359,7 @@ it.effect("records a pending waiver claim and does not retry it", () => {
     assert.strictEqual(next.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 1);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [league([], [waived("w1", "Waiver One", ["RB"])], { budget: 100 })],
         writes.layer,
@@ -3429,7 +3416,7 @@ it.effect(
       const open = yield* service.counts(owner, { team });
       assert.strictEqual(open.totals.open, 0);
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         serviceLayer(
           [
             league(
@@ -3500,7 +3487,7 @@ it.effect("reconciles a won claim to done and runs no fallback", () => {
     const again = yield* service.runDue(10, at);
     assert.strictEqual(again.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 1);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("runs the first fallback when a claim is lost and never repeats it", () => {
@@ -3573,7 +3560,7 @@ it.effect("runs the first fallback when a claim is lost and never repeats it", (
     const again = yield* service.runDue(10, at);
     assert.strictEqual(again.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 2);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("dates a lost claim's fallback from the day the fallback is sent", () => {
@@ -3635,7 +3622,7 @@ it.effect("dates a lost claim's fallback from the day the fallback is sent", () 
       )?.effectiveDate,
       later,
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("tries each fallback in turn and ends failed when all choices fail", () => {
@@ -3723,7 +3710,7 @@ it.effect("tries each fallback in turn and ends failed when all choices fail", (
     const again = yield* service.runDue(10, at);
     assert.strictEqual(again.counts.moves, 0);
     assert.strictEqual(writes.requests.length, 3);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 for (const timing of [
@@ -3804,7 +3791,7 @@ for (const timing of [
       assert.strictEqual(run?.result, "executed");
       assert.strictEqual(run?.runDay, "2026-11-15");
       assert.strictEqual(run?.effectiveDate, timing.effectiveDate);
-    }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+    }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
   });
 }
 
@@ -3829,7 +3816,7 @@ it.effect("stores the locked week's start as a weekly-lock move's effective date
       ],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
@@ -3901,7 +3888,7 @@ it.effect("runs a drop, a stash, and an add group in the order its effects need"
       [["done", 3]],
     );
     assert.include(read.groups[0]?.detail ?? "", "This group ran whole.");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("stops a whole group when one member is stale and sends nothing", () => {
@@ -3958,7 +3945,7 @@ it.effect("stops a whole group when one member is stale and sends nothing", () =
       read.groups[0]?.detail ?? "",
       /^This group does not run\. The drop of Roster One cannot run: /u,
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("leaves a group unwhole when one of its members is discarded", () => {
@@ -4001,7 +3988,7 @@ it.effect("leaves a group unwhole when one of its members is discarded", () => {
       read.groups[0]?.detail,
       "This group is not whole. The drop of Roster One was discarded, so the rest cannot run until you discard the group or form it again.",
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect(
@@ -4097,7 +4084,7 @@ it.effect(
         group?.detail,
         "This group ran in part. The drop of Roster One reached your league. The move of Roster Two to IR failed: The player was already there. The add did not run. Check your roster, then choose the move again or discard it.",
       );
-    }).pipe(layerTools.provide(layer));
+    }).pipe(Effect.provide(layer));
   },
 );
 
@@ -4148,7 +4135,7 @@ it.effect("adds a visible Roster fixes group before the add it funds", () => {
       ["stash", "free_agent_add"],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -4184,7 +4171,7 @@ it.effect("adds no Roster fixes group when the add already fits", () =>
       ["free_agent_add"],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [{ ...rostered("a1", "Roster One", "BN", ["RB"]), injured: true }],
@@ -4232,7 +4219,7 @@ it.effect("stashes an injured player to the reserve list their roster row names"
       [],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [{ ...rostered("a1", "Day To Day", "BN", ["LW", "RW", "Util", "IR+"]), injured: true }],
@@ -4283,7 +4270,7 @@ it.effect("activates a healthy player off a reserve list so an add can run", () 
       ["activate"],
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [
@@ -4323,7 +4310,7 @@ it.effect("names the cure when no roster fix can make an add fit", () =>
     assert.include(result.refused[0]?.detail ?? "", "Add a drop");
     assert.deepStrictEqual(result.plan.moves, []);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["WR"])],
@@ -4397,7 +4384,7 @@ it.effect("runs an activate with the funding drop and leaves the roster legal", 
     assert.deepStrictEqual(read.illegal, []);
     assert.deepStrictEqual(read.places, { used: 2, maximum: 2, free: 0 });
     assert.strictEqual(read.moves[0]?.result, "executed");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("accepts a drop and an activate as one group when that is the legal cure", () => {
@@ -4483,7 +4470,7 @@ it.effect("accepts a drop and an activate as one group when that is the legal cu
     const after = yield* service.plan(owner, { team });
     assert.deepStrictEqual(after.illegal, []);
     assert.strictEqual(after.groups[0]?.status, "done");
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("runs a next-day group on its submission day and records tomorrow's effect", () => {
@@ -4558,7 +4545,7 @@ it.effect("runs a next-day group on its submission day and records tomorrow's ef
     assert.strictEqual(ran?.result, "executed");
     assert.strictEqual(ran?.validation.status, "current");
     assert.deepStrictEqual(ran?.validation.reasons, []);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("runs a same-day group as soon as the owner confirms it", () => {
@@ -4604,7 +4591,7 @@ it.effect("runs a same-day group as soon as the owner confirms it", () => {
       EffectArray.map(writes.requests, (request) => request.kind),
       ["drop", "activate"],
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("refuses an impossible next-day group at propose and sends nothing", () => {
@@ -4638,7 +4625,7 @@ it.effect("refuses an impossible next-day group at propose and sends nothing", (
     const yielded6 = yield* database.select().from(transactionMoves);
     assert.deepStrictEqual(yielded6, []);
     assert.deepStrictEqual(writes.requests, []);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("refuses a group at propose when the league cannot accept its slot move", () => {
@@ -4670,7 +4657,7 @@ it.effect("refuses a group at propose when the league cannot accept its slot mov
     const yielded7 = yield* database.select().from(transactionMoves);
     assert.deepStrictEqual(yielded7, []);
     assert.deepStrictEqual(writes.requests, []);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("keeps a refused dependent leg valid after its group's drop landed for that date", () => {
@@ -4721,7 +4708,7 @@ it.effect("keeps a refused dependent leg valid after its group's drop landed for
       )?.validation.status,
       "current",
     );
-  }).pipe(layerTools.provide(mutableFactsLayer(facts, writes.layer)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
 
 it.effect("keeps a failed move's reason and time in the plan and list reads", () =>
@@ -4756,7 +4743,7 @@ it.effect("keeps a failed move's reason and time in the plan and list reads", ()
       DateTime.formatIso(at),
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [league([rostered("a1", "Roster One", "BN", ["RB"])], [], { constraints: constraints(2) })],
         writeLayer(() => ({ status: "failed", detail: "Your league refused the drop." })).layer,
@@ -4787,7 +4774,7 @@ it.effect("names the illegal blocker and its cure when no fix can cure it", () =
     assert.include(result.refused[0]?.detail ?? "", "drop Healthy Reserve");
     assert.deepStrictEqual(result.plan.moves, []);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [
@@ -4832,10 +4819,7 @@ it.effect("regenerates a move's Roster fixes when it is edited", () =>
     const stored = yield* database.select().from(transactionMoves);
     const fixes = EffectArray.filter(
       stored,
-      (move) =>
-        optionalStringValue(move.groupId, (value) =>
-          EffectString.startsWith(value, "roster-fixes:"),
-        ) === true,
+      (move) => move.groupId?.startsWith("roster-fixes:") === true,
     );
     assert.strictEqual(
       EffectArray.filter(fixes, (move) => move.decision !== "discarded").length,
@@ -4868,7 +4852,7 @@ it.effect("regenerates a move's Roster fixes when it is edited", () =>
     );
     assert.strictEqual(read.groups[0]?.status, "ready");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [{ ...rostered("a1", "Roster One", "BN", ["RB"]), injured: true }],
@@ -4913,7 +4897,7 @@ it.effect("discards a move's Roster fixes with it", () =>
     );
     assert.deepStrictEqual(read.groups, []);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league(
           [{ ...rostered("a1", "Roster One", "BN", ["RB"]), injured: true }],
@@ -4985,7 +4969,7 @@ it.effect("adds the Roster fixes that make a stored add fit", () => {
       "current",
     );
     assert.strictEqual(EffectArray.filter(read.moves, (move) => move.kind === "stash").length, 1);
-  }).pipe(layerTools.provide(mutableFactsLayer(facts)));
+  }).pipe(Effect.provide(mutableFactsLayer(facts)));
 });
 
 it.effect("refuses roster fixes for a move that already fits", () =>
@@ -5005,7 +4989,7 @@ it.effect("refuses roster fixes for a move that already fits", () =>
     const fitting = yield* service.fix(owner, { team, move });
     assert.strictEqual(fitting.refused[0]?.code, "move_not_blocked");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer([
         league([rostered("a1", "Roster One", "BN", ["RB"])], [], { constraints: constraints(2) }),
       ]),
@@ -5045,7 +5029,7 @@ it.effect("retries a failed group when nothing reached the league", () => {
     assert.strictEqual(again.refusals[0]?.code, "group_ran_in_part");
     assert.strictEqual(writes.requests.length, 2);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [league([rostered("a1", "Roster One", "BN", ["RB"])], [], { constraints: constraints(2) })],
         writes.layer,
@@ -5123,7 +5107,7 @@ it.effect("refuses to retry a group that ran in part and discards what is left",
       1,
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       serviceLayer(
         [
           league(
@@ -5447,7 +5431,7 @@ function nextStoredMoveId(): TransactionMoveId {
   storedMoveSequence += 1;
   return Effect.runSync(
     Schema.decodeEffect(TransactionMoveIdSchema)(
-      `01K${EffectString.padStart(String(storedMoveSequence), 23, "0")}`,
+      `01K${String(storedMoveSequence).padStart(23, "0")}`,
     ),
   );
 }
@@ -5837,5 +5821,5 @@ it.effect("releases all claimed team plans when runDue fails midway through a ba
     failNextBeginRun = false;
     const recovered = yield* service.runDue(10, nextDay);
     assert.strictEqual(recovered.counts.executed, 2);
-  }).pipe(layerTools.provide(layer));
+  }).pipe(Effect.provide(layer));
 });

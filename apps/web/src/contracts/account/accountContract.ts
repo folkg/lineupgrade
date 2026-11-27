@@ -1,12 +1,10 @@
-import { EffectString } from "@lineupkeep/collections";
-
 import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { UseCaseResult } from "#contracts/useCaseContract.ts";
 
 const erasureConfirmationPhrase = "erase my account";
 
 export function isErasureConfirmation(value: string): boolean {
-  return EffectString.trim(value) === erasureConfirmationPhrase;
+  return value.trim() === erasureConfirmationPhrase;
 }
 
 export const accountExportPath = "/api/account/export";

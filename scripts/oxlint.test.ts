@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { expect, it } from "vitest";
 
 import { checkLint } from "./architectureFixture.ts";
@@ -23,7 +22,7 @@ it.concurrent.each([
   });
 
   expect(result.status).toBeGreaterThan(0);
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(`add ${missing}`);
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(`add ${missing}`);
   expect(result.output).toContain("repository(workflow-tests)");
   expect(result.output).toContain("calendarWorkflow.test.ts");
 });
@@ -37,8 +36,8 @@ it.concurrent("rejects workflow markers hidden in strings and comments", async (
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(workflow-tests)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain("add exploration");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain("add property test");
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("add exploration");
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("add property test");
 });
 
 it.concurrent.each([
@@ -83,7 +82,7 @@ it.concurrent.each([
   });
 
   expect(result.status).toBeGreaterThan(0);
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(`add ${missing}`);
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(`add ${missing}`);
   expect(result.output).toContain("repository(workflow-tests)");
 });
 
@@ -120,7 +119,7 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(codec-tests)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
     "CalendarTables.test.ts: add a round-trip test",
   );
 });
@@ -161,7 +160,7 @@ it.concurrent.each([
   });
 
   expect(result.output).not.toContain("repository(codec-tests)");
-  if (EffectString.startsWith(test, "/*")) {
+  if (test.startsWith("/*")) {
     expect(result.status).toBeGreaterThan(0);
     expect(result.output).toContain("repository(no-comments)");
   } else {
@@ -284,7 +283,7 @@ it.concurrent("rejects parent imports", async () => {
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(package-imports)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain("package.json imports");
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("package.json imports");
 });
 
 it.concurrent.each(packageImportCases)(
@@ -336,7 +335,7 @@ it.concurrent("explains missing aliases without rewriting an unexported cross-pa
   );
 
   expect(result.status).toBeGreaterThan(0);
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
     "add a matching package.json imports alias",
   );
   expect(result.sources["scripts/example.ts"]).toBe(source);
@@ -374,9 +373,7 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(no-test-internals)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
-    "assert observable outcomes instead",
-  );
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("assert observable outcomes instead");
 });
 
 it.concurrent.each([
@@ -395,9 +392,7 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(no-test-internals)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
-    "inject the dependency or use MSW",
-  );
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("inject the dependency or use MSW");
 });
 
 it.concurrent.each(["e2e/scenarios/example.e2e.ts"])("rejects mock history in %s", async (path) => {
@@ -510,7 +505,7 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("repository(no-per-item-service-calls)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
     "gather arguments, then invoke the batch method once",
   );
 });
@@ -673,7 +668,7 @@ it.concurrent.each([
   const result = await checkLint(files);
 
   expect(result.status).toBeGreaterThan(0);
-  expect(EffectString.match(result.output, /repository\(token-values\)/g)).toHaveLength(2);
+  expect(result.output.match(/repository\(token-values\)/g)).toHaveLength(2);
   expect(result.output).toContain("add a token to brand-theme.css and design-system.css");
 });
 
@@ -939,9 +934,7 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("no-restricted-imports");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
-    "structured, context-owned persistence",
-  );
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("structured, context-owned persistence");
 });
 
 it.concurrent("permits parameterized SQL expressions only in the shared helper", async () => {
@@ -984,7 +977,7 @@ it.concurrent.each([
 
   expect(result.status).not.toBe(0);
   expect(result.output).toContain("repository(production-services)");
-  expect(EffectString.replaceAll(result.output, /\s+/g, " ")).toContain(
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
     "call public backend services with the authenticated User",
   );
   expect(result.output).toContain("e2e/scenarios/services.ts");

@@ -6,8 +6,6 @@ import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -46,7 +44,7 @@ export async function fakeCollector(
     const traceId = new URL(request.url ?? "/", "http://collector").searchParams.get("trace") ?? "";
     response
       .writeHead(200, { "content-type": "application/json" })
-      .end(jsonTools.jsonString(respond(tagged.get(traceId) ?? [])));
+      .end(JSON.stringify(respond(tagged.get(traceId) ?? [])));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -55,10 +53,10 @@ export async function fakeCollector(
   process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] = `http://127.0.0.1:${address.port}`;
   return {
     tag: (traceparent: string) => {
-      const traceId = EffectString.split(traceparent, "-")[1] ?? "";
+      const traceId = traceparent.split("-")[1] ?? "";
       const spans = tagged.get(traceId) ?? [];
       tagged.set(traceId, spans);
-      return spans.push(EffectString.split(traceparent, "-")[2] ?? "");
+      return spans.push(traceparent.split("-")[2] ?? "");
     },
     [Symbol.asyncDispose]: async () => {
       if (previous === undefined) {
@@ -89,7 +87,7 @@ export function scriptedSession(): ProfilerSession & { readonly calls: Array<str
 }
 
 export function unexpectedBudgetFailure(over: OverBudget): void {
-  throw new Error(`Unexpected budget failure: ${jsonTools.jsonString(over)}`);
+  throw new Error(`Unexpected budget failure: ${JSON.stringify(over)}`);
 }
 
 export function scriptedProbe(
@@ -257,7 +255,7 @@ export async function runDirectory(
   try {
     const directory = await mkdtemp(join(tmpdir(), "verification-run-"));
     resources.defer(() => rm(directory, { recursive: true }));
-    const declaration = jsonTools.jsonString(declare(matrix));
+    const declaration = JSON.stringify(declare(matrix));
     const files = {
       "run.json": {
         runId: "run",
@@ -282,7 +280,7 @@ export async function runDirectory(
     for (const [name, content] of Object.entries(files)) {
       await writeFile(
         join(directory, name),
-        typeof content === "string" ? content : jsonTools.jsonString(content),
+        typeof content === "string" ? content : JSON.stringify(content),
       );
     }
     const cleanup = resources.move();

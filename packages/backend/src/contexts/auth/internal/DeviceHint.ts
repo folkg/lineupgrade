@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Array as EffectArray, Option as EffectOption } from "effect";
 
 const browsers: ReadonlyArray<readonly [RegExp, string]> = [
@@ -21,7 +20,7 @@ const systems: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 export function deviceHint(userAgent: string | null): string {
-  if (userAgent === null || EffectString.trim(userAgent) === "") {
+  if (userAgent === null || userAgent.trim() === "") {
     return unknownClient;
   }
   const browser = match(browsers, userAgent);

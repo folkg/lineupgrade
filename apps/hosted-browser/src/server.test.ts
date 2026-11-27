@@ -5,7 +5,6 @@ import { connect as connectSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EffectString, jsonString } from "@lineupkeep/collections";
 import { signHostedBrowserDescriptor } from "@lineupkeep/hosted-browser/descriptor";
 import {
   encodeHostedBrowserInput,
@@ -254,7 +253,7 @@ it("refuses forged descriptors, replayed sessions, and a second browser", async 
   try {
     const forged = new WebSocket(`ws://127.0.0.1:${port}/session`);
     await opened(forged);
-    forged.send(jsonString({ payload: "forged", signature: "forged" }));
+    forged.send(JSON.stringify({ payload: "forged", signature: "forged" }));
     expect(await closed(forged)).toBe(1008);
     const session = {
       sessionId: "018f79ea-7d86-7c18-9b4a-8b4d0c9164a3",
@@ -457,7 +456,7 @@ async function providerHandler(request: IncomingMessage, response: ServerRespons
     for await (const chunk of request) {
       body += chunk;
     }
-    if (!EffectString.includes(body, "persistent=y")) {
+    if (!body.includes("persistent=y")) {
       response.writeHead(400, { "content-type": "text/plain" });
       response.end("Stay signed in was not selected");
       return;

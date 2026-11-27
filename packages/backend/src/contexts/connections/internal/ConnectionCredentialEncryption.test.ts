@@ -1,6 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import type { Tracer } from "effect";
 import { Context, Effect, Layer, Redacted, Schema, Tracer as EffectTracer } from "effect";
 import { Array as EffectArray } from "effect";
@@ -8,7 +7,6 @@ import { Array as EffectArray } from "effect";
 import { decodeUserId } from "#contexts/auth/User.ts";
 import { decodeConnectionId } from "#contexts/connections/Connection.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption.ts";
 import { ConnectionEncryptionKey } from "./ConnectionEncryptionKey.ts";
@@ -36,7 +34,7 @@ it.effect("round-trips a provider session through a versioned AES-GCM envelope",
     const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(EnvelopeView))(envelope);
     assert.strictEqual(decoded.version, 1);
     assert.strictEqual(decoded.keyVersion, 1);
-  }).pipe(layerTools.provide(EncryptionTestLayer)),
+  }).pipe(Effect.provide(EncryptionTestLayer)),
 );
 
 it.effect("uses a unique nonce for every encryption", () =>
@@ -61,7 +59,7 @@ it.effect("uses a unique nonce for every encryption", () =>
 
     assert.notStrictEqual(firstEnvelope.nonce, secondEnvelope.nonce);
     assert.notStrictEqual(firstEnvelope.ciphertext, secondEnvelope.ciphertext);
-  }).pipe(layerTools.provide(EncryptionTestLayer)),
+  }).pipe(Effect.provide(EncryptionTestLayer)),
 );
 
 it.effect("rejects tampered ciphertext, nonce, and envelope version", () =>
@@ -109,7 +107,7 @@ it.effect("rejects tampered ciphertext, nonce, and envelope version", () =>
         }),
       { concurrency: 1 },
     );
-  }).pipe(layerTools.provide(EncryptionTestLayer)),
+  }).pipe(Effect.provide(EncryptionTestLayer)),
 );
 
 it.effect("rejects cross-owner and cross-connection decryption", () =>
@@ -141,7 +139,7 @@ it.effect("rejects cross-owner and cross-connection decryption", () =>
 
     assert.strictEqual(wrongOwner._tag, "connection.credential_decryption_failed");
     assert.strictEqual(wrongConnection._tag, "connection.credential_decryption_failed");
-  }).pipe(layerTools.provide(EncryptionTestLayer)),
+  }).pipe(Effect.provide(EncryptionTestLayer)),
 );
 
 it.effect("rejects different key material under the same version", () => {
@@ -169,7 +167,7 @@ it.effect("rejects different key material under the same version", () => {
     );
 
     assert.strictEqual(wrongKey._tag, "connection.credential_decryption_failed");
-  }).pipe(layerTools.provide(EncryptionTestLayer));
+  }).pipe(Effect.provide(EncryptionTestLayer));
 });
 
 it.effect("rejects malformed envelopes", () =>
@@ -192,7 +190,7 @@ it.effect("rejects malformed envelopes", () =>
         }),
       { concurrency: 1 },
     );
-  }).pipe(layerTools.provide(EncryptionTestLayer)),
+  }).pipe(Effect.provide(EncryptionTestLayer)),
 );
 
 it.effect("opens an envelope retained from an older key version", () => {
@@ -221,7 +219,7 @@ it.effect("opens an envelope retained from an older key version", () => {
     assert.strictEqual(Redacted.value(opened), "retained-cookie-value");
     assert.strictEqual(encryption.currentKeyVersion, 2);
     assert.deepStrictEqual(encryption.retainedKeyVersions, [1]);
-  }).pipe(layerTools.provide(RotatedKeyringLayer));
+  }).pipe(Effect.provide(RotatedKeyringLayer));
 });
 
 it.effect("refuses a key version the ring does not hold by name", () => {
@@ -263,7 +261,7 @@ it.effect("refuses a key version the ring does not hold by name", () => {
     );
     assert.isNotEmpty(refusals);
     assert.strictEqual(refusals[0]?.attributes.get("connection.credential_key_version"), 7);
-  }).pipe(layerTools.provide(EncryptionTestLayer), Effect.withTracer(tracer));
+  }).pipe(Effect.provide(EncryptionTestLayer), Effect.withTracer(tracer));
 });
 
 it.effect("binds a retained key version as authenticated data", () => {
@@ -297,11 +295,11 @@ it.effect("binds a retained key version as authenticated data", () => {
     );
 
     assert.strictEqual(error._tag, "connection.credential_decryption_failed");
-  }).pipe(layerTools.provide(RotatedKeyringLayer));
+  }).pipe(Effect.provide(RotatedKeyringLayer));
 });
 
 function flipFirst(value: string): string {
-  return `${value[0] === "A" ? "B" : "A"}${EffectString.slice(value, 1)}`;
+  return `${value[0] === "A" ? "B" : "A"}${value.slice(1)}`;
 }
 
 const owner = decodeUserId("owner");

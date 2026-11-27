@@ -2,13 +2,10 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import type { UserId } from "@lineupkeep/backend/auth/User";
-import { EffectString } from "@lineupkeep/collections";
 import { eq } from "drizzle-orm";
 import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { decodeTeamId } from "./FantasyTeam.ts";
 import type { TeamId } from "./FantasyTeam.ts";
@@ -70,7 +67,7 @@ it.effect("creates one plan per owner and team when two creates race", () =>
       EffectArray.map(separate, (plan) => plan.teamId).sort(),
       [firstTeam, secondTeam].sort(),
     );
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("appends two interleaved batches without losing a move or its claims", () =>
@@ -116,7 +113,7 @@ it.effect("appends two interleaved batches without losing a move or its claims",
     );
     assert.strictEqual((yield* database.select().from(transactionMoves)).length, 3);
     assert.strictEqual((yield* database.select().from(transactionMoveClaims)).length, 3);
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("refuses a run claim while another run holds the plan", () =>
@@ -167,7 +164,7 @@ it.effect("refuses a run claim while another run holds the plan", () =>
     });
     assert.strictEqual(reclaimed.status, "claimed");
     assert.strictEqual(reclaimed.plan.runClaim, "run-two");
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("edits a move in place and replaces the claims it holds", () =>
@@ -214,7 +211,7 @@ it.effect("edits a move in place and replaces the claims it holds", () =>
       EffectArray.map(yielded2, (claim) => claim.claimKey),
       ["nhl.p.2"],
     );
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("discards a move and releases the claims it held", () =>
@@ -248,7 +245,7 @@ it.effect("discards a move and releases the claims it held", () =>
     assert.deepStrictEqual(moves[0]?.claims, []);
     const yielded4 = yield* database.select().from(transactionMoveClaims);
     assert.deepStrictEqual(yielded4, []);
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("records a result and releases claims only when the result ends the move", () =>
@@ -323,7 +320,7 @@ it.effect("records a result and releases claims only when the result ends the mo
       EffectArray.map(yielded5, (claim) => claim.claimKey),
       ["nhl.p.1"],
     );
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("reads the submitted legs of a plan for one effective date", () =>
@@ -381,7 +378,7 @@ it.effect("reads the submitted legs of a plan for one effective date", () =>
       EffectArray.map(yielded7, (move) => move.id),
       [],
     );
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("pages one owner's moves by state and orders them by run day, team, and position", () =>
@@ -538,7 +535,7 @@ it.effect("pages one owner's moves by state and orders them by run day, team, an
       EffectArray.map([...firstToday, ...afterUndated], ({ move }) => move.claims[0]?.key),
       ["nhl.p.4", "nhl.p.1", "nhl.p.3", "nhl.p.2"],
     );
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 it.effect("removes a plan's moves and claims when the plan is removed", () =>
@@ -570,7 +567,7 @@ it.effect("removes a plan's moves and claims when the plan is removed", () =>
     assert.deepStrictEqual(yielded9, []);
     const yielded10 = yield* database.select().from(transactionMoveSteps);
     assert.deepStrictEqual(yielded10, []);
-  }).pipe(layerTools.provide(RepositoryTest)),
+  }).pipe(Effect.provide(RepositoryTest)),
 );
 
 function teamRow(id: TeamId, userId: UserId): typeof providerTeams.$inferInsert {
@@ -598,9 +595,7 @@ let moveSequence = 0;
 function nextMoveId(): TransactionMoveIdType {
   moveSequence += 1;
   return Effect.runSync(
-    Schema.decodeEffect(TransactionMoveId)(
-      `01J${EffectString.padStart(String(moveSequence), 23, "0")}`,
-    ),
+    Schema.decodeEffect(TransactionMoveId)(`01J${String(moveSequence).padStart(23, "0")}`),
   );
 }
 

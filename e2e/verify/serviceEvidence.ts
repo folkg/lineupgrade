@@ -1,5 +1,3 @@
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Cause, Exit, Predicate, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -16,9 +14,7 @@ export function serviceCallEvidence(
 ): unknown {
   const credentials = [
     cookie,
-    ...EffectArray.map(EffectString.split(cookie, ";"), (part) =>
-      EffectString.trim(EffectString.slice(part, EffectString.indexOf(part, "=") + 1)),
-    ),
+    ...EffectArray.map(cookie.split(";"), (part) => part.slice(part.indexOf("=") + 1).trim()),
   ];
   return redactEvidence(
     {
@@ -40,7 +36,7 @@ export function serviceCallName(sequence: number, description: string): string {
 }
 
 export function isServiceCallAttachment(attachment: { readonly name: string }): boolean {
-  return EffectString.startsWith(attachment.name, callPrefix);
+  return attachment.name.startsWith(callPrefix);
 }
 
 function isJsonData(value: unknown, seen = new Set<object>()): boolean {
@@ -67,7 +63,7 @@ function encodeResult(value: unknown): { readonly result: unknown } | { readonly
     if (!isJsonData(value)) {
       return { note: "Result is not JSON-encodable." };
     }
-    const json = jsonTools.jsonString(value);
+    const json = JSON.stringify(value);
     return {
       result: Effect.runSync(
         Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(json),

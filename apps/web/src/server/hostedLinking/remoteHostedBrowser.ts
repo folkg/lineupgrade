@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { signHostedBrowserDescriptor } from "@lineupkeep/hosted-browser/descriptor";
 import {
   encodeHostedBrowserInput,
@@ -34,7 +33,7 @@ export function usesLocalHostedBrowserTransport(url: string): boolean {
   if (parsed.protocol !== "http:") {
     return false;
   }
-  const hostname = EffectString.toLowerCase(EffectString.replace(parsed.hostname, /^\[|\]$/gu, ""));
+  const hostname = parsed.hostname.replace(/^\[|\]$/gu, "").toLowerCase();
   return (
     hostname === "127.0.0.1" ||
     hostname === "localhost" ||
@@ -47,8 +46,8 @@ export function createRemoteHostedBrowser(
   options: RemoteHostedBrowserOptions,
 ): HostedBrowserFactory {
   const live = new Set<WebSocket>();
-  const audience = EffectString.replace(options.url, /\/+$/u, "");
-  const streamUrl = `${EffectString.replace(audience, /^http/u, "ws")}/session`;
+  const audience = options.url.replace(/\/+$/u, "");
+  const streamUrl = `${audience.replace(/^http/u, "ws")}/session`;
 
   return {
     open: async (session, callbacks) => {

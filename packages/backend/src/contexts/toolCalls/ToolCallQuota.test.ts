@@ -3,8 +3,6 @@ import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import { Duration, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { ToolCallQuotaDatabaseTest } from "./internal/ToolCallQuotaDatabaseTest.ts";
 import { ToolCallQuotaLive } from "./internal/ToolCallQuotaLive.ts";
 import { ToolCallQuotaRepository } from "./internal/ToolCallQuotaRepository.ts";
@@ -31,7 +29,7 @@ it.effect("allows a read loop up to its client allowance and refuses with the re
     yield* TestClock.adjust(limit.window);
     const yielded3 = yield* quota.consume(read("client-a"));
     assert.deepStrictEqual(yielded3, { allowed: true });
-  }).pipe(layerTools.provide(ToolCallQuotaTest)),
+  }).pipe(Effect.provide(ToolCallQuotaTest)),
 );
 
 it.effect("gives a write a smaller allowance than a read, and keeps the buckets apart", () =>
@@ -59,7 +57,7 @@ it.effect("gives a write a smaller allowance than a read, and keeps the buckets 
     assert.deepStrictEqual(yielded7, { allowed: true });
     const yielded8 = yield* quota.consume(destructive("client-b"));
     assert.deepStrictEqual(yielded8, { allowed: true });
-  }).pipe(layerTools.provide(ToolCallQuotaTest)),
+  }).pipe(Effect.provide(ToolCallQuotaTest)),
 );
 
 it.effect("leaves a second client's allowance intact when one client spends its own", () =>
@@ -88,7 +86,7 @@ it.effect("leaves a second client's allowance intact when one client spends its 
     assert.strictEqual(shared.limit.ownerMax, limit.ownerMax);
     const yielded13 = yield* quota.consume(write("client-c"));
     assert.deepStrictEqual(yielded13, { allowed: true });
-  }).pipe(layerTools.provide(ToolCallQuotaTest)),
+  }).pipe(Effect.provide(ToolCallQuotaTest)),
 );
 
 it.effect("charges a refused call, so hammering spends the owner's allowance too", () =>
@@ -109,13 +107,13 @@ it.effect("charges a refused call, so hammering spends the owner's allowance too
     }
     const yielded15 = yield* quota.consume(destructive("client-c"));
     assert.strictEqual(refusal(yielded15).bucket, "owner");
-  }).pipe(layerTools.provide(ToolCallQuotaTest)),
+  }).pipe(Effect.provide(ToolCallQuotaTest)),
 );
 
 it.effect("keeps the count across a fresh process over the same durable store", () =>
   Effect.gen(function* () {
     const limit = toolCallLimits.destructive;
-    const first = yield* layerTools.provideLayer(
+    const first = yield* Effect.provide(
       ToolCallQuota,
       ToolCallQuotaLive.pipe(Layer.provide(ToolCallQuotaRepository.layer)),
     );
@@ -123,14 +121,14 @@ it.effect("keeps the count across a fresh process over the same durable store", 
       yield* first.consume(destructive("client-a"));
     }
 
-    const second = yield* layerTools.provideLayer(
+    const second = yield* Effect.provide(
       ToolCallQuota,
       ToolCallQuotaLive.pipe(Layer.provide(ToolCallQuotaRepository.layer)),
     );
     const yielded16 = yield* second.consume(destructive("client-a"));
     assert.deepStrictEqual(yielded16, { allowed: true });
     assert.isFalse((yield* second.consume(destructive("client-a"))).allowed);
-  }).pipe(layerTools.provide(ToolCallQuotaDatabaseTest)),
+  }).pipe(Effect.provide(ToolCallQuotaDatabaseTest)),
 );
 
 it.effect("charges only the owner bucket when the token names no client", () =>
@@ -143,7 +141,7 @@ it.effect("charges only the owner bucket when the token names no client", () =>
     }
     const yielded18 = yield* quota.consume(write(undefined));
     assert.deepStrictEqual(yielded18, { allowed: true });
-  }).pipe(layerTools.provide(ToolCallQuotaTest)),
+  }).pipe(Effect.provide(ToolCallQuotaTest)),
 );
 
 it.effect("reports the durable store's failure instead of allowing the call", () =>
@@ -152,7 +150,7 @@ it.effect("reports the durable store's failure instead of allowing the call", ()
     const failure = yield* Effect.flip(quota.consume(read("client-a")));
     assert.instanceOf(failure, ToolCallQuotaUnavailable);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       ToolCallQuotaLive.pipe(
         Layer.provide(
           Layer.succeed(ToolCallQuotaRepository)({

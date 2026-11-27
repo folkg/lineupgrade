@@ -1,10 +1,6 @@
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { Effect, Layer, ManagedRuntime, Option, Tracer } from "effect";
 import { Headers, HttpTraceContext } from "effect/http";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { ApplicationLayer } from "./ApplicationLayer.ts";
 import type { BackendServices } from "./ApplicationLayer.ts";
@@ -13,10 +9,9 @@ import { BackgroundWork } from "./BackgroundWork.ts";
 import {
   correlateRequestEffect,
   makeRequestContext,
-  requestContextLayer,
+  RequestContext,
   withRequestHeaders,
 } from "./RequestContext.ts";
-import type { RequestContext } from "./RequestContext.ts";
 
 export type { BackendServices } from "./ApplicationLayer.ts";
 type RuntimeServices<Services> = Services | RequestContext;
@@ -176,7 +171,7 @@ export class BackendRuntime<Services = BackendServices> {
             kind: "server",
             parent: traceParent(request),
           }),
-          layerTools.provide(requestContextLayer(requestContext)),
+          Effect.provideService(RequestContext, requestContext),
         );
       }),
       signal,
@@ -214,24 +209,19 @@ function cloudRunTraceParent(request: Request): Tracer.ExternalSpan | undefined 
   if (header === null) {
     return undefined;
   }
-  const [ids, options] = EffectString.split(EffectString.trim(header), ";", 2);
-  const [traceId, spanId] =
-    optionalStringValue(ids, (value) => EffectString.split(value, "/")) ?? [];
-  if (
-    traceId === undefined ||
-    spanId === undefined ||
-    !/^[0-9a-f]{32}$/iu.test(EffectString.trim(traceId))
-  ) {
+  const [ids, options] = header.trim().split(";", 2);
+  const [traceId, spanId] = ids === undefined ? [] : ids.split("/");
+  if (traceId === undefined || spanId === undefined || !/^[0-9a-f]{32}$/iu.test(traceId.trim())) {
     return undefined;
   }
-  const hexadecimalSpanId = decimalSpanId(EffectString.trim(spanId));
+  const hexadecimalSpanId = decimalSpanId(spanId.trim());
   if (hexadecimalSpanId === undefined) {
     return undefined;
   }
   return Tracer.externalSpan({
-    traceId: EffectString.toLowerCase(EffectString.trim(traceId)),
+    traceId: traceId.trim().toLowerCase(),
     spanId: hexadecimalSpanId,
-    sampled: optionalStringValue(options, (value) => EffectString.includes(value, "o=1")) ?? true,
+    sampled: options === undefined ? true : options.includes("o=1"),
   });
 }
 
@@ -241,7 +231,7 @@ function decimalSpanId(value: string): string | undefined {
   }
   const parsed = BigInt(value);
   return parsed > 0n && parsed <= 0xffffffffffffffffn
-    ? EffectString.padStart(parsed.toString(16), 16, "0")
+    ? parsed.toString(16).padStart(16, "0")
     : undefined;
 }
 

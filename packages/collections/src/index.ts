@@ -115,32 +115,7 @@ export const EffectArray = {
     }
     return out;
   },
-  sort: <A>(self: ReadonlyArray<A>, order: Order<A>): A[] => {
-    let out: A[] = [];
-    for (const value of self) {
-      let insertAt = 0;
-      for (const existing of out) {
-        if (order(existing, value) > 0) {
-          break;
-        }
-        insertAt += 1;
-      }
-      const next: A[] = [];
-      let index = 0;
-      for (const existing of out) {
-        if (index === insertAt) {
-          next.push(value);
-        }
-        next.push(existing);
-        index += 1;
-      }
-      if (index === insertAt) {
-        next.push(value);
-      }
-      out = next;
-    }
-    return out;
-  },
+  sort: <A>(self: ReadonlyArray<A>, order: Order<A>): A[] => [...self].sort(order),
   reverse: <A>(self: ReadonlyArray<A>): A[] => {
     const out: A[] = [];
     for (let index = self.length - 1; index >= 0; index -= 1) {
@@ -151,7 +126,7 @@ export const EffectArray = {
     }
     return out;
   },
-  isArray: (value: unknown): value is ReadonlyArray<unknown> => value instanceof Array,
+  isArray: (value: unknown): value is ReadonlyArray<unknown> => Array.isArray(value),
 };
 
 export function optionalStringValue<A extends string, B>(value: A, f: (value: A) => B): B;

@@ -1,5 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
-
 import type { LineupRun } from "#contexts/connections/LineupRun.ts";
 
 import type { LineupRunRecord } from "./LineupRunTables.ts";
@@ -79,7 +77,7 @@ function pendingInfo(state: LineupRunState): LineupRun["pending"] {
     case "Applying":
     case "Verifying":
       return {
-        reason: EffectString.toLocaleLowerCase(state._tag),
+        reason: state._tag.toLocaleLowerCase(),
         detail: "The durable run is in progress.",
       };
     case "Completed":

@@ -5,8 +5,6 @@ import { DateTime, Effect, Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { Feedback } from "./Feedback.ts";
 import { FeedbackRetention } from "./FeedbackRetention.ts";
 import { FeedbackDatabase } from "./internal/FeedbackDatabase.ts";
@@ -57,7 +55,7 @@ it.effect("removes closed reports once their retention window ends", () =>
       EffectArray.map(remaining, (report) => report.title),
       ["Keep this"],
     );
-  }).pipe(layerTools.provide(FeedbackRetentionTestLayer)),
+  }).pipe(Effect.provide(FeedbackRetentionTestLayer)),
 );
 
 it.effect("removes quota windows that can no longer accept submissions", () =>
@@ -79,7 +77,7 @@ it.effect("removes quota windows that can no longer accept submissions", () =>
     assert.strictEqual(deleted.quotas, 2);
     const yielded5 = yield* database.select().from(feedbackQuota);
     assert.deepStrictEqual(yielded5, []);
-  }).pipe(layerTools.provide(FeedbackRetentionTestLayer)),
+  }).pipe(Effect.provide(FeedbackRetentionTestLayer)),
 );
 
 const user = decodeUserId("owner");

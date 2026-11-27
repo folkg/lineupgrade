@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -31,7 +30,7 @@ export function rosterFixGroupOf(move: TransactionMoveId): string {
 }
 
 export function isRosterFixGroup(group: string | undefined): boolean {
-  return group !== undefined && EffectString.startsWith(group, rosterFixGroupPrefix);
+  return group !== undefined && group.startsWith(rosterFixGroupPrefix);
 }
 
 export function rosterFixFundedMove(group: string | undefined): TransactionMoveId | undefined {
@@ -39,7 +38,7 @@ export function rosterFixFundedMove(group: string | undefined): TransactionMoveI
     return undefined;
   }
   return Effect.runSync(
-    Schema.decodeEffect(TransactionMoveId)(EffectString.slice(group, rosterFixGroupPrefix.length)),
+    Schema.decodeEffect(TransactionMoveId)(group.slice(rosterFixGroupPrefix.length)),
   );
 }
 

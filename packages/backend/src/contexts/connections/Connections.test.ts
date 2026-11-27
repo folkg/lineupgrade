@@ -17,7 +17,6 @@ import { SecureRandom } from "effect/crypto";
 import { TestClock } from "effect/testing";
 
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import {
   ConnectionId,
@@ -75,7 +74,7 @@ it.effect("links a captured session into one ready connection", () =>
     assert.isUndefined(connection.linkingExpiresAt);
     const yielded1 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded1, linked);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("keeps a team with the connection that discovered it", () =>
@@ -115,7 +114,7 @@ it.effect("keeps a team with the connection that discovered it", () =>
       Array.map(teams, (team) => team.connectionId),
       [first.id],
     );
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("reads cards once per ready connection and isolates a failed connection", () =>
@@ -163,7 +162,7 @@ it.effect("reads cards once per ready connection and isolates a failed connectio
     assert.strictEqual(reads, 2);
     const foreign = yield* connections.readTeamCards(decodeUserId("another-owner"));
     assert.deepStrictEqual(foreign, { cards: [], failures: [] });
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("stops waiting for season facts after eight seconds", () =>
@@ -181,7 +180,7 @@ it.effect("stops waiting for season facts after eight seconds", () =>
     assert.strictEqual(result.failures.length, 1);
     assert.strictEqual(result.failures[0]?.reason, "Season facts are unavailable right now.");
     yield* fake.unblockTeamCards;
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("leaves no connection when a link's session is rejected", () =>
@@ -195,7 +194,7 @@ it.effect("leaves no connection when a link's session is rejected", () =>
     assert.instanceOf(error, ConnectionProviderRejected);
     const yielded2 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded2, []);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("rejects malformed stored connections through the public service", () =>
@@ -216,7 +215,7 @@ it.effect("rejects malformed stored connections through the public service", () 
     const error = yield* Effect.flip(Connections.use((connections) => connections.list(owner)));
 
     assert.instanceOf(error, ConnectionPersistenceFailed);
-  }).pipe(layerTools.provide(ConnectionsLayerFor(NodeCrypto.layer))),
+  }).pipe(Effect.provide(ConnectionsLayerFor(NodeCrypto.layer))),
 );
 
 it.effect("reports whether the stored session is usable and names the layer to reconnect", () =>
@@ -260,7 +259,7 @@ it.effect("reports whether the stored session is usable and names the layer to r
       actionDetail: providerSessionReconnectDetail,
     });
     assert.include(refused.session.actionDetail, "not the MCP connector in your client");
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("reconnects a ready connection to a new credential generation", () =>
@@ -279,7 +278,7 @@ it.effect("reconnects a ready connection to a new credential generation", () =>
     assert.strictEqual(reconnected.credentialGeneration, 2);
     const yielded7 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded7, [reconnected]);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("records the provider's refusal status and wording on the incident", () =>
@@ -303,7 +302,7 @@ it.effect("records the provider's refusal status and wording on the incident", (
     assert.strictEqual(incidents[0]?.operation, "discover_teams");
     assert.strictEqual(incidents[0]?.providerStatus, 403);
     assert.strictEqual(incidents[0]?.providerDetail, detail);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("resolves the open incident when a reconnect replaces the session", () =>
@@ -334,7 +333,7 @@ it.effect("resolves the open incident when a reconnect replaces the session", ()
     ]);
     const yielded11 = yield* database.select().from(connectionIncidents);
     assert.deepStrictEqual(yielded11, incidents);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("reconnects a connection the provider marked reconnect-required", () =>
@@ -359,7 +358,7 @@ it.effect("reconnects a connection the provider marked reconnect-required", () =
     assert.strictEqual(reconnected.credentialGeneration, 2);
     assert.isDefined(reconnected.approvedAt);
     assert.isUndefined(reconnected.reconnectRequiredAt);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("resolves an open incident on disconnect and leaves it resolved on retry", () =>
@@ -382,7 +381,7 @@ it.effect("resolves an open incident on disconnect and leaves it resolved on ret
     yield* connections.disconnect(owner, [{ id: linked.id }]);
     const yielded16 = yield* database.select().from(connectionIncidents);
     assert.deepStrictEqual(yielded16, incidents);
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("disconnects a ready connection, deletes its credentials, and is idempotent", () =>
@@ -423,7 +422,7 @@ it.effect("disconnects a ready connection, deletes its credentials, and is idemp
     assert.strictEqual(remainingConnections[0]?.credentialGeneration, null);
     assert.instanceOf(reconnectError, ConnectionLinkRejected);
     assert.strictEqual(reconnectError.status, "disconnected");
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 it.effect("rejects disconnect before a credential exists", () =>
@@ -447,7 +446,7 @@ it.effect("rejects disconnect before a credential exists", () =>
 
     assert.instanceOf(error, ConnectionLinkRejected);
     assert.strictEqual(error.status, "linking");
-  }).pipe(layerTools.provide(ConnectionsTestLayer)),
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
 function ConnectionsLayerFor(

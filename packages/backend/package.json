@@ -29,7 +29,6 @@
     "@better-auth/oauth-provider": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@lineupkeep/brand": "workspace:*",
-    "@lineupkeep/collections": "workspace:*",
     "@lineupkeep/lineup-solver": "workspace:*",
     "@lineupkeep/yahoo-sdk": "workspace:*",
     "@xstate/effect": "catalog:",

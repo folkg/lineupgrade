@@ -1,13 +1,10 @@
 import { readFileSync } from "node:fs";
 
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
-
-import jsonTools from "#runtime/JsonText.ts";
 
 import { hockeyProfessionalTeamMap, matchProfessionalTeam } from "./ProfessionalTeamMap.ts";
 
@@ -174,9 +171,10 @@ function clubName(club: typeof LeagueClub.Type): string {
 }
 
 function plain(value: string): string {
-  return EffectString.replaceAll(EffectString.normalize(value, "NFD"), /\p{Diacritic}/gu, "");
+  return value.normalize("NFD").replaceAll(/\p{Diacritic}/gu, "");
 }
 
 function fixture(name: string): unknown {
-  return jsonTools.jsonValue(readFileSync(new URL(`./${name}`, import.meta.url), "utf8"));
+  const parsed: unknown = JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), "utf8"));
+  return parsed;
 }

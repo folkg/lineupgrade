@@ -1,13 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { EffectString } from "@lineupkeep/collections";
 import { Duration, Effect, Layer, Redacted, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { ConnectionProviderRejected } from "./Connection.ts";
 import { Connections } from "./Connections.ts";
@@ -51,7 +49,7 @@ it.effect("starts an owner-bound session, authorizes its ticket, and hides it fr
       ticket: Redacted.value(started.ticket),
     });
     const wrongTicket = yield* Effect.flip(
-      hosted.authorize(owner, { id: started.session.id, ticket: EffectString.repeat("x", 43) }),
+      hosted.authorize(owner, { id: started.session.id, ticket: "x".repeat(43) }),
     );
     const otherOwner = yield* Effect.flip(
       hosted.authorize(other, {
@@ -63,7 +61,7 @@ it.effect("starts an owner-bound session, authorizes its ticket, and hides it fr
     assert.deepStrictEqual(authorized, started.session);
     assert.instanceOf(wrongTicket, HostedLinkingTicketRejected);
     assert.instanceOf(otherOwner, HostedLinkingNotFound);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("completes once, stores the validated connection, and discovers teams", () =>
@@ -118,7 +116,7 @@ it.effect("completes once, stores the validated connection, and discovers teams"
       EffectArray.map(yielded3, (team) => team.name),
       ["Hosted Team"],
     );
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("keeps a second sign-in that has different teams as a separate connection", () =>
@@ -172,7 +170,7 @@ it.effect("keeps a second sign-in that has different teams as a separate connect
       "First Team",
       "Second Team",
     ]);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("reconnects an expired connection in place instead of creating another", () =>
@@ -214,7 +212,7 @@ it.effect("reconnects an expired connection in place instead of creating another
       EffectArray.map(yielded4, (connection) => connection.id),
       [first.connection.id],
     );
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("refuses a reconnect target owned by someone else", () =>
@@ -239,7 +237,7 @@ it.effect("refuses a reconnect target owned by someone else", () =>
     assert.strictEqual(error._tag, "connection.not_found");
     const yielded5 = yield* links.list(owner);
     assert.deepStrictEqual(yielded5, []);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("expires a session after its window and refuses completion", () =>
@@ -263,7 +261,7 @@ it.effect("expires a session after its window and refuses completion", () =>
     assert.strictEqual(expired[0]?.status, "expired");
     const yielded6 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded6, []);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("expires a session explicitly without leaving a connection", () =>
@@ -278,7 +276,7 @@ it.effect("expires a session explicitly without leaving a connection", () =>
     assert.isUndefined(expired[0]?.connectionId);
     const yielded7 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded7, []);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect(
@@ -306,7 +304,7 @@ it.effect(
       assert.instanceOf(completion, HostedLinkingNotActive);
       const yielded8 = yield* connections.list(owner);
       assert.deepStrictEqual(yielded8, []);
-    }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+    }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("fails a session without leaving a connection behind", () =>
@@ -321,7 +319,7 @@ it.effect("fails a session without leaving a connection behind", () =>
     assert.strictEqual(failed.failureReason, "provider_unavailable");
     const yielded9 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded9, []);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("leaves no connection behind when the provider rejects the captured session", () =>
@@ -344,7 +342,7 @@ it.effect("leaves no connection behind when the provider rejects the captured se
     assert.instanceOf(error, ConnectionProviderRejected);
     const yielded10 = yield* connections.list(owner);
     assert.deepStrictEqual(yielded10, []);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("refuses a second concurrent session for one owner", () =>
@@ -355,7 +353,7 @@ it.effect("refuses a second concurrent session for one owner", () =>
     const error = yield* Effect.flip(hosted.start(owner, startInput));
 
     assert.instanceOf(error, HostedLinkingSessionActive);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 it.effect("rate-limits repeated session creation", () =>
@@ -369,7 +367,7 @@ it.effect("rate-limits repeated session creation", () =>
     const error = yield* Effect.flip(hosted.start(owner, startInput));
 
     assert.instanceOf(error, HostedLinkingRateLimited);
-  }).pipe(layerTools.provide(HostedLinkingTestLayer)),
+  }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 const EncryptionTestLayer = ConnectionCredentialEncryption.forKey(

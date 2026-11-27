@@ -3,11 +3,8 @@ import { join } from "node:path";
 
 import { PgliteClient } from "@effect/sql-pglite";
 import { describe, expect, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect, Exit } from "effect";
 import { Array as EffectArray } from "effect";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 const migrationsFolder = "packages/backend/migrations";
 const targetMigration = "20261028220000_hosted_linking_connection_on_success";
@@ -51,7 +48,7 @@ describe("hosted linking connection migration", () => {
         { id: "session-abandoned", connection_id: null },
         { id: "session-kept", connection_id: "kept" },
       ]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -119,7 +116,7 @@ describe("local linking helper removal migration", () => {
         );
         expect(rows).toEqual([{ count: 0 }]);
       }
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -252,7 +249,7 @@ describe("lineupgrade identifier storage migration", () => {
         "select id from provider_teams order by id",
       );
       expect(yielded4).toEqual([{ id: oldTeam }, { id: newTeam }]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -295,7 +292,7 @@ describe("ready connection approval backfill", () => {
         { id: "ready-legacy", missing: false, matches_update: true },
         { id: "reconnecting", missing: true, matches_update: false },
       ]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -353,7 +350,7 @@ describe("transaction plan storage migration", () => {
         "select user_id, team_id from transaction_plans",
       );
       expect(plans).toEqual([{ user_id: "owner", team_id: team }]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -469,7 +466,7 @@ describe("transaction proposal storage removal migration", () => {
         `select reason, decision from transaction_moves where id = '${move}'`,
       );
       expect(stored).toEqual([{ reason: "Keep the queue.", decision: "undecided" }]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -530,7 +527,7 @@ describe("feedback note repair migration", () => {
           closed: true,
         },
       ]);
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
@@ -538,8 +535,8 @@ function migrationStatements(select: (name: string) => boolean): ReadonlyArray<s
   const statements: string[] = [];
   for (const name of EffectArray.filter(readdirSync(migrationsFolder), select).sort()) {
     const contents = readFileSync(join(migrationsFolder, name, "migration.sql"), "utf8");
-    for (const statement of EffectString.split(contents, "--> statement-breakpoint")) {
-      const trimmed = EffectString.trim(statement);
+    for (const statement of contents.split("--> statement-breakpoint")) {
+      const trimmed = statement.trim();
       if (trimmed.length > 0) {
         statements.push(trimmed);
       }

@@ -1,12 +1,10 @@
 import { DateTime, Effect, Schema, SchemaIssue, SchemaTransformation } from "effect";
 import { Array as EffectArray } from "effect";
 
-import { EffectString } from "#yahoo/stringTools.ts";
-
 import { YahooParseError } from "./errors.ts";
 
 function parseNumericString(value: string): number {
-  const trimmed = EffectString.trim(value);
+  const trimmed = value.trim();
   return trimmed.length === 0 ? Number.NaN : Number(trimmed);
 }
 
@@ -64,7 +62,7 @@ export function isReadonlyArray<A>(value: ReadonlyArray<A> | A): value is Readon
 }
 
 export function optionalNonEmpty(value: string | undefined): string | undefined {
-  return value === undefined || EffectString.trim(value).length === 0 ? undefined : value;
+  return value === undefined || value.trim().length === 0 ? undefined : value;
 }
 
 export function numberOrNull(value: number | string | null | undefined): number | null {

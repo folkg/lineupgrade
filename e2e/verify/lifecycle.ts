@@ -5,9 +5,6 @@ import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -91,7 +88,7 @@ export async function recoverVerification(
   const complete = EffectArray.every(steps, (step) => step.status === "done");
   await writeFile(
     join(owner.directory, "recovery.json"),
-    jsonTools.jsonString({ runId: owner.runId, complete, steps, recoveredAt: now() }, null, 2),
+    JSON.stringify({ runId: owner.runId, complete, steps, recoveredAt: now() }, null, 2),
   );
 
   if (complete) {
@@ -172,7 +169,7 @@ async function finish(
   try {
     await writeFile(
       join(plan.directory, "cleanup.json"),
-      jsonTools.jsonString({ runId: plan.runId, ...outcome, finishedAt: now() }, null, 2),
+      JSON.stringify({ runId: plan.runId, ...outcome, finishedAt: now() }, null, 2),
     );
   } catch (error) {
     problems.push(`Cleanup report could not be written: ${describe(error)}`);
@@ -391,7 +388,7 @@ class OwnedProcesses {
 
   private persist(): void {
     const temporary = `${this.journal}.tmp`;
-    writeFileSync(temporary, jsonTools.jsonString([...this.known.values()], null, 2));
+    writeFileSync(temporary, JSON.stringify([...this.known.values()], null, 2));
     renameSync(temporary, this.journal);
   }
 
@@ -401,7 +398,7 @@ class OwnedProcesses {
 }
 
 function describeProcess(entry: OwnedProcess): string {
-  return `${entry.pid} ${EffectString.slice(entry.command, 0, 160)}`;
+  return `${entry.pid} ${entry.command.slice(0, 160)}`;
 }
 
 async function acquireLock(plan: VerificationPlan): Promise<RecoveryOutcome | undefined> {
@@ -420,7 +417,7 @@ async function acquireLock(plan: VerificationPlan): Promise<RecoveryOutcome | un
     startedAt: now(),
     ...(plan.alchemy === undefined ? {} : { alchemy: plan.alchemy }),
   };
-  await writeFile(join(staging, "owner.json"), jsonTools.jsonString(owner, null, 2));
+  await writeFile(join(staging, "owner.json"), JSON.stringify(owner, null, 2));
   try {
     await rename(staging, plan.lockDirectory);
     return undefined;
@@ -468,15 +465,12 @@ async function claimRecovery(lockDirectory: string): Promise<RecoveryClaim> {
     }
   }
   const next =
-    Math.max(
-      0,
-      ...EffectArray.map(claims, (name) => Number(EffectString.slice(name, "recovery-".length))),
-    ) + 1;
+    Math.max(0, ...EffectArray.map(claims, (name) => Number(name.slice("recovery-".length)))) + 1;
   const claim = join(lockDirectory, `recovery-${next}`);
 
   const staging = join(lockDirectory, `staging-${process.pid}-${Date.now()}`);
   await mkdir(staging);
-  await writeFile(join(staging, "holder.json"), jsonTools.jsonString(ownProcess()));
+  await writeFile(join(staging, "holder.json"), JSON.stringify(ownProcess()));
   try {
     await rename(staging, claim);
   } catch (error) {
@@ -520,7 +514,7 @@ class OwnerJournal {
 
   private async write(owner: OwnerRecord): Promise<void> {
     const temporary = `${this.path}.tmp`;
-    await writeFile(temporary, jsonTools.jsonString(owner, null, 2));
+    await writeFile(temporary, JSON.stringify(owner, null, 2));
     await rename(temporary, this.path);
   }
 
@@ -579,7 +573,7 @@ async function portsReleased(ports: ReadonlyArray<URL>): Promise<void> {
 function isListening(url: URL): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const socket = connect({
-      host: EffectString.replace(url.hostname, /^\[|\]$/gu, ""),
+      host: url.hostname.replace(/^\[|\]$/gu, ""),
       port: Number(url.port),
     });
     socket.setTimeout(1000);
@@ -614,7 +608,7 @@ function processTable(): ReadonlyArray<OwnedProcess> {
   if (result.status !== 0) {
     throw new Error(`ps failed: ${result.stderr}`);
   }
-  return EffectArray.flatMap(EffectString.split(result.stdout, "\n"), (line) => {
+  return EffectArray.flatMap(result.stdout.split("\n"), (line) => {
     const match =
       /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/u.exec(line);
     return match === null
@@ -624,10 +618,7 @@ function processTable(): ReadonlyArray<OwnedProcess> {
             pid: Number(match[1]),
             ppid: Number(match[2]),
             pgid: Number(match[3]),
-            started:
-              optionalStringValue(match[4], (value) =>
-                EffectString.replaceAll(value, /\s+/gu, " "),
-              ) ?? "",
+            started: match[4]?.replaceAll(/\s+/gu, " ") ?? "",
             command: match[5] ?? "",
           },
         ];

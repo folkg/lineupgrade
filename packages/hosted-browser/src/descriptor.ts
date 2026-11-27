@@ -1,8 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { EffectArray } from "@lineupkeep/collections";
-import { jsonString, jsonValue } from "@lineupkeep/collections";
-
 import { isHostedBrowserViewportProfile } from "./protocol.ts";
 import type { HostedBrowserViewportProfile } from "./protocol.ts";
 import { hostedBrowserProvider } from "./provider.ts";
@@ -18,8 +15,8 @@ export function signHostedBrowserDescriptor(
   key: string,
   descriptor: HostedBrowserDescriptor,
 ): string {
-  const payload = Buffer.from(jsonString(descriptor), "utf8").toString("base64url");
-  return jsonString({ payload, signature: signature(key, payload) });
+  const payload = Buffer.from(JSON.stringify(descriptor), "utf8").toString("base64url");
+  return JSON.stringify({ payload, signature: signature(key, payload) });
 }
 export function verifyHostedBrowserDescriptor(
   key: string,
@@ -98,11 +95,12 @@ function signaturesMatch(expected: string, provided: string): boolean {
 }
 function parseJson(value: string): unknown {
   try {
-    return jsonValue(value);
+    const parsed: unknown = JSON.parse(value);
+    return parsed;
   } catch {
     return undefined;
   }
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !EffectArray.isArray(value);
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

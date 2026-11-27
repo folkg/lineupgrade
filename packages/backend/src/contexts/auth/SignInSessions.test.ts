@@ -3,8 +3,6 @@ import { DateTime, Effect, Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { AuthDatabase } from "./internal/AuthDatabase.ts";
 import { AuthDatabaseTest } from "./internal/AuthDatabaseTest.ts";
 import { session, user } from "./internal/AuthTables.ts";
@@ -74,7 +72,7 @@ it.effect(
           },
         ],
       );
-    }).pipe(layerTools.provide(layer)),
+    }).pipe(Effect.provide(layer)),
   30_000,
 );
 
@@ -107,7 +105,7 @@ it.effect(
       assert.deepStrictEqual(sessionIds(yielded1), ["session-phone"]);
       const yielded2 = yield* sessions.list(other);
       assert.deepStrictEqual(sessionIds(yielded2), ["session-stranger"]);
-    }).pipe(layerTools.provide(layer)),
+    }).pipe(Effect.provide(layer)),
   30_000,
 );
 
@@ -141,7 +139,7 @@ it.effect(
       assert.deepStrictEqual(sessionIds(yielded3), ["session-laptop"]);
       const yielded4 = yield* sessions.list(other);
       assert.deepStrictEqual(sessionIds(yielded4), ["session-stranger"]);
-    }).pipe(layerTools.provide(layer)),
+    }).pipe(Effect.provide(layer)),
   30_000,
 );
 

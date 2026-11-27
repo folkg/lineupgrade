@@ -1,7 +1,5 @@
 import { createHmac } from "node:crypto";
 
-import { EffectString } from "@lineupkeep/collections";
-import { jsonString, jsonValue } from "@lineupkeep/collections";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,7 +16,7 @@ describe("hosted browser session descriptors", () => {
     expect(verifyHostedBrowserDescriptor("another-key", envelope, now)).toBeUndefined();
   });
   it("rejects a tampered payload", () => {
-    const envelope = jsonValue(signedEnvelope());
+    const envelope: unknown = JSON.parse(signedEnvelope());
     if (
       typeof envelope !== "object" ||
       envelope === null ||
@@ -29,12 +27,10 @@ describe("hosted browser session descriptors", () => {
     ) {
       throw new Error("The test envelope is not a signed descriptor");
     }
-    const payload = EffectString.replace(
-      Buffer.from(envelope.payload, "base64url").toString("utf8"),
-      "login.yahoo.com",
-      "attacker.example",
-    );
-    const tampered = jsonString({
+    const payload = Buffer.from(envelope.payload, "base64url")
+      .toString("utf8")
+      .replace("login.yahoo.com", "attacker.example");
+    const tampered = JSON.stringify({
       payload: Buffer.from(payload).toString("base64url"),
       signature: envelope.signature,
     });
@@ -72,7 +68,9 @@ describe("hosted browser session descriptors", () => {
   });
   it("rejects something that is not a signed envelope", () => {
     expect(verifyHostedBrowserDescriptor(key, "not-json", now)).toBeUndefined();
-    expect(verifyHostedBrowserDescriptor(key, jsonString({ payload: "x" }), now)).toBeUndefined();
+    expect(
+      verifyHostedBrowserDescriptor(key, JSON.stringify({ payload: "x" }), now),
+    ).toBeUndefined();
   });
 });
 function descriptor(overrides: Partial<HostedBrowserDescriptor> = {}): HostedBrowserDescriptor {
@@ -89,7 +87,7 @@ function signedEnvelope(): string {
   return signHostedBrowserDescriptor(key, descriptor());
 }
 function signRaw(payload: Record<string, unknown>): string {
-  const encoded = Buffer.from(jsonString(payload), "utf8").toString("base64url");
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const signature = createHmac("sha256", key).update(encoded).digest("base64url");
-  return jsonString({ payload: encoded, signature });
+  return JSON.stringify({ payload: encoded, signature });
 }

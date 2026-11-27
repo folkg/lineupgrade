@@ -1,4 +1,3 @@
-import { EffectArray } from "@lineupkeep/collections";
 import type { Cookie } from "playwright";
 import { describe, expect, it } from "vitest";
 
@@ -32,7 +31,7 @@ describe("trusted-device cookies", () => {
       ],
       "football.fantasysports.yahoo.com",
     );
-    expect(EffectArray.map(kept, (entry) => entry.name)).toEqual(["A1"]);
+    expect(kept.map((entry) => entry.name)).toEqual(["A1"]);
   });
 
   it("summarizes names, domains, and expiry without values", () => {

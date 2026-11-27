@@ -1,10 +1,7 @@
-import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Effect, Schema } from "effect";
 import { Record as EffectRecord } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { dual } from "effect/Function";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 export class RequestContext extends Context.Service<RequestContext, RequestContextShape>()(
   "@lineupkeep/backend/runtime/RequestContext",
@@ -25,17 +22,13 @@ export function correlateRequestEffect(request: Request): Effect.Effect<{
   if (upstream !== null && isValidRequestId(upstream)) {
     return Effect.succeed({ request, requestId: upstream });
   }
-  return SecureRandom.SecureRandom.use((random) => random.ulid).pipe(
-    Effect.map((requestId) => ({
+  return Effect.sync(() => {
+    const requestId = SecureRandom.ulidUnsafe();
+    return {
       request: withRequestHeaders(request, { "x-request-id": requestId }),
       requestId,
-    })),
-    layerTools.provide(NodeCrypto.layer),
-  );
-}
-
-export function requestContextLayer(context: RequestContextShape): Layer.Layer<RequestContext> {
-  return Layer.succeed(RequestContext)(context);
+    };
+  });
 }
 
 export const withRequestHeaders: {

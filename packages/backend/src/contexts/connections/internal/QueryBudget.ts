@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Effect, Schema } from "effect";
 
 import {
@@ -8,7 +7,6 @@ import {
   QueryPage,
   type QueryError,
 } from "#contexts/connections/QueryValues.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 const queryResultTargetBytes = 28 * 1024;
 const queryResultHardLimitBytes = 32 * 1024;
@@ -17,7 +15,7 @@ const summaryResultHardLimitBytes = 28 * 1024;
 const playerListResultLimitBytes = 256 * 1024;
 
 const envelopeAllowanceBytes = 1_024;
-const cursorPlaceholder = EffectString.repeat("x", 256);
+const cursorPlaceholder = "x".repeat(256);
 const utf8 = new TextEncoder();
 
 export const queryBudget: QueryBudget = {
@@ -123,7 +121,7 @@ export function fitPage<Row, Result>(
 
 function clientResultBytes(schema: Schema.Codec<unknown, unknown>, value: unknown): number {
   const encoded = Effect.runSync(Schema.encodeEffect(Schema.toCodecJson(schema))(value));
-  const structuredContent = jsonTools.jsonString(encoded);
+  const structuredContent = JSON.stringify(encoded);
   return utf8.encode(structuredContent).length + envelopeAllowanceBytes;
 }
 

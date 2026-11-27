@@ -1,4 +1,3 @@
-import { recordHas } from "@lineupkeep/collections";
 import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 import type { GetColumnData, InferSelectModel, SQL } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
@@ -317,5 +316,5 @@ interface MutationQueryEffect extends QueryEffectHKTBase {
 }
 
 function hasOwnKey<Value extends object>(value: Value, key: PropertyKey): key is keyof Value {
-  return recordHas(value, key);
+  return Object.hasOwn(value, key);
 }

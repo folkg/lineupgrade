@@ -1,11 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { Cause, Effect, Exit, Fiber, Option, Tracer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { TestClock } from "effect/testing";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { publicInternetProcess } from "./public-internet/transport/node/PublicInternetProcess.ts";
 import { PublicInternet } from "./PublicInternet.ts";
@@ -34,7 +31,7 @@ it.effect("rejects non-HTTPS and special-use destinations on process", () =>
 
       assert.isTrue(Exit.isFailure(result), url);
     }
-  }).pipe(layerTools.provide(publicInternetProcess)),
+  }).pipe(Effect.provide(publicInternetProcess)),
 );
 
 it.effect("cancels before any connection on process", () =>
@@ -45,7 +42,7 @@ it.effect("cancels before any connection on process", () =>
     const result = yield* Effect.exit(internet.request(request));
 
     assert.isTrue(Exit.isFailure(result));
-  }).pipe(layerTools.provide(publicInternetProcess)),
+  }).pipe(Effect.provide(publicInternetProcess)),
 );
 
 it.effect(
@@ -60,7 +57,7 @@ it.effect(
       },
     });
     const layer = PublicInternet.fromTransport((request) =>
-      EffectString.includes(request.url, "failure")
+      request.url.includes("failure")
         ? Promise.reject(new Error("private-query private-body private-header"))
         : Promise.resolve(
             new Response("private-response", {
@@ -127,7 +124,7 @@ it.effect(
       ]) {
         assert.notInclude(exported, secret);
       }
-    }).pipe(layerTools.provide(layer), Effect.withSpan("provider.send"), Effect.withTracer(tracer));
+    }).pipe(Effect.provide(layer), Effect.withSpan("provider.send"), Effect.withTracer(tracer));
   },
 );
 
@@ -143,7 +140,7 @@ it.effect("refuses a redirect and says why it refused", () => {
     const error = yield* Effect.flip(internet.request(new Request("https://client.test/move")));
 
     assert.strictEqual(error.reason, "blocked_redirect");
-  }).pipe(layerTools.provide(layer));
+  }).pipe(Effect.provide(layer));
 });
 
 it.effect("scrubs streamed failures before callers can export their causes", () =>
@@ -159,7 +156,7 @@ it.effect("scrubs streamed failures before callers can export their causes", () 
     assert.include(error, "PublicInternetUnavailable");
     assert.notInclude(error, "private-body");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       PublicInternet.fromTransport(() =>
         Promise.resolve(
           new Response(
@@ -184,7 +181,7 @@ it.effect("reads a response body inside its request scope", () =>
 
     assert.strictEqual(text, "inside");
   }).pipe(
-    layerTools.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("inside")))),
+    Effect.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("inside")))),
   ),
 );
 
@@ -201,7 +198,7 @@ it.effect("names a body read after its request scope closed", () =>
     assert.notInclude(error.message, "abort");
     assert.strictEqual(tagOf(error), "PublicInternetBodyUnavailable");
   }).pipe(
-    layerTools.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("late")))),
+    Effect.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("late")))),
   ),
 );
 
@@ -220,9 +217,7 @@ it.effect("cancels a response body inside its request scope without failing", ()
 
     assert.isTrue(Exit.isSuccess(result));
   }).pipe(
-    layerTools.provide(
-      PublicInternet.fromTransport(() => Promise.resolve(new Response("cancelled"))),
-    ),
+    Effect.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("cancelled")))),
   ),
 );
 
@@ -243,7 +238,7 @@ it.effect("names a second read of a consumed body as already read", () =>
     assert.include(second.message, "already read");
     assert.strictEqual(tagOf(second), "PublicInternetBodyUnavailable");
   }).pipe(
-    layerTools.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("twice")))),
+    Effect.provide(PublicInternet.fromTransport(() => Promise.resolve(new Response("twice")))),
   ),
 );
 
@@ -264,7 +259,7 @@ it.effect("uses a 15-second deadline when the caller omits one", () => {
     const result = yield* Effect.exit(Fiber.join(pending));
 
     assert.isTrue(Exit.isFailure(result));
-  }).pipe(layerTools.provide(layer));
+  }).pipe(Effect.provide(layer));
 });
 
 it.effect("allows only empty responses with a zero-byte cap", () =>
@@ -283,9 +278,9 @@ it.effect("allows only empty responses with a zero-byte cap", () =>
     assert.strictEqual(text, "");
     assert.strictEqual(tagOf(error), "PublicInternetUnavailable");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       PublicInternet.fromTransport((request) =>
-        Promise.resolve(new Response(EffectString.endsWith(request.url, "/empty") ? "" : "x")),
+        Promise.resolve(new Response(request.url.endsWith("/empty") ? "" : "x")),
       ),
     ),
   ),
@@ -314,7 +309,7 @@ it.effect("rejects invalid limits before invoking a transport", () => {
       assert.isTrue(Exit.isFailure(result));
       assert.isFalse(connected);
     }
-  }).pipe(layerTools.provide(layer));
+  }).pipe(Effect.provide(layer));
 });
 
 function readFailure(read: () => Promise<unknown>): Effect.Effect<Error> {

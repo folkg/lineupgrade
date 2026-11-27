@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import {
   knownSelection,
   makeAvailabilityTier,
@@ -193,7 +192,7 @@ function occupiedCount(players: ReadonlyArray<RosterPlacementPlayer>, position: 
 
 function placementSlotId(slot: RuleSlot, index: number): SlotId {
   const rank = slot.kind === "reserve" ? "0" : "1";
-  return makeSlotId(`${rank}:${EffectString.padStart(String(index), 4, "0")}:${slot.position}`);
+  return makeSlotId(`${rank}:${String(index).padStart(4, "0")}:${slot.position}`);
 }
 
 function placementPlayers(

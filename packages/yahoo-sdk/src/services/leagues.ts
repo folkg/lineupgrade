@@ -21,7 +21,6 @@ import {
   allYahooGameKeys,
   leagueKeyOfTeam,
 } from "#yahoo/keys.ts";
-import { EffectString } from "#yahoo/stringTools.ts";
 
 export const SettingsRequest = Schema.Struct({
   leagueKey: YahooLeagueKey,
@@ -117,7 +116,7 @@ export const felo: API.OperationMethod<
   input: FeloRequest,
   output: Schema.Unknown,
   request: (input) => {
-    const [gameKey, leagueId] = EffectString.split(input.leagueKey, ".l.");
+    const [gameKey, leagueId] = input.leagueKey.split(".l.");
     return {
       host: "service",
       method: "GET",

@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { test, type Page, expect } from "@playwright/test";
 import { Effect } from "effect";
 import { Schema } from "effect";
@@ -33,7 +30,7 @@ export function serviceOperations(
               "content-type": "application/json",
               traceparent,
             },
-            body: jsonTools.jsonString({
+            body: JSON.stringify({
               phase,
               persona,
               description,
@@ -41,11 +38,7 @@ export function serviceOperations(
               arguments: arguments_,
             }),
           });
-          if (
-            optionalStringValue(response.headers.get("content-type"), (value) =>
-              EffectString.includes(value, "application/json"),
-            ) !== true
-          ) {
+          if (response.headers.get("content-type")?.includes("application/json") !== true) {
             throw new Error(`Service invocation failed (${response.status}).`);
           }
           const text = await response.text();
@@ -100,22 +93,19 @@ export class ServiceIdentity {
         const sent = await fetch(new URL("/api/auth/email-otp/send-verification-otp", origin), {
           method: "POST",
           headers,
-          body: jsonTools.jsonString({ email, type: "sign-in" }),
+          body: JSON.stringify({ email, type: "sign-in" }),
         });
         expect(sent.status, "request an emailed sign-in code").toBe(200);
       });
       const verified = await fetch(new URL("/api/auth/sign-in/email-otp", origin), {
         method: "POST",
         headers,
-        body: jsonTools.jsonString({ email, otp }),
+        body: JSON.stringify({ email, otp }),
       });
       expect(verified.status, "verify the delivered sign-in code").toBe(200);
       const cookie = EffectArray.join(
         EffectArray.filter(
-          EffectArray.map(
-            verified.headers.getSetCookie(),
-            (value) => EffectString.split(value, ";")[0],
-          ),
+          EffectArray.map(verified.headers.getSetCookie(), (value) => value.split(";")[0]),
           (value): value is string => value !== undefined,
         ),
         "; ",

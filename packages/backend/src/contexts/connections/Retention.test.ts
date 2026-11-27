@@ -12,7 +12,6 @@ import { OAuthClientRepository } from "#contexts/auth/internal/OAuthClientReposi
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { DatabaseConnection } from "#database/DatabaseConnection.ts";
 import { PostgresLive } from "#database/internal/PostgresLive.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { Connections } from "./Connections.ts";
 import { decodeTeamId } from "./FantasyTeam.ts";
@@ -99,7 +98,7 @@ it.effect("removes expired diagnostics and outcomes without touching unresolved 
     assert.strictEqual(remaining.runs.length, 1);
     assert.strictEqual(remaining.runs[0]?.run, queued.runs[0]?.id);
     assert.strictEqual(remaining.runs[0]?.status, "queued");
-  }).pipe(layerTools.provide(RetentionTestLayer)),
+  }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 it.effect(
@@ -144,7 +143,7 @@ it.effect(
         EffectArray.map(intents, (intent) => intent.runId),
         [keptRun],
       );
-    }).pipe(layerTools.provide(RetentionTestLayer)),
+    }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 it.effect("prunes schedule observations 14 days after their covered window ends", () =>
@@ -180,7 +179,7 @@ it.effect("prunes schedule observations 14 days after their covered window ends"
       EffectArray.map(remaining, (rows) => rows.length),
       [0, 0, 1],
     );
-  }).pipe(layerTools.provide(RetentionTestLayer)),
+  }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 it.effect("removes finished hosted linking sessions after a day and keeps a live one", () =>
@@ -212,7 +211,7 @@ it.effect("removes finished hosted linking sessions after a day and keeps a live
       EffectArray.map(remaining, (session) => session.id),
       ["live-session"],
     );
-  }).pipe(layerTools.provide(RetentionTestLayer)),
+  }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 it.effect("removes ended moves and empty plans after 90 days and keeps current work", () =>
@@ -313,7 +312,7 @@ it.effect("removes ended moves and empty plans after 90 days and keeps current w
       EffectArray.map(plans, (plan) => plan.teamId).sort(),
       [busyTeam, emptyKeptTeam].sort(),
     );
-  }).pipe(layerTools.provide(RetentionTestLayer)),
+  }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 it.effect("keeps an in-flight run and its write intent at the retention boundary", () =>
@@ -347,7 +346,7 @@ it.effect("keeps an in-flight run and its write intent at the retention boundary
       EffectArray.map(intents, (intent) => intent.runId),
       [inFlightRun],
     );
-  }).pipe(layerTools.provide(RetentionTestLayer)),
+  }).pipe(Effect.provide(RetentionTestLayer)),
 );
 
 function teamRow(id: TeamId, at: DateTime.Utc): typeof providerTeams.$inferInsert {

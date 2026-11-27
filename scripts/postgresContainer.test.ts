@@ -5,8 +5,6 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import {
   containerNameFor,
   postgresContainer,
@@ -21,7 +19,7 @@ it("manages only containers named for a run", () => {
 
   const owned = postgresContainer(containerNameFor(runId), "/lock");
 
-  expect(owned.name).toBe(`lineupkeep-test-${EffectString.replaceAll(runId, "-", "")}`);
+  expect(owned.name).toBe(`lineupkeep-test-${runId.replaceAll("-", "")}`);
   expect(() => postgresContainer("lineupkeep-postgres", "/lock")).toThrow("Refusing to manage");
 });
 
@@ -39,9 +37,7 @@ it("removes a container that an orphaned Docker client finishes creating after i
   await postgresContainer(name, "/lock").remove(AbortSignal.timeout(20_000), false);
 
   expect(existsSync(join(docker.state, name))).toBe(false);
-  expect(
-    EffectArray.filter(docker.calls(), (call) => EffectString.startsWith(call, "rm ")),
-  ).not.toHaveLength(0);
+  expect(EffectArray.filter(docker.calls(), (call) => call.startsWith("rm "))).not.toHaveLength(0);
 });
 
 it("refuses removal when a journaled container name has another checkout's ownership label", async () => {
@@ -196,9 +192,7 @@ esac
       for (const [index, container] of containers.entries()) {
         await writeFile(
           join(folder, `inspect-id${index}.json`),
-          jsonTools.jsonString([
-            { Name: `/${container.name}`, Config: { Labels: container.labels } },
-          ]),
+          JSON.stringify([{ Name: `/${container.name}`, Config: { Labels: container.labels } }]),
         );
       }
     },
@@ -211,7 +205,7 @@ esac
       await writeFile(join(state, name), "");
       await writeFile(
         join(folder, `inspect-${name}.json`),
-        jsonTools.jsonString([
+        JSON.stringify([
           {
             Name: `/${name}`,
             Config: {
@@ -225,7 +219,7 @@ esac
       await writeFile(join(folder, "absent-success"), "");
       await writeFile(
         join(folder, `inspect-${name}.json`),
-        jsonTools.jsonString([
+        JSON.stringify([
           {
             Name: `/${name}`,
             Config: {
@@ -238,7 +232,7 @@ esac
     environment: { ...process.env },
     calls: () =>
       existsSync(join(folder, "calls"))
-        ? EffectString.split(EffectString.trim(readFileSync(join(folder, "calls"), "utf8")), "\n")
+        ? readFileSync(join(folder, "calls"), "utf8").trim().split("\n")
         : [],
     [Symbol.asyncDispose]: () => cleanup.disposeAsync(),
   };

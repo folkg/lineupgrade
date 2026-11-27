@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { Array, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption, Order as EffectOrder } from "effect";
@@ -14,8 +13,6 @@ import {
   ProfessionalGameFactStale,
 } from "#contexts/connections/ProfessionalCalendar.ts";
 import type { ProfessionalGameFact } from "#contexts/connections/ProfessionalCalendar.ts";
-import jsonTools from "#runtime/JsonText.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 import { ConnectionsDatabase } from "./ConnectionsDatabase.ts";
@@ -95,7 +92,7 @@ it.effect("counts a real hockey week's games and marks its off nights", () => {
       4,
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       calendarLayer(
         (weekStart) =>
           weekStart === "2026-11-01" ? jsonResponse(leagueWeek) : jsonResponse({ gameWeek: [] }),
@@ -139,7 +136,7 @@ it.effect("produces a fact for every game of one league-week request with teams 
     );
     assert.strictEqual(storedOpener?.value.home.sourceTeamIdentifier, "12");
     assert.strictEqual(storedOpener?.value.home.sourceTeamName, "Carolina Hurricanes");
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect("keeps one row per game and window and never replaces a newer observation", () => {
@@ -207,7 +204,7 @@ it.effect("keeps one row per game and window and never replaces a newer observat
       "2026-11-01T14:00:00.000Z",
     );
     assert.strictEqual(row?.value.venue, "Newer Venue");
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect(
@@ -242,7 +239,7 @@ it.effect(
       assert.strictEqual(stored.length, 1);
       assert.strictEqual(Array.getUnsafe(stored, 0).value.home.sourceTeamIdentifier, "999");
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         calendarLayer(
           () =>
             jsonResponse(
@@ -285,7 +282,7 @@ it.effect("reads a stored game with no provider key back resolved from the map",
     assert.strictEqual(game.game.home.providerTeamKey, torontoKey);
     assert.strictEqual(game.game.away.providerTeamKey, bostonKey);
     assert.deepStrictEqual(week.unresolvedTeams, []);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect(
@@ -321,7 +318,7 @@ it.effect(
 
       const rows = yield* database.select().from(scheduleObservations);
       assert.deepStrictEqual(Array.getUnsafe(rows, 0).value, value);
-    }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+    }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
   },
 );
 
@@ -356,7 +353,7 @@ it.effect("reads a stored game whose club the map does not hold back unresolved"
         reason: "no_map_entry",
       },
     ]);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect("reads a stored game whose club the map names differently back unresolved", () => {
@@ -390,7 +387,7 @@ it.effect("reads a stored game whose club the map names differently back unresol
         reason: "map_disagrees",
       },
     ]);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect("stores a postponed game with its status and serves it with it", () => {
@@ -425,7 +422,7 @@ it.effect("stores a postponed game with its status and serves it with it", () =>
           ["2026020301", "postponed", "2026-11-01"],
           ["2026020304", "final", "2026-11-02"],
         ],
-        (left, right) => EffectString.localeCompare(String(left[0]), String(right[0])),
+        (left, right) => String(left[0]).localeCompare(String(right[0])),
       ),
     );
     const postponed = EffectOption.getOrUndefined(
@@ -435,7 +432,7 @@ it.effect("stores a postponed game with its status and serves it with it", () =>
       postponed === undefined ? undefined : postponed.value.startTime?.timeZone,
       "America/Toronto",
     );
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(relocatedWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(relocatedWeek), calls)));
 });
 
 it.effect(
@@ -490,7 +487,7 @@ it.effect(
         freshness: "status",
       });
       assert.strictEqual(calls.length, 3);
-    }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+    }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
   },
 );
 
@@ -541,7 +538,7 @@ it.effect("reads a shifted week instead of serving another week's slate", () => 
       ),
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       calendarLayer((weekStart) => jsonResponse(shiftWeek(leagueWeek, weekStart)), calls),
     ),
   );
@@ -590,7 +587,7 @@ it.effect("keeps the previous observation and refuses when a stale week cannot b
     assert.strictEqual(recovered.games.length, 50);
     assert.strictEqual(DateTime.formatIso(recovered.observedAt), "2026-11-01T19:00:00.000Z");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       calendarLayer(
         () => (failing ? new Response("down", { status: 503 }) : jsonResponse(leagueWeek)),
         calls,
@@ -624,7 +621,7 @@ it.effect("keeps a club unresolved when the league names it differently from the
       },
     ]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       calendarLayer(
         () =>
           jsonResponse(
@@ -659,7 +656,7 @@ it.effect("measures the requests a day of calendar reads costs for the hockey le
     }
 
     assert.strictEqual(calls.length, 28);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect("reads the same week once a day for a weekly sweep", () => {
@@ -680,7 +677,7 @@ it.effect("reads the same week once a day for a weekly sweep", () => {
     }
 
     assert.strictEqual(calls.length, 7);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 it.effect("refuses a league no game source covers", () => {
@@ -708,7 +705,7 @@ it.effect("refuses a league no game source covers", () => {
     assert.instanceOf(malformed, ProfessionalCalendarUnavailable);
     assert.strictEqual(malformed.reason, "invalid_week");
     assert.strictEqual(calls.length, 0);
-  }).pipe(layerTools.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
+  }).pipe(Effect.provide(calendarLayer(() => jsonResponse(leagueWeek), calls)));
 });
 
 const WeekPayload = Schema.Struct({
@@ -742,9 +739,7 @@ function calendarLayer(
       Effect.sync(() => {
         const url = new URL(request.url);
         calls.push(url);
-        return respond(
-          EffectString.slice(url.pathname, EffectString.lastIndexOf(url.pathname, "/") + 1),
-        );
+        return respond(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
       }),
   });
   const sources = Layer.effect(GameSourceRegistry)(
@@ -790,10 +785,10 @@ function teamPayload(club: ClubPayload): unknown {
     id: club.id,
     abbrev: club.abbrev,
     placeName: {
-      default: EffectString.slice(club.name, 0, EffectString.lastIndexOf(club.name, " ")),
+      default: club.name.slice(0, club.name.lastIndexOf(" ")),
     },
     commonName: {
-      default: EffectString.slice(club.name, EffectString.lastIndexOf(club.name, " ") + 1),
+      default: club.name.slice(club.name.lastIndexOf(" ") + 1),
     },
   };
 }
@@ -868,7 +863,8 @@ function factOf(games: ReadonlyArray<ProfessionalGameFact>, id: string): Profess
 }
 
 function fixture(name: string): unknown {
-  return jsonTools.jsonValue(
+  const parsed: unknown = JSON.parse(
     readFileSync(new URL(`./game-sources/nhl/fixtures/${name}`, import.meta.url), "utf8"),
   );
+  return parsed;
 }

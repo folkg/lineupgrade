@@ -6,6 +6,7 @@ import { FeedbackRetention } from "@lineupkeep/backend/feedback/FeedbackRetentio
 import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
 import { Cause, Config, DateTime, Effect, Exit, Option, Schema } from "effect";
 import { String as EffectString } from "effect";
+import type { HttpClient } from "effect/http";
 
 import { runBackend } from "./backendEntry.ts";
 import {
@@ -19,7 +20,8 @@ type LineupWorkerServices =
   | LineupDispatcher
   | Automation
   | Notifications
-  | FeedbackRetention;
+  | FeedbackRetention
+  | HttpClient.HttpClient;
 
 type LineupWorkerRunner = <A, E>(
   request: Request,

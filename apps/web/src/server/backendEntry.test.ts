@@ -10,11 +10,7 @@ import {
   type ConnectionError,
 } from "@lineupkeep/backend/connections/Connection";
 import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
-import {
-  makeRequestContext,
-  requestContextLayer,
-} from "@lineupkeep/backend/runtime/RequestContext";
+import { RequestContext, makeRequestContext } from "@lineupkeep/backend/runtime/RequestContext";
 import { Effect, Layer, Schema, DateTime, Duration, Cause, Exit } from "effect";
 
 import type { ConnectionMutationError } from "#contracts/connections/connectionContract.ts";
@@ -48,7 +44,7 @@ it.effect("preserves defects instead of classifying them as expected rejections"
   Effect.gen(function* () {
     const program = authenticatedUseCase(() => Effect.die("private defect"), mapConnectionError);
     const yielded1 = yield* authentication(true);
-    const exit = yield* program.pipe(layerTools.provide(yielded1), Effect.exit);
+    const exit = yield* program.pipe(Effect.provide(yielded1), Effect.exit);
 
     assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause));
   }),
@@ -72,7 +68,7 @@ it.effect("returns ownership-free ISO dates through the authenticated result", (
     const result = yield* authenticatedUseCase(
       () => Effect.succeed(toConnectionView(connection, 3)),
       mapConnectionError,
-    ).pipe(layerTools.provide(yielded2));
+    ).pipe(Effect.provide(yielded2));
 
     assert.deepStrictEqual(result, {
       type: "success",
@@ -114,7 +110,7 @@ it.effect("projects every expected connection failure to a safe code and busines
           outcome: span.attributes.get("app.outcome"),
           status: span.attributes.get("http.response.status_code"),
         }),
-      ).pipe(Effect.withSpan("test.expected_failure"), layerTools.provide(layer));
+      ).pipe(Effect.withSpan("test.expected_failure"), Effect.provide(layer));
 
       assert.deepStrictEqual(observation, {
         result: { type: "error", error: { type: code } },
@@ -145,7 +141,7 @@ function execute(signedIn: boolean): Effect.Effect<
   return authenticatedUseCase(
     () => Effect.fromResult(decoded).pipe(Effect.mapError(() => ConnectionInputInvalid.make({}))),
     mapConnectionError,
-  ).pipe(layerTools.provide(authentication(signedIn).pipe(Layer.unwrap)));
+  ).pipe(Effect.provide(authentication(signedIn).pipe(Layer.unwrap)));
 }
 
 function authentication(
@@ -166,7 +162,7 @@ function authentication(
       }),
     );
     return Layer.merge(
-      requestContextLayer(context),
+      Layer.succeed(RequestContext)(context),
       Layer.succeed(AuthService)(
         AuthService.of({
           signInMethods: { google: false },

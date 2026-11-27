@@ -1,8 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import type { TestInfo } from "@playwright/test";
 import { Effect } from "effect";
 import { Schema } from "effect";
@@ -440,7 +438,7 @@ export function summarizeCpuProfile(profile: CpuProfile): CpuSummary {
 export function summarizeSpans(spans: ReadonlyArray<CollectedSpan>): SpanSummary {
   const operations = group(
     EffectArray.filter(spans, (span) => typeof span.attributes["app.operation"] === "string"),
-    (span) => EffectString.trim(`${span.name} ${text(span.attributes["app.outcome"])}`),
+    (span) => `${span.name} ${text(span.attributes["app.outcome"])}`.trim(),
   );
   const statements = EffectArray.filter(
     spans,
@@ -499,11 +497,11 @@ function group(
 
 export function describeServerRequest(request: RequestLike): string | undefined {
   const { pathname } = new URL(request.url());
-  if (EffectString.startsWith(pathname, "/_serverFn/")) {
+  if (pathname.startsWith("/_serverFn/")) {
     const singleFlight = request.headers()["x-single-flight"] === undefined ? "" : " single-flight";
     return `${request.method()} server function${singleFlight}`;
   }
-  if (EffectString.startsWith(pathname, "/api/") && pathname !== "/api/telemetry") {
+  if (pathname.startsWith("/api/") && pathname !== "/api/telemetry") {
     return `${request.method()} ${pathname}`;
   }
   return undefined;
@@ -690,7 +688,7 @@ async function saveProfile(
   }
   return attempt(async () => {
     const path = info.outputPath(`${file}.cpuprofile`);
-    await writeFile(path, jsonTools.jsonString(profile.value));
+    await writeFile(path, JSON.stringify(profile.value));
     await info.attach(`cpuprofile: ${file}`, { path, contentType: "application/json" });
     return summarizeCpuProfile(
       Effect.runSync(Schema.decodeUnknownEffect(CpuProfileSchema)(profile.value)),
@@ -770,7 +768,7 @@ async function startNodeProfile(
       );
       socket.addEventListener("message", onMessage);
       socket.addEventListener("close", onClose);
-      socket.send(jsonTools.jsonString({ id, method, params }));
+      socket.send(JSON.stringify({ id, method, params }));
     });
   try {
     await new Promise<void>((resolve, reject) => {
@@ -829,7 +827,7 @@ const inspectorTimeoutMs = 10_000;
 
 async function attachJson(info: EvidenceSink, name: string, value: unknown): Promise<void> {
   const path = info.outputPath(`${slug(name)}.json`);
-  await writeFile(path, jsonTools.jsonString(value, null, 2));
+  await writeFile(path, JSON.stringify(value, null, 2));
   await info.attach(name, { path, contentType: "application/json" });
 }
 
@@ -851,14 +849,14 @@ function unavailable<A>(reason: string): Attempt<A> {
 
 function shortenUrl(encoded: string): string {
   const url = decodeLocation(encoded);
-  const packageIndex = EffectString.lastIndexOf(url, "node_modules/");
+  const packageIndex = url.lastIndexOf("node_modules/");
   if (packageIndex !== -1) {
-    return EffectString.slice(url, packageIndex + "node_modules/".length);
+    return url.slice(packageIndex + "node_modules/".length);
   }
   for (const root of ["/apps/", "/packages/"]) {
-    const index = EffectString.lastIndexOf(url, root);
+    const index = url.lastIndexOf(root);
     if (index !== -1) {
-      return EffectString.slice(url, index + 1);
+      return url.slice(index + 1);
     }
   }
   return URL.canParse(url) ? new URL(url).pathname : url;
@@ -873,11 +871,10 @@ function decodeLocation(url: string): string {
 }
 
 function slug(name: string): string {
-  return EffectString.replaceAll(
-    EffectString.replaceAll(EffectString.toLowerCase(name), /[^a-z0-9]+/gu, "-"),
-    /^-|-$/gu,
-    "",
-  );
+  return name
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
 }
 
 function tenths(value: number): number {

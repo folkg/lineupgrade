@@ -7,7 +7,6 @@ import {
   decodeConnectionId,
 } from "#contexts/connections/Connection.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
-import jsonTools from "#runtime/JsonText.ts";
 import { snapshotOf } from "#utilities/machine.ts";
 import * as MachineTest from "#utilities/machineTest.ts";
 
@@ -20,7 +19,7 @@ it.effect("round-trips every explored lifecycle state through its row codec", ()
     const explored = yield* MachineTest.explore(ConnectionLifecycleWorkflow, {
       input,
       events: () => events,
-      stateKey: ({ snapshot }) => jsonTools.jsonString(snapshot),
+      stateKey: ({ snapshot }) => JSON.stringify(snapshot),
     });
     assert.strictEqual(explored.completeness._tag, "Complete");
     assert.strictEqual(explored.transitionCoverage.definitions.missing, 0);

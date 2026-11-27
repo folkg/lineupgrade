@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { Config, ConfigProvider, Effect, Layer, Option } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, type HttpClient } from "effect/http";
 
 import type { AuthService } from "#contexts/auth/Auth.ts";
 import { AuthorizationScopes } from "#contexts/auth/AuthorizationScopes.ts";
@@ -292,6 +292,7 @@ export const ApplicationLayer = Layer.mergeAll(
   ProviderLayer,
   GameSourceLayer,
   QueryTokens.layer,
+  FetchHttpClient.layer,
 ).pipe(
   Layer.provide(ConnectionsDatabase.layer),
   Layer.provide(PostgresLive),
@@ -318,4 +319,5 @@ export type BackendServices =
   | FeedbackRetention
   | ToolCallQuota
   | AccountErasure
-  | AccountExport;
+  | AccountExport
+  | HttpClient.HttpClient;

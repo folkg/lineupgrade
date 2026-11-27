@@ -1,4 +1,3 @@
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { expect, it } from "vitest";
 
 import { redactEvidence } from "#e2e/verify/redaction.ts";
@@ -32,7 +31,7 @@ it("redacts OAuth credentials, cookies and echoed secrets without losing tool ev
     arguments: { title: "Retained title" },
   };
 
-  const result = jsonTools.jsonString(redactEvidence(exchange));
+  const result = JSON.stringify(redactEvidence(exchange));
 
   for (const secret of [
     "authorization-secret",

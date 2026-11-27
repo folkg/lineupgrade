@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 import { DateTime, Schema } from "effect";
@@ -220,7 +218,7 @@ test("lists the owner's connection status over MCP without exposing account iden
   expect(listed.structuredContent).toMatchObject({
     connections: [{ provider: decodeProviderKey("yahoo"), status: "ready" }],
   });
-  expect(jsonTools.jsonString(listed.structuredContent)).not.toContain("userId");
+  expect(JSON.stringify(listed.structuredContent)).not.toContain("userId");
 
   const other = await newUser();
   await signUp(other);
@@ -266,7 +264,7 @@ test("reports and retrieves feedback for the acting account only", async ({
   expect(nullContext.isError).toBe(false);
 
   const listed = await client.callTool("list_feedback", { statuses: ["open"], limit: 5 });
-  expect(jsonTools.jsonString(listed.structuredContent)).toContain(feedback);
+  expect(JSON.stringify(listed.structuredContent)).toContain(feedback);
 
   const other = await newUser();
   await signUp(other);
@@ -345,20 +343,20 @@ test("enforces fantasy read and transaction review scopes over MCP", async ({ pa
 
   const missing = await reader.callTool("get_calendar", { team: randomUUID() });
   expect(missing.isError).toBe(true);
-  expect(jsonTools.jsonString(missing)).not.toContain("cause");
+  expect(JSON.stringify(missing)).not.toContain("cause");
 
   const reviewAuthorization = await authorize(page, origin, "fantasy:read transactions:review");
   const reviewer = mcpClient(mcpEndpoint(origin), reviewAuthorization.credentials.access_token);
   const review = await reviewer.callTool("get_transaction_plan", { team: randomUUID() });
   expect(review.isError).toBe(true);
-  expect(jsonTools.jsonString(review)).not.toContain("submit");
+  expect(JSON.stringify(review)).not.toContain("submit");
 
   const missingTeam = await client.callTool("set_lineup", {
     requestId: randomUUID(),
     teams: [{ team: randomUUID(), period: { coverage: "week", week: 3 } }],
   });
   expect(missingTeam.isError).toBe(true);
-  expect(jsonTools.jsonString(missingTeam)).not.toContain("completed");
+  expect(JSON.stringify(missingTeam)).not.toContain("completed");
 });
 
 test("reads on a restricted grant and refuses only the manage tools", async ({ page, baseURL }) => {
@@ -390,7 +388,7 @@ test("reads on a restricted grant and refuses only the manage tools", async ({ p
     body: "A read-only client can still report a problem.",
   });
   expect(submitted.isError).toBe(false);
-  expect(jsonTools.jsonString(submitted.structuredContent)).toContain('"status":"open"');
+  expect(JSON.stringify(submitted.structuredContent)).toContain('"status":"open"');
   const feedbackId = Effect.runSync(
     Schema.decodeUnknownEffect(Schema.Struct({ feedback: Schema.Struct({ id: Schema.String }) }))(
       submitted.structuredContent,
@@ -445,7 +443,7 @@ test("serves read tools to a grant minted with the retired connections:read name
   const clientId = await registerRetiredScopeClient(page, origin, retiredReadScope);
   const { credentials } = await authorizeLegacy(page, origin, clientId, retiredReadScope);
 
-  expect(EffectString.split(credentials.scope, " ")).toEqual([retiredReadScope]);
+  expect(credentials.scope.split(" ")).toEqual([retiredReadScope]);
 
   const client = mcpClient(mcpEndpoint(origin), credentials.access_token);
   const connections = await client.callTool("list_connections", {});
@@ -594,7 +592,7 @@ test("appends moves to one team queue without writing to the provider and reads 
   );
   expect(readPlan.team.id).toBe(football.id);
   expect(readPlan.moves).toHaveLength(2);
-  expect(jsonTools.jsonString(read)).not.toContain("461.p.90001");
+  expect(JSON.stringify(read)).not.toContain("461.p.90001");
 
   const listed = await client.callTool("list_transaction_proposals", {
     team: football.id,
@@ -620,7 +618,7 @@ test("appends moves to one team queue without writing to the provider and reads 
   const otherClient = mcpClient(mcpEndpoint(origin), otherAuthorization.credentials.access_token);
   const hidden = await otherClient.callTool("get_transaction_plan", { team: football.id });
   expect(hidden.isError).toBe(true);
-  expect(jsonTools.jsonString(hidden)).not.toContain("Open a bench spot");
+  expect(JSON.stringify(hidden)).not.toContain("Open a bench spot");
 
   const offers = await client.callTool("get_pending_trade_offers", { team: hockey.id });
   expect(offers.isError).toBe(false);
@@ -637,7 +635,7 @@ test("appends moves to one team queue without writing to the provider and reads 
       },
     ],
   });
-  expect(jsonTools.jsonString(offers)).not.toContain("465.p.95001");
+  expect(JSON.stringify(offers)).not.toContain("465.p.95001");
 });
 
 test("appends an agent note that reads back with its author on the summary and trade read", async ({
@@ -908,7 +906,7 @@ test("rejects legacy protocols and registers dynamic clients", async ({ page, ba
   const registration = await fetch(new URL("/api/auth/oauth2/register", origin), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: "Registration probe",
       redirect_uris: [callback],
       grant_types: ["authorization_code"],
@@ -934,7 +932,7 @@ test("authorizes a dynamically registered client through consent", async ({ page
   const registration = await fetch(new URL("/api/auth/oauth2/register", origin), {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: "Muse probe",
       redirect_uris: [callback],
       grant_types: ["authorization_code", "refresh_token"],
@@ -963,7 +961,7 @@ test("authorizes a dynamically registered client through consent", async ({ page
   await expect(page).toHaveURL(callbackPattern);
 
   const credentials = await exchangeCode(page, authorization);
-  expect(EffectString.split(credentials.scope, " ")).toEqual(
+  expect(credentials.scope.split(" ")).toEqual(
     expect.arrayContaining(["fantasy:read", "lineups:write"]),
   );
 });
@@ -1064,7 +1062,7 @@ function documentedDiscoveryRequest(origin: string): Promise<Response> {
   return fetch(new URL("/mcp", origin), {
     method: "POST",
     headers: documentedHeaders("server/discover"),
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "server/discover",
@@ -1155,7 +1153,7 @@ async function registerRetiredScopeClient(
         "; ",
       ),
     },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: retiredClientName,
       redirect_uris: [callback],
       grant_types: ["authorization_code", "refresh_token"],
@@ -1203,7 +1201,7 @@ function requiredOrigin(value: string | undefined): string {
   return value;
 }
 
-const callbackPattern = new RegExp(`^${EffectString.replaceAll(callback, ".", "\\.")}\\?`);
+const callbackPattern = new RegExp(`^${callback.replaceAll(".", "\\.")}\\?`);
 const DiscoveryResponse = Schema.Struct({
   result: Schema.Record(Schema.String, Schema.Unknown),
 });
@@ -1265,9 +1263,7 @@ async function advertisedKeyIds(origin: string): Promise<ReadonlyArray<string>> 
 function jwtHeader(token: string): { readonly kid: string } {
   return Effect.runSync(
     Schema.decodeUnknownEffect(Schema.Struct({ kid: Schema.String }))(
-      jsonTools.jsonValue(
-        Buffer.from(EffectString.split(token, ".")[0] ?? "", "base64url").toString(),
-      ),
+      JSON.parse(Buffer.from(token.split(".")[0] ?? "", "base64url").toString()),
     ),
   );
 }

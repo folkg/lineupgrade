@@ -1,11 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Effect, Layer, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { decodeUserId } from "#contexts/auth/User.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { decodeConnectionId } from "./Connection.ts";
 import { decodeTeamId } from "./FantasyTeam.ts";
@@ -184,7 +182,7 @@ it.effect("skips a quiet tick, runs a busy one, and fails open on unknown data",
       excludingRun: currentRun,
     });
     assert.deepStrictEqual(failed, { kind: "run", reason: "game_source_unavailable" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it("skips a quiet tick with a plain reason when no game is scheduled", () => {
@@ -255,7 +253,7 @@ it.effect("fails open when the provider schedule or a roster team is unknown", (
       excludingRun: currentRun,
     });
     assert.deepStrictEqual(unmapped, { kind: "run", reason: "roster_team_unmapped" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("places a team from a stored game whose club the map knows", () =>
@@ -317,7 +315,7 @@ it.effect("places a team from a stored game whose club the map knows", () =>
         "2026-11-02T23:00:00.000Z",
       );
     }
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("fails open for a sport with no game source", () =>
@@ -356,7 +354,7 @@ it.effect("fails open for a sport with no game source", () =>
       excludingRun: currentRun,
     });
     assert.deepStrictEqual(decision, { kind: "run", reason: "no_game_source" });
-  }).pipe(layerTools.provide(NoSourceGateTest)),
+  }).pipe(Effect.provide(NoSourceGateTest)),
 );
 
 it.effect("measures one provider read across a quiet day of hourly ticks", () =>
@@ -392,14 +390,14 @@ it.effect("measures one provider read across a quiet day of hourly ticks", () =>
     assert.strictEqual(yielded1, 1);
     const yielded2 = yield* fake.providerReads;
     assert.strictEqual(yielded2, 1);
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a quiet tick when the team has no lineup run today", () =>
   Effect.gen(function* () {
     const yielded3 = yield* evaluateQuietTick();
     assert.deepStrictEqual(yielded3, { kind: "run", reason: "no_run_today" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a quiet tick when today's last run was blocked", () =>
@@ -415,7 +413,7 @@ it.effect("runs a quiet tick when today's last run was blocked", () =>
       kind: "run",
       reason: "last_run_blocked",
     });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("skips a quiet tick after a verified run today and names the next game", () =>
@@ -435,7 +433,7 @@ it.effect("skips a quiet tick after a verified run today and names the next game
         "2026-11-03T23:00:00.000Z",
       );
     }
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a quiet tick when today's last run ended unverified", () =>
@@ -451,7 +449,7 @@ it.effect("runs a quiet tick when today's last run ended unverified", () =>
       kind: "run",
       reason: "last_run_unverified",
     });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a quiet tick when today's last run has no outcome yet", () =>
@@ -467,7 +465,7 @@ it.effect("runs a quiet tick when today's last run has no outcome yet", () =>
       kind: "run",
       reason: "last_run_unverified",
     });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a quiet tick when the verified run is from yesterday", () =>
@@ -480,7 +478,7 @@ it.effect("runs a quiet tick when the verified run is from yesterday", () =>
 
     const yielded7 = yield* evaluateQuietTick();
     assert.deepStrictEqual(yielded7, { kind: "run", reason: "no_run_today" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("ignores the run whose schedule gate is being decided", () =>
@@ -493,7 +491,7 @@ it.effect("ignores the run whose schedule gate is being decided", () =>
 
     const yielded8 = yield* evaluateQuietTick();
     assert.deepStrictEqual(yielded8, { kind: "run", reason: "no_run_today" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it.effect("runs a busy tick even after a verified run today", () =>
@@ -521,7 +519,7 @@ it.effect("runs a busy tick even after a verified run today", () =>
       excludingRun: currentRun,
     });
     assert.deepStrictEqual(decision, { kind: "run", reason: "game_before_next_tick" });
-  }).pipe(layerTools.provide(GateTest)),
+  }).pipe(Effect.provide(GateTest)),
 );
 
 it("runs a quiet tick unless today's run is verified", () => {
@@ -581,9 +579,7 @@ function evaluateQuietTick(): Effect.Effect<
 
 function runId(serial: number): LineupRunId {
   return Effect.runSync(
-    Schema.decodeEffect(LineupRunId)(
-      `018f79ea-7d86-7c18-9b4a-${EffectString.padStart(String(serial), 12, "0")}`,
-    ),
+    Schema.decodeEffect(LineupRunId)(`018f79ea-7d86-7c18-9b4a-${String(serial).padStart(12, "0")}`),
   );
 }
 

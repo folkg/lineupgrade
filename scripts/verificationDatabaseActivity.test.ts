@@ -1,4 +1,3 @@
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Array as EffectArray } from "effect";
 import { expect, it } from "vitest";
 
@@ -21,9 +20,9 @@ it("reads statement plans from PostgreSQL's JSON log and ignores other entries",
   };
   const lines = EffectArray.join(
     [
-      jsonTools.jsonString({ message: "database system is ready to accept connections" }),
-      jsonTools.jsonString({
-        message: `duration: 0.512 ms  plan:\n${jsonTools.jsonString(explained)}`,
+      JSON.stringify({ message: "database system is ready to accept connections" }),
+      JSON.stringify({
+        message: `duration: 0.512 ms  plan:\n${JSON.stringify(explained)}`,
       }),
       "",
     ],

@@ -1,7 +1,5 @@
 import { Array as EffectArray } from "effect";
 
-import { EffectString } from "#yahoo/stringTools.ts";
-
 import type {
   YahooCoverage,
   YahooDraftPickRound,
@@ -143,19 +141,12 @@ function xml(content: string): string {
 }
 
 function xmlText(value: string): string {
-  return EffectString.replaceAll(
-    EffectString.replaceAll(
-      EffectString.replaceAll(
-        EffectString.replaceAll(EffectString.replaceAll(value, "&", "&amp;"), "<", "&lt;"),
-        ">",
-        "&gt;",
-      ),
-      '"',
-      "&quot;",
-    ),
-    "'",
-    "&apos;",
-  );
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
 }
 
 export type YahooLineupAssignment = {

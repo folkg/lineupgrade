@@ -3,8 +3,6 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import * as Core from "@alchemy.run/test/Core";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { LocalEndpointsSchema, LocalRunSchema } from "@lineupkeep/tools/local-stack/contract.ts";
 import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
 import * as Alchemy from "alchemy";
@@ -126,7 +124,7 @@ function makeDriver(run: LocalRun): Driver {
 
 async function publish(directory: string, name: string, value: unknown): Promise<void> {
   const path = join(directory, name);
-  await writeFile(`${path}.tmp`, jsonTools.jsonString(value, null, 2), { mode: 0o600 });
+  await writeFile(`${path}.tmp`, JSON.stringify(value, null, 2), { mode: 0o600 });
   await rename(`${path}.tmp`, path);
 }
 
@@ -153,10 +151,7 @@ async function assertTestArtifact(run: LocalRun): Promise<void> {
   const directory = join(run.cwd, "apps/web", ".output/server");
   for await (const file of glob("**/*.{js,mjs,cjs}", { cwd: directory })) {
     if (
-      EffectString.includes(
-        await readFile(join(directory, file), "utf8"),
-        "E2E_TEST_COMPOSITION_DO_NOT_DEPLOY",
-      )
+      (await readFile(join(directory, file), "utf8")).includes("E2E_TEST_COMPOSITION_DO_NOT_DEPLOY")
     ) {
       return;
     }

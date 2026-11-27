@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import type { Tracer } from "effect";
 import {
   Array,
@@ -42,8 +41,6 @@ import type {
 } from "#contexts/connections/Provider.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { ProviderRegistry, providerRegistryOf } from "#contexts/connections/ProviderRegistry.ts";
-import jsonTools from "#runtime/JsonText.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 import { PublicInternet, PublicInternetUnavailable } from "#runtime/PublicInternet.ts";
 import type { PublicInternetOptions } from "#runtime/PublicInternet.ts";
 
@@ -182,7 +179,7 @@ it.effect("validates a session with one exact read request", () => {
       timeoutMs: 30_000,
       maxResponseBytes: 8_388_608,
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -232,7 +229,7 @@ it.effect(
       assert.isTrue(
         EffectArray.every(internet.calls, (call) => call.options?.maxResponseBytes === 8_388_608),
       );
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -253,7 +250,7 @@ it.effect("publishes one league name for every team that shares the aggregate le
     assert.isTrue(
       EffectArray.every(footballTeams, (team) => team.leagueName === "Synthetic NFL League"),
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads cards for every discovered team and each league matchup", () => {
@@ -268,7 +265,7 @@ it.effect("reads cards for every discovered team and each league matchup", () =>
     assert.strictEqual(cards[0]?.format, "head_to_head_points");
     assert.strictEqual(cards[0]?.usesPlayoffs, true);
     assert.strictEqual(cards[0]?.playoffStartWeek, 15);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps the provider's head-to-head points label", () => {
@@ -279,7 +276,7 @@ it.effect("keeps the provider's head-to-head points label", () => {
     assert.strictEqual(cards[0]?.format, "head_to_head_points");
     assert.strictEqual(cards[0]?.scoringLabel, "H2H points");
     assert.strictEqual(internet.calls.length, 2);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -291,7 +288,7 @@ it.effect(
       const cards = yield* provider.readTeamCards(sessionInput);
       assert.strictEqual(cards[0]?.format, "rotisserie");
       assert.strictEqual(cards[0]?.standing?.points, 70.5);
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -303,7 +300,7 @@ it.effect("rejects discovery when a discovered league publishes malformed settin
     const error = yield* Effect.flip(provider.discoverTeams(sessionInput));
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("derives your league team page url when the payload has none", () => {
@@ -317,7 +314,7 @@ it.effect("derives your league team page url when the payload has none", () => {
     );
 
     assert.strictEqual(football?.providerUrl, "https://football.fantasysports.yahoo.com/f1/4000/1");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a discovered game that was not requested", () => {
@@ -329,7 +326,7 @@ it.effect("rejects a discovered game that was not requested", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "games.code");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("sends the native start-active action to the read-write roster endpoint", () => {
@@ -349,7 +346,7 @@ it.effect("sends the native start-active action to the read-write roster endpoin
           body,
           headers: EffectRecord.fromEntries(request.headers.entries()),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({
               service: { "xml:lang": "en-US", crumb: "canary-crumb-value" },
             })
@@ -381,7 +378,7 @@ it.effect("sends the native start-active action to the read-write roster endpoin
     assert.include(write.body, "<week>7</week>");
     assert.include(write.body, "<action>start_active_players</action>");
     assert.notInclude(write.body, "roster_action");
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("sends explicit player assignments to the read-write roster endpoint", () => {
@@ -401,7 +398,7 @@ it.effect("sends explicit player assignments to the read-write roster endpoint",
           body,
           headers: EffectRecord.fromEntries(request.headers.entries()),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({
               service: { "xml:lang": "en-US", crumb: "canary-crumb-value" },
             })
@@ -437,14 +434,14 @@ it.effect("sends explicit player assignments to the read-write roster endpoint",
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><roster><coverage_type>week</coverage_type><week>7</week><players><player><player_key>461.p.10001</player_key><position>RB</position></player><player><player_key>461.p.10002</player_key><position>BN</position></player></players></roster></fantasy_content>',
     );
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("reports an explicit assignment rejection without retrying a different body", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response('{"error":{"description":"That position has already been filled."}}', {
               status: 400,
@@ -468,7 +465,7 @@ it.effect("reports an explicit assignment rejection without retrying a different
       detail: "That position has already been filled.",
       httpStatus: 400,
     });
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("posts a swap as one transaction with the add before the drop", () => {
@@ -488,7 +485,7 @@ it.effect("posts a swap as one transaction with the add before the drop", () => 
           body,
           headers: EffectRecord.fromEntries(request.headers.entries()),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({ fantasy_content: { transaction: { status: "success" } } });
       }),
@@ -521,12 +518,9 @@ it.effect("posts a swap as one transaction with the add before the drop", () => 
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><transaction><type>add/drop</type><players><player><player_key>461.p.10001</player_key><transaction_data><type>add</type><destination_team_key>461.l.1000.t.1</destination_team_key></transaction_data></player><player><player_key>461.p.10002</player_key><transaction_data><type>drop</type><source_team_key>461.l.1000.t.1</source_team_key></transaction_data></player></players></transaction></fantasy_content>',
     );
-    assert.isBelow(
-      EffectString.indexOf(write.body, "<type>add</type>"),
-      EffectString.indexOf(write.body, "<type>drop</type>"),
-    );
+    assert.isBelow(write.body.indexOf("<type>add</type>"), write.body.indexOf("<type>drop</type>"));
     assert.notInclude(write.body, "faab_bid");
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("sends a waiver claim with its FAAB bid", () => {
@@ -538,7 +532,7 @@ it.effect("sends a waiver claim with its FAAB bid", () => {
           url: new URL(request.url),
           body: request.body === null ? "" : await request.clone().text(),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({ fantasy_content: { transaction: { status: "pending" } } });
       }),
@@ -563,7 +557,7 @@ it.effect("sends a waiver claim with its FAAB bid", () => {
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><transaction><type>add</type><faab_bid>25</faab_bid><player><player_key>461.p.10003</player_key><transaction_data><type>add</type><destination_team_key>461.l.1000.t.1</destination_team_key></transaction_data></player></transaction></fantasy_content>',
     );
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("proposes a two-sided trade and reads the pt key from the response", () => {
@@ -576,7 +570,7 @@ it.effect("proposes a two-sided trade and reads the pt key from the response", (
           method: request.method,
           body: request.body === null ? "" : await request.clone().text(),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({
               fantasy_content: {
@@ -631,7 +625,7 @@ it.effect("proposes a two-sided trade and reads the pt key from the response", (
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><transaction><type>pending_trade</type><trader_team_key>461.l.1000.t.1</trader_team_key><tradee_team_key>461.l.1000.t.2</tradee_team_key><trade_note>Two for one.</trade_note><players><player><player_key>461.p.10001</player_key><transaction_data><type>pending_trade</type><source_team_key>461.l.1000.t.1</source_team_key><destination_team_key>461.l.1000.t.2</destination_team_key></transaction_data></player><player><player_key>461.p.10002</player_key><transaction_data><type>pending_trade</type><source_team_key>461.l.1000.t.1</source_team_key><destination_team_key>461.l.1000.t.2</destination_team_key></transaction_data></player><player><player_key>461.p.10003</player_key><transaction_data><type>pending_trade</type><source_team_key>461.l.1000.t.2</source_team_key><destination_team_key>461.l.1000.t.1</destination_team_key></transaction_data></player></players></transaction></fantasy_content>',
     );
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("sends a draft-pick trade to the app write host and keeps the captured body", () => {
@@ -643,7 +637,7 @@ it.effect("sends a draft-pick trade to the app write host and keeps the captured
           url: new URL(request.url),
           body: request.body === null ? "" : await request.clone().text(),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({
               fantasy_content: {
@@ -693,14 +687,14 @@ it.effect("sends a draft-pick trade to the app write host and keeps the captured
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><transaction><type>pending_trade</type><trader_team_key>461.l.1000.t.1</trader_team_key><tradee_team_key>461.l.1000.t.2</tradee_team_key><trade_note></trade_note><picks><pick><source_team_key>461.l.1000.t.1</source_team_key><destination_team_key>461.l.1000.t.2</destination_team_key><round>1</round></pick><pick><source_team_key>461.l.1000.t.2</source_team_key><destination_team_key>461.l.1000.t.1</destination_team_key><round>1</round></pick></picks></transaction></fantasy_content>',
     );
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("returns the app write host's sentence for a refused draft-pick trade", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response(
               "<error><description>Invalid XML POSTed. Error code 25</description></error>",
@@ -735,13 +729,13 @@ it.effect("returns the app write host's sentence for a refused draft-pick trade"
       detail: "Invalid XML POSTed. Error code 25",
       httpStatus: 400,
     });
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("reads a proposed trade's key before the request scope closes", () => {
   const internet = PublicInternet.fromTransport((request) =>
     Promise.resolve(
-      EffectString.includes(request.url, "getCrumb")
+      request.url.includes("getCrumb")
         ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
         : jsonResponse({
             fantasy_content: {
@@ -768,7 +762,7 @@ it.effect("reads a proposed trade's key before the request scope closes", () => 
       note: undefined,
     });
     assert.deepStrictEqual(result, { status: "accepted", transactionKey: "461.l.1000.pt.5" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("treats an accepted trade propose without a pt key as unknown and never retries", () => {
@@ -777,7 +771,7 @@ it.effect("treats an accepted trade propose without a pt key as unknown and neve
     request: (request) =>
       Effect.sync(() => {
         calls.push(request.url);
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({ fantasy_content: { league: [{ league_key: "461.l.1000" }] } });
       }),
@@ -797,7 +791,7 @@ it.effect("treats an accepted trade propose without a pt key as unknown and neve
     });
     assert.deepStrictEqual(result, { status: "unknown" });
     assert.strictEqual(calls.length, 2);
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("withdraws a pending trade with DELETE and no body", () => {
@@ -816,7 +810,7 @@ it.effect("withdraws a pending trade with DELETE and no body", () => {
           body: request.body === null ? null : await request.clone().text(),
           headers: EffectRecord.fromEntries(request.headers.entries()),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response(null, { status: 204 });
       }),
@@ -835,7 +829,7 @@ it.effect("withdraws a pending trade with DELETE and no body", () => {
     assert.strictEqual(write.url.pathname, "/fantasy/v2/transaction/461.l.1000.pt.5");
     assert.isNull(write.body);
     assert.isUndefined(write.headers["content-type"]);
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("moves a player to a reserve slot through the roster endpoint", () => {
@@ -848,7 +842,7 @@ it.effect("moves a player to a reserve slot through the roster endpoint", () => 
           method: request.method,
           body: request.body === null ? "" : await request.clone().text(),
         });
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : jsonResponse({ fantasy_content: { roster: { status: "success" } } });
       }),
@@ -875,14 +869,14 @@ it.effect("moves a player to a reserve slot through the roster endpoint", () => 
       write.body,
       '<?xml version="1.0" encoding="UTF-8"?><fantasy_content><roster><coverage_type>week</coverage_type><week>7</week><players><player><player_key>461.p.10004</player_key><position>IR</position></player></players></roster></fantasy_content>',
     );
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("returns your league's own wording for a rejected transaction", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response(
               "<error><description>There is no room on the roster.</description></error>",
@@ -907,13 +901,13 @@ it.effect("returns your league's own wording for a rejected transaction", () => 
       detail: "There is no room on the roster.",
       httpStatus: 400,
     });
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("says a healthy player left in IR blocks the transaction, in your league's words", () => {
   const internet = PublicInternet.fromTransport((request) =>
     Promise.resolve(
-      EffectString.includes(request.url, "getCrumb")
+      request.url.includes("getCrumb")
         ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
         : new Response(capturedTransactionRefusal.response.body, {
             status: capturedTransactionRefusal.response.status,
@@ -938,7 +932,7 @@ it.effect("says a healthy player left in IR blocks the transaction, in your leag
       detail:
         "Player Travis Konecny is in a IR position on your roster, but is no longer on the real-life IR. Please edit your lineup to activate this player from your IR and then attempt your transaction again.",
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("surfaces the status and the raw words when the refusal has no readable reason", () => {
@@ -946,7 +940,7 @@ it.effect("surfaces the status and the raw words when the refusal has no readabl
     '{"error":null,"yahoo:uri":"/fantasy/v2/league/461.l.1000/transactions?format=json_f&amp;crumb=canary-crumb-value","unexpected":{"state":"refused"}}';
   const internet = PublicInternet.fromTransport((request) =>
     Promise.resolve(
-      EffectString.includes(request.url, "getCrumb")
+      request.url.includes("getCrumb")
         ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
         : new Response(refusal, { status: 400 }),
     ),
@@ -969,14 +963,14 @@ it.effect("surfaces the status and the raw words when the refusal has no readabl
       detail:
         '{"error":null,"yahoo:uri":"/fantasy/v2/league/461.l.1000/transactions?format=json_f&crumb=<redacted>","unexpected":{"state":"refused"}}',
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("names the HTTP status when a rejected transaction gives no reason", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response(null, { status: 400 }),
       ),
@@ -998,7 +992,7 @@ it.effect("names the HTTP status when a rejected transaction gives no reason", (
       httpStatus: 400,
       detail: "Yahoo rejected the request.",
     });
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("treats a server failure as unknown without retrying", () => {
@@ -1007,7 +1001,7 @@ it.effect("treats a server failure as unknown without retrying", () => {
     request: (request) =>
       Effect.sync(() => {
         calls.push(request.url);
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response("server failed", { status: 503 });
       }),
@@ -1025,7 +1019,7 @@ it.effect("treats a server failure as unknown without retrying", () => {
     });
     assert.deepStrictEqual(result, { status: "unknown" });
     assert.strictEqual(calls.length, 2);
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("treats a write the internet could not send as unknown, never as a refusal", () => {
@@ -1034,7 +1028,7 @@ it.effect("treats a write the internet could not send as unknown, never as a ref
     request: (request) =>
       Effect.suspend(() => {
         calls.push(request.url);
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? Effect.succeed(
               jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } }),
             )
@@ -1054,7 +1048,7 @@ it.effect("treats a write the internet could not send as unknown, never as a ref
     });
     assert.deepStrictEqual(result, { status: "unknown" });
     assert.strictEqual(calls.length, 2);
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("does not send a write when the crumb request never reaches the provider", () => {
@@ -1063,7 +1057,7 @@ it.effect("does not send a write when the crumb request never reaches the provid
     request: (request) =>
       Effect.suspend(() => {
         calls.push(request.url);
-        return EffectString.includes(request.url, "getCrumb")
+        return request.url.includes("getCrumb")
           ? Effect.fail(PublicInternetUnavailable.make())
           : Effect.die("the write must not be attempted");
       }),
@@ -1081,14 +1075,14 @@ it.effect("does not send a write when the crumb request never reaches the provid
     });
     assert.deepStrictEqual(result, { status: "not_sent", reason: "request_failed" });
     assert.strictEqual(calls.length, 1);
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("reports a rate-limited write as not sent rather than unknown", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response("Too Many Requests", { status: 429 }),
       ),
@@ -1110,17 +1104,17 @@ it.effect("reports a rate-limited write as not sent rather than unknown", () => 
       httpStatus: 429,
       detail: "Too Many Requests",
     });
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("reports an expired session on a write with the provider's sentence", () => {
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response(
-              jsonTools.jsonString({
+              JSON.stringify({
                 error: { description: "Cookie has timed out, please log in again." },
               }),
               { status: 401 },
@@ -1143,7 +1137,7 @@ it.effect("reports an expired session on a write with the provider's sentence", 
     assert.strictEqual(failure.status, 401);
     assert.strictEqual(failure.detail, "Cookie has timed out, please log in again.");
     assert.notInclude(String(failure), Redacted.value(sessionInput.session));
-  }).pipe(layerTools.provide(yahooLayer(layer)));
+  }).pipe(Effect.provide(yahooLayer(layer)));
 });
 
 it.effect("records a transaction write with its outcome and no credential in the span", () => {
@@ -1158,7 +1152,7 @@ it.effect("records a transaction write with its outcome and no credential in the
   const layer = Layer.succeed(PublicInternet)({
     request: (request) =>
       Effect.succeed(
-        EffectString.includes(request.url, "getCrumb")
+        request.url.includes("getCrumb")
           ? jsonResponse({ service: { "xml:lang": "en-US", crumb: "canary-crumb-value" } })
           : new Response("<error><description>Private provider detail.</description></error>", {
               status: 400,
@@ -1200,7 +1194,7 @@ it.effect("records a transaction write with its outcome and no credential in the
       assert.notInclude(exported, secret);
     }
   }).pipe(
-    layerTools.provide(yahooLayer(layer)),
+    Effect.provide(yahooLayer(layer)),
     Effect.withSpan("provider.test"),
     Effect.withTracer(tracer),
   );
@@ -1216,7 +1210,7 @@ it.effect("rejects rejected sessions without exposing the cookie or response bod
     assert.instanceOf(error, ProviderSessionRejected);
     assert.notInclude(String(error), Redacted.value(sessionInput.session));
     assert.notInclude(String(error), "private-provider-body");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a rejected response body inside the request scope", () => {
@@ -1247,13 +1241,13 @@ it.effect("reads a rejected response body inside the request scope", () => {
     }
     assert.strictEqual(failure.status, 403);
     assert.isUndefined(failure.detail);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps the provider statement from a refused session", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid cookie" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid cookie" } }), {
         status: 401,
       }),
   );
@@ -1267,7 +1261,7 @@ it.effect("keeps the provider statement from a refused session", () => {
     }
     assert.strictEqual(failure.status, 401);
     assert.strictEqual(failure.detail, "Invalid cookie");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect.each([
@@ -1318,7 +1312,7 @@ it.effect.each([
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.notInclude(String(error), "private-provider-body");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects discovery when your league returns no session user", () => {
@@ -1331,7 +1325,7 @@ it.effect("rejects discovery when your league returns no session user", () => {
     const error = yield* Effect.flip(provider.discoverTeams(sessionInput));
 
     assert.instanceOf(error, ProviderSessionRejected);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects redirects through PublicInternet", () => {
@@ -1346,7 +1340,7 @@ it.effect("rejects redirects through PublicInternet", () => {
     const error = yield* Effect.flip(provider.validateSession(sessionInput));
 
     assert.instanceOf(error, ProviderRequestFailed);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a missing write token as an unsent write", () => {
@@ -1363,7 +1357,7 @@ it.effect("reports a missing write token as an unsent write", () => {
       target: { type: "week", week: 3 },
     });
     assert.deepStrictEqual(result, { status: "not_sent", reason: "session_incomplete" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps cookies, crumbs, and raw payloads out of spans", () => {
@@ -1412,7 +1406,7 @@ it.effect("keeps cookies, crumbs, and raw payloads out of spans", () => {
     }
     assert.isTrue(EffectArray.some(spans, (span) => span.attributes.has("server.address")));
   }).pipe(
-    layerTools.provide(yahooLayer(internet)),
+    Effect.provide(yahooLayer(internet)),
     Effect.withSpan("provider.test"),
     Effect.withTracer(tracer),
   );
@@ -1489,7 +1483,7 @@ it.effect("reads an NFL league whose settings publish extra and renamed fields",
       { statId: 9, points: "6" },
       { statId: 13, points: "0.5" },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps published position eligibility for a league without a reserve list", () => {
@@ -1529,7 +1523,7 @@ it.effect("keeps published position eligibility for a league without a reserve l
     assert.deepStrictEqual(league.rosterConstraints.reserveEligibility, {
       kind: "published_positions",
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -1578,7 +1572,7 @@ it.effect(
       assert.deepStrictEqual(league.rosterConstraints.reserveEligibility, {
         kind: "published_positions",
       });
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -1609,7 +1603,7 @@ it.effect("reads the league's declared acquisition, trade, and games-cap rules",
     assert.strictEqual(league.tradeRatification, "vote");
     assert.strictEqual(league.tradeEndDate, "2026-11-20");
     assert.strictEqual(league.tradeObjectionDays, 2);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps declared zero acquisition limits and treats a zero cap as absent", () => {
@@ -1636,7 +1630,7 @@ it.effect("keeps declared zero acquisition limits and treats a zero cap as absen
     assert.strictEqual(league.maxSeasonAcquisitions, 0);
     assert.strictEqual(league.maxGamesPlayed, undefined);
     assert.strictEqual(league.maxInningsPitched, undefined);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("names a trade ratification rule it was not taught as unknown", () => {
@@ -1653,7 +1647,7 @@ it.effect("names a trade ratification rule it was not taught as unknown", () => 
     });
 
     assert.strictEqual(league.tradeRatification, "unknown");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads an NHL head-to-head league with qualifying-days settings and no modifiers", () => {
@@ -1692,7 +1686,7 @@ it.effect("reads an NHL head-to-head league with qualifying-days settings and no
     );
     assert.deepStrictEqual(league.statModifiers, []);
     assert.strictEqual(league.statCategories.length, 3);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a rotisserie league that publishes no scoring-week window", () => {
@@ -1740,7 +1734,7 @@ it.effect("reads a rotisserie league that publishes no scoring-week window", () 
         ["Shots on Goal", true, true],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("derives a weekly cadence from the league's own declared deadline", () => {
@@ -1772,7 +1766,7 @@ it.effect("derives a weekly cadence from the league's own declared deadline", ()
       detail:
         "Your league's weekly_deadline is \"3\", which names the weekly deadline day, so the league locks roster changes once a week. A move takes effect at the start of the league's scoring week.",
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("decodes an intraday deadline as a same-day roster change", () => {
@@ -1799,7 +1793,7 @@ it.effect("decodes an intraday deadline as a same-day roster change", () => {
     assert.strictEqual(league.weeklyDeadline, "intraday");
     assert.strictEqual(league.rosterChange?.rule, "same_day");
     assert.deepStrictEqual(league.rosterChange?.source, ["weekly_deadline"]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -1830,7 +1824,7 @@ it.effect(
       assert.strictEqual(league.rosterCoverage, "date");
       assert.strictEqual(league.rosterChange?.rule, "next_day");
       assert.deepStrictEqual(league.rosterChange?.source, ["weekly_deadline", "edit_key"]);
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -1856,7 +1850,7 @@ it.effect("states no roster-change rule for a deadline value it cannot interpret
 
     assert.strictEqual(league.weeklyDeadline, "fortnightly");
     assert.isUndefined(league.rosterChange);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -1864,7 +1858,7 @@ it.effect(
   () => {
     const internet = recordingInternet((request) =>
       jsonResponse(
-        EffectString.includes(request.url.pathname, ";out=settings")
+        request.url.pathname.includes(";out=settings")
           ? yahooNflLeagueSettingsWith({ weekly_deadline: "3", edit_key: "6" })
           : yahooNflRoster,
       ),
@@ -1890,7 +1884,7 @@ it.effect(
         internet.calls[1]?.url.pathname,
         "/fantasy/v2/team/466.l.4000.t.1/roster;week=6/players;out=opponent,starting_status,transactions",
       );
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -1919,7 +1913,7 @@ it.effect("refuses a league whose declared deadline identifies no cadence", () =
     assert.instanceOf(error, ProviderOperationUnsupported);
     assert.include(error.reason, "fortnightly");
     assert.include(error.reason, "lineup period cannot be resolved");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("names the week-window field when only part of the window is published", () => {
@@ -1937,7 +1931,7 @@ it.effect("names the week-window field when only part of the window is published
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.end_week");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("names the field that is genuinely unverifiable", () => {
@@ -1956,7 +1950,7 @@ it.effect("names the field that is genuinely unverifiable", () => {
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.num_teams");
     assert.notInclude(String(error), "Synthetic NFL League");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a league response for another league and names the identity field", () => {
@@ -1975,7 +1969,7 @@ it.effect("rejects a league response for another league and names the identity f
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
     assert.notInclude(String(error), "Synthetic NFL League");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads the participation member as a scheduled fact", () => {
@@ -2001,7 +1995,7 @@ it.effect("reads the participation member as a scheduled fact", () => {
         ["Synthetic On Bye", false, "unconfirmed"],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a confirmed real-world start as its own fact", () => {
@@ -2023,7 +2017,7 @@ it.effect("reads a confirmed real-world start as its own fact", () => {
       ]),
       [["Synthetic Confirmed Goalie", true, "confirmed-starting"]],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a roster payload that omits the participation member", () => {
@@ -2040,7 +2034,7 @@ it.effect("rejects a roster payload that omits the participation member", () => 
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads an exact selected week roster with whole verified fields", () => {
@@ -2109,7 +2103,7 @@ it.effect("reads an exact selected week roster with whole verified fields", () =
         },
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -2149,7 +2143,7 @@ it.effect(
         EffectArray.map(roster.players.slice(0, 15), (player) => player.slot),
         globalThis.Array.from({ length: 15 }, () => ({ status: "verified" as const, slot: "C" })),
       );
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -2170,7 +2164,7 @@ it.effect("keeps a matchup whose published category value is null", () => {
       { statId: 2, value: 9 },
       { statId: 26, value: null },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a week-scoped roster container from a captured payload", () => {
@@ -2197,7 +2191,7 @@ it.effect("reads a week-scoped roster container from a captured payload", () => 
         ["Synthetic Reserve", "BN", false, "O"],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a roster returned for a different team", () => {
@@ -2215,7 +2209,7 @@ it.effect("rejects a roster returned for a different team", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "team.team_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a roster whose container and entries disagree on the week", () => {
@@ -2232,7 +2226,7 @@ it.effect("rejects a roster whose container and entries disagree on the week", (
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses to relabel a date-scoped roster as a week", () => {
@@ -2251,7 +2245,7 @@ it.effect("refuses to relabel a date-scoped roster as a week", () => {
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "week", week: 4 });
     assert.deepStrictEqual(error.covered, { type: "date", date: "2026-10-25" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("sends the requested date to a date-scoped roster read", () => {
@@ -2270,12 +2264,12 @@ it.effect("sends the requested date to a date-scoped roster read", () => {
       internet.calls[0]?.url.pathname,
       "/fantasy/v2/team/466.l.4002.t.3/roster;date=2026-10-25/players;out=opponent,starting_status,transactions",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("treats a rejected date selector as uncovered period coverage", () => {
   const internet = recordingInternet((request) =>
-    EffectString.includes(request.url.pathname, "/roster;date=2026-10-26/players")
+    request.url.pathname.includes("/roster;date=2026-10-26/players")
       ? jsonResponse({ error: { description: "Synthetic provider rejection" } }, 400)
       : jsonResponse(yahooNhlRoster),
   );
@@ -2294,12 +2288,12 @@ it.effect("treats a rejected date selector as uncovered period coverage", () => 
     assert.deepStrictEqual(error.requested, { type: "date", date: "2026-10-26" });
     assert.strictEqual(error.covered, null);
     assert.strictEqual(internet.calls.length, 1);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("treats a rejected week selector as uncovered period coverage", () => {
   const internet = recordingInternet((request) =>
-    EffectString.includes(request.url.pathname, "/roster;week=6/players")
+    request.url.pathname.includes("/roster;week=6/players")
       ? jsonResponse({ error: { description: "Synthetic provider rejection" } }, 400)
       : jsonResponse(yahooNhlRoster),
   );
@@ -2318,7 +2312,7 @@ it.effect("treats a rejected week selector as uncovered period coverage", () => 
     assert.deepStrictEqual(error.requested, { type: "week", week: 6 });
     assert.strictEqual(error.covered, null);
     assert.strictEqual(internet.calls.length, 1);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a date-scoped roster from a captured payload", () => {
@@ -2344,7 +2338,7 @@ it.effect("reads a date-scoped roster from a captured payload", () => {
         ["Synthetic Goalie", "BN", ["G"]],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a date period mismatch without relabelling another day", () => {
@@ -2363,7 +2357,7 @@ it.effect("reports a date period mismatch without relabelling another day", () =
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "date", date: "2026-10-24" });
     assert.deepStrictEqual(error.covered, { type: "date", date: "2026-10-25" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a dated roster whose wrapper declares the roster's weekly cadence", () => {
@@ -2389,7 +2383,7 @@ it.effect("reads a dated roster whose wrapper declares the roster's weekly caden
       EffectArray.map(roster.players, (player) => [player.name, player.scheduled]),
       [["Synthetic Skater", true]],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads every player's games across a date-scoped period, one request per date", () => {
@@ -2444,7 +2438,7 @@ it.effect("reads every player's games across a date-scoped period, one request p
         ["Synthetic Game 2", "fixture.t.3", [{ date: "2026-10-26", opponent: "WPG", home: true }]],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a weekly league's opponent as the period's game without dates", () => {
@@ -2479,7 +2473,7 @@ it.effect("reads a weekly league's opponent as the period's game without dates",
         games: [],
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -2501,7 +2495,7 @@ it.effect(
       assert.include(error.reason, "covers 22");
       assert.include(error.reason, "at most 21 dates");
       assert.strictEqual(internet.calls.length, 0);
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -2528,7 +2522,7 @@ it.effect("reports a dated schedule read that returns another date", () => {
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "date", date: "2026-10-26" });
     assert.deepStrictEqual(error.covered, { type: "date", date: "2026-10-25" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("sends a week selector only for a week target", () => {
@@ -2547,7 +2541,7 @@ it.effect("sends a week selector only for a week target", () => {
       internet.calls[0]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/team/466.l.4000.t.1/roster;week=6/players;out=opponent,starting_status,transactions?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a period mismatch instead of relabelling another week", () => {
@@ -2566,7 +2560,7 @@ it.effect("reports a period mismatch instead of relabelling another week", () =>
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "week", week: 4 });
     assert.deepStrictEqual(error.covered, { type: "week", week: 6 });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects an empty roster as an unestablished period", () => {
@@ -2583,7 +2577,7 @@ it.effect("rejects an empty roster as an unestablished period", () => {
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("publishes an empty football free-agent pool without a weekly-fact failure", () => {
@@ -2618,7 +2612,7 @@ it.effect("publishes an empty football free-agent pool without a weekly-fact fai
         "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/users;use_login=1/games;game_keys=nfl,nhl,nba,mlb/leagues;league_keys=470.l.70271/players;status=FA;sort=R_PO;count=25;out=ownership,percent_owned,percent_started,ranks,transactions,opponent,starting_status?format=json",
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads weekly opponents for a future football week", () => {
@@ -2659,7 +2653,7 @@ it.effect("reads weekly opponents for a future football week", () => {
         "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/470.l.70271/players;player_keys=470.p.100017,470.p.40078,470.p.28227;type=week;week=11;out=opponent?format=json",
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("publishes the football waiver pool's rows and fields", () => {
@@ -2777,7 +2771,7 @@ it.effect("publishes the football waiver pool's rows and fields", () => {
         "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/users;use_login=1/games;game_keys=nfl,nhl,nba,mlb/leagues;league_keys=470.l.70271/players;status=W;sort=R_PO;count=25;out=ownership,percent_owned,percent_started,ranks,transactions,opponent,starting_status?format=json",
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads weekly facts for the football pool's rows", () => {
@@ -2815,7 +2809,7 @@ it.effect("reads weekly facts for the football pool's rows", () => {
         projectedRank: 1014,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps a season stat order at its season value and candidate window", () => {
@@ -2850,13 +2844,13 @@ it.effect("keeps a season stat order at its season value and candidate window", 
     );
     assert.isFalse(EffectArray.some(result.players, (player) => player.name === "Cam Talbot"));
     assert.isTrue(EffectArray.every(result.players, (player) => player.recentRank === undefined));
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("orders the pool by a recent window and publishes the rank that decided it", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.href, "player_keys=")
+      request.url.href.includes("player_keys=")
         ? yahooNhlGoaliePoolRecentRankValues
         : yahooNhlGoaliePoolRecentRank,
     ),
@@ -2902,7 +2896,7 @@ it.effect("orders the pool by a recent window and publishes the rank that decide
         "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/477.l.5744/players;player_keys=477.p.8040,477.p.4854,477.p.7569,477.p.8033,477.p.8489,477.p.8371;out=ranks;ranks=last14days?format=json",
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -2910,7 +2904,7 @@ it.effect(
   () => {
     const internet = recordingInternet((request) =>
       jsonResponse(
-        EffectString.includes(request.url.href, "player_keys=")
+        request.url.href.includes("player_keys=")
           ? yahooNflFreeAgentPoolLast4WeeksValues
           : yahooNflFreeAgentPoolLast4Weeks,
       ),
@@ -2946,7 +2940,7 @@ it.effect(
       assert.strictEqual(internet.calls.length, 2);
       assert.include(internet.calls[0]?.url.href, "sort=AR_L4W;sort_type=last4weeks;count=50");
       assert.include(internet.calls[1]?.url.href, ";ranks=last4weeks");
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -2977,7 +2971,7 @@ it.effect("refuses a recent window the provider has no rank for and names the on
     assert.include(error.reason, "the last 9 days");
     assert.include(error.remedy, "the last 4 weeks");
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("publishes the recent-form windows the settings read actually returned", () => {
@@ -3012,7 +3006,7 @@ it.effect("publishes the recent-form windows the settings read actually returned
       windows: [{ kind: "last_weeks", weeks: 4 }],
       detail: "This league publishes a recent-form player rank for the last 4 weeks.",
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a malformed football pool payload instead of publishing no rows", () => {
@@ -3037,7 +3031,7 @@ it.effect("refuses a malformed football pool payload instead of publishing no ro
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("searches free agents with one exact request and typed availability", () => {
@@ -3134,7 +3128,7 @@ it.effect("searches free agents with one exact request and typed availability", 
         },
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("never reads a flagged search row as healthy when it names no code", () => {
@@ -3192,7 +3186,7 @@ it.effect("never reads a flagged search row as healthy when it names no code", (
         ["Synthetic Cleared", "healthy", undefined],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("searches waiver players without a query", () => {
@@ -3217,7 +3211,7 @@ it.effect("searches waiver players without a query", () => {
       internet.calls[0]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/users;use_login=1/games;game_keys=nfl,nhl,nba,mlb/leagues;league_keys=466.l.4000/players;status=W;sort=NAME;count=25;out=ownership,percent_owned,percent_started,ranks,transactions,opponent,starting_status?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("searches all available players, free agents and waiver players", () => {
@@ -3242,7 +3236,7 @@ it.effect("searches all available players, free agents and waiver players", () =
       internet.calls[0]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/users;use_login=1/games;game_keys=nfl,nhl,nba,mlb/leagues;league_keys=466.l.4000/players;status=A;sort=NAME;count=25;out=ownership,percent_owned,percent_started,ranks,transactions,opponent,starting_status?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("requests the rank and stat values that each provider-ordered sort publishes", () => {
@@ -3294,7 +3288,7 @@ it.effect("requests the rank and stat values that each provider-ordered sort pub
         [7, 3, 0],
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a search answer for a league it did not request", () => {
@@ -3320,7 +3314,7 @@ it.effect("rejects a search answer for a league it did not request", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a search answer with no league group", () => {
@@ -3345,7 +3339,7 @@ it.effect("rejects a search answer with no league group", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a weekly player sort the rows cannot explain", () => {
@@ -3370,7 +3364,7 @@ it.effect("refuses a weekly player sort the rows cannot explain", () => {
 
     assert.instanceOf(error, ProviderOperationUnsupported);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a stat sort without a stat id", () => {
@@ -3395,7 +3389,7 @@ it.effect("refuses a stat sort without a stat id", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects an unbounded player search without a request", () => {
@@ -3420,7 +3414,7 @@ it.effect("rejects an unbounded player search without a request", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads completed-week football statistics on a weekly basis", () => {
@@ -3466,7 +3460,7 @@ it.effect("reads completed-week football statistics on a weekly basis", () => {
         projected: undefined,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -3497,7 +3491,7 @@ it.effect(
         assert.include(error.remedy, '`kind: "season"`');
       }
       assert.deepStrictEqual(internet.calls, []);
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -3525,7 +3519,7 @@ it.effect("reads a bounded player history in one request per period", () => {
     assert.notInclude(internet.calls[0]?.url.href, "percent_started");
     assert.strictEqual(history[0]?.details[0]?.providerPlayerKey, "466.p.20001");
     assert.strictEqual(history[1]?.details[0]?.providerPlayerKey, "466.p.20001");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a week whose completion cannot be verified", () => {
@@ -3548,7 +3542,7 @@ it.effect("refuses a week whose completion cannot be verified", () => {
 
     assert.instanceOf(error, ProviderPeriodUnsupported);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads season statistics for hockey instead of requesting a weekly series", () => {
@@ -3581,7 +3575,7 @@ it.effect("reads season statistics for hockey instead of requesting a weekly ser
       ],
     });
     assert.strictEqual(details[0]?.rosterStatus, "waiver");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports no actual statistics when your league omits the series", () => {
@@ -3603,7 +3597,7 @@ it.effect("reports no actual statistics when your league omits the series", () =
     assert.strictEqual(details[0]?.actual, undefined);
     assert.strictEqual(details[0]?.name, "Synthetic Skater");
     assert.strictEqual(details[0]?.projected, undefined);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 const hockeySeasonWindow = { seasonStart: "2026-10-01", seasonEnd: "2027-04-01" };
@@ -3681,7 +3675,7 @@ it.effect("serves a hockey recent window as the sum of batched daily reads", () 
     );
     assert.isTrue(
       EffectArray.every(internet.calls, (call) =>
-        EffectString.includes(call.url.pathname, "player_keys=466.p.30001,466.p.30002"),
+        call.url.pathname.includes("player_keys=466.p.30001,466.p.30002"),
       ),
       "each day batches every requested player reference into one request",
     );
@@ -3731,7 +3725,7 @@ it.effect("serves a hockey recent window as the sum of batched daily reads", () 
       null,
       "a category the player never recorded stays null rather than becoming zero",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("serves a range that covers the declared season as the season series", () => {
@@ -3752,7 +3746,7 @@ it.effect("serves a range that covers the declared season as the season series",
     assert.strictEqual(internet.calls.length, 1);
     assert.include(internet.calls[0]?.url.href, "stats.type=season");
     assert.deepStrictEqual(details[0]?.actual?.basis, { type: "season" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a range longer than the declared cap and names the window it can serve", () => {
@@ -3782,7 +3776,7 @@ it.effect("refuses a range longer than the declared cap and names the window it 
       assert.include(error.remedy, '`kind: "last_days"`');
     }
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("declares each period kind's support as the capability table says", () => {
@@ -3862,7 +3856,7 @@ it.effect("declares each period kind's support as the capability table says", ()
             ...entry.sportWindow,
           }),
         );
-      }).pipe(layerTools.provide(yahooLayer(internet)));
+      }).pipe(Effect.provide(yahooLayer(internet)));
       const label = `${entry.sport} ${entry.period.kind}`;
       if (declared === "unsupported") {
         assert.strictEqual(attempt._tag, "Failure", label);
@@ -3946,7 +3940,7 @@ it.effect("reads a player's game log through the mobile player view", () => {
       internet.calls[0]?.url.href,
       "https://api-fantasy-mobile.sports.yahoo.com/v2/fantasy-android/getFantasyPlayerGameLog?format=json&leagueKey=466.l.4000&playerKey=466.p.20001",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a league week's professional games through the mobile schedule", () => {
@@ -4010,7 +4004,7 @@ it.effect("reads a league week's professional games through the mobile schedule"
       internet.calls[0]?.url.href,
       "https://api-fantasy-mobile.sports.yahoo.com/v2/fantasy-android/getGames?format=json&league=461.l.9000&week=13",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads one team's published games and innings usage through the SDK", () => {
@@ -4034,15 +4028,15 @@ it.effect("reads one team's published games and innings usage through the SDK", 
       internet.calls[0]?.url.pathname,
       "/fantasy/v2/league/466.l.4000/teams;team_keys=466.l.4000.t.1;out=games_played",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a declared games limit and the team's per-position allowance", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.pathname, ";out=settings")
+      request.url.pathname.includes(";out=settings")
         ? yahooNflLeagueSettingsWithGamesLimit
-        : EffectString.includes(request.url.pathname, "/teams;")
+        : request.url.pathname.includes("/teams;")
           ? yahooNflGamesPlayed
           : yahooNflPlayerDetailsWithOwnership,
     ),
@@ -4080,15 +4074,15 @@ it.effect("reads a declared games limit and the team's per-position allowance", 
       internet.calls[1]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/466.l.4000/teams;team_keys=466.l.4000.t.1;out=games_played?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps the published innings allowance to the league's pitcher slot", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.pathname, ";out=settings")
+      request.url.pathname.includes(";out=settings")
         ? yahooNflLeagueSettingsWithPitcherSlot
-        : EffectString.includes(request.url.pathname, "/teams;")
+        : request.url.pathname.includes("/teams;")
           ? yahooNflGamesPlayed
           : yahooNflPlayerDetailsWithOwnership,
     ),
@@ -4123,15 +4117,15 @@ it.effect("maps the published innings allowance to the league's pitcher slot", (
       ),
       { position: "P", played: 82.1, max: 1400, projected: 1400.1 },
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a games-played answer for another league", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.pathname, ";out=settings")
+      request.url.pathname.includes(";out=settings")
         ? yahooNflLeagueSettingsWithGamesLimit
-        : EffectString.includes(request.url.pathname, "/teams;")
+        : request.url.pathname.includes("/teams;")
           ? yahooNflGamesPlayedForAnotherLeague
           : yahooNflPlayerDetailsWithOwnership,
     ),
@@ -4160,14 +4154,14 @@ it.effect("refuses a games-played answer for another league", () => {
 
     assert.instanceOf(failure, ProviderResponseInvalid);
     assert.strictEqual(failure.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses the score when the provider fails the games-played read", () => {
   const internet = recordingInternet((request) =>
-    EffectString.includes(request.url.pathname, ";out=settings")
+    request.url.pathname.includes(";out=settings")
       ? jsonResponse(yahooNflLeagueSettingsWithGamesLimit)
-      : EffectString.includes(request.url.pathname, "/teams;")
+      : request.url.pathname.includes("/teams;")
         ? jsonResponse({}, 500)
         : jsonResponse(yahooNflPlayerDetailsWithOwnership),
   );
@@ -4195,15 +4189,15 @@ it.effect("refuses the score when the provider fails the games-played read", () 
 
     assert.instanceOf(failure, ProviderRequestFailed);
     assert.strictEqual(failure.status, 500);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("prices a games-limited league from the ownership composite, not the crowd", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.pathname, ";out=settings")
+      request.url.pathname.includes(";out=settings")
         ? yahooNflLeagueSettingsWithGamesLimit
-        : EffectString.includes(request.url.pathname, "/teams;")
+        : request.url.pathname.includes("/teams;")
           ? yahooNflGamesPlayed
           : yahooNflPlayerDetailsWithOwnership,
     ),
@@ -4241,16 +4235,14 @@ it.effect("prices a games-limited league from the ownership composite, not the c
       { providerPlayerKey: "466.p.20002", score: 125000, availability: "will-play" },
     ]);
     const factsRequest = EffectOption.getOrUndefined(
-      EffectArray.findFirst(internet.calls, (call) =>
-        EffectString.includes(call.url.pathname, "player_keys="),
-      ),
+      EffectArray.findFirst(internet.calls, (call) => call.url.pathname.includes("player_keys=")),
     );
     assert.include(factsRequest?.url.pathname, ";out=percent_started,percent_owned,ranks");
     assert.include(
       factsRequest?.url.pathname,
       ";ranks=last30days,last14days,projected_next7days,projected_season_remaining,last4weeks,projected_week,projected_next4weeks",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads each selected player's week, opponent, and projected week rank", () => {
@@ -4292,13 +4284,13 @@ it.effect("reads each selected player's week, opponent, and projected week rank"
         projectedRank: undefined,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("prices a weekly league from the projected week rank your league publishes", () => {
   const internet = recordingInternet((request) =>
     jsonResponse(
-      EffectString.includes(request.url.search, "%2C")
+      request.url.search.includes("%2C")
         ? yahooNflPlayerDetailsWithDefaultRanks
         : yahooNflPlayerDetailsWithProjectedWeekRanks,
     ),
@@ -4327,7 +4319,7 @@ it.effect("prices a weekly league from the projected week rank your league publi
       EffectArray.map(outcome.players, (player) => player.score),
       [6, 1],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("scores a roster from the published started percentage and its platinum cut", () => {
@@ -4361,7 +4353,7 @@ it.effect("scores a roster from the published started percentage and its platinu
     ]);
     assert.include(internet.calls[0]?.url.href, ";out=percent_started");
     assert.include(internet.calls[0]?.url.href, "percent_started.cut_types=platinum");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("uses the overall started percentage and records an unpopulated cut", () => {
@@ -4393,7 +4385,7 @@ it.effect("uses the overall started percentage and records an unpopulated cut", 
       EffectArray.map(outcome.players, (player) => player.score),
       [3800, 7200],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("leaves a player without a published started percentage unscored", () => {
@@ -4423,7 +4415,7 @@ it.effect("leaves a player without a published started percentage unscored", () 
       { providerPlayerKey: "466.p.30001", score: null, availability: "will-play" },
       { providerPlayerKey: "466.p.30002", score: 4300, availability: "will-play" },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("fails loudly when a started percentage cannot be parsed", () => {
@@ -4449,7 +4441,7 @@ it.effect("fails loudly when a started percentage cannot be parsed", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "percent_started.value");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("fails loudly when no player carries a started percentage", () => {
@@ -4475,7 +4467,7 @@ it.effect("fails loudly when no player carries a started percentage", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.players.percent_started");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports the covered started period when it differs from the request", () => {
@@ -4502,7 +4494,7 @@ it.effect("reports the covered started period when it differs from the request",
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "week", week: 6 });
     assert.deepStrictEqual(error.covered, { type: "week", week: 5 });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a league scoreboard for the requested week", () => {
@@ -4550,7 +4542,7 @@ it.effect("reads a league scoreboard for the requested week", () => {
         categoryWinners: [],
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads head-to-head point standings with record and season points", () => {
@@ -4607,7 +4599,7 @@ it.effect("reads head-to-head point standings with record and season points", ()
         categoryPoints: [],
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("decodes a published zero add count separately from absent usage", () => {
@@ -4627,7 +4619,7 @@ it.effect("decodes a published zero add count separately from absent usage", () 
         { seasonMoves: undefined, weeklyAdds: undefined },
       ],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads category standings with season category totals and no roto points", () => {
@@ -4653,7 +4645,7 @@ it.effect("reads category standings with season category totals and no roto poin
     ]);
     assert.deepStrictEqual(first?.categoryPoints, []);
     assert.isNull(first?.gamesBack);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads rotisserie standings without inventing a win-loss record", () => {
@@ -4696,7 +4688,7 @@ it.effect("reads rotisserie standings without inventing a win-loss record", () =
       { statId: 2, value: 54 },
       { statId: 3, value: 91 },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("keeps the rotisserie fixture's published, empty, and unscored stat ids distinct", () => {
@@ -4755,7 +4747,7 @@ it.effect("keeps the rotisserie fixture's published, empty, and unscored stat id
         ),
       ),
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects standings for another league", () => {
@@ -4769,7 +4761,7 @@ it.effect("rejects standings for another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a malformed standings league key before sending", () => {
@@ -4784,7 +4776,7 @@ it.effect("rejects a malformed standings league key before sending", () => {
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.operation, "read_standings");
     assert.strictEqual(internet.calls.length, 0);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects standings with no teams", () => {
@@ -4799,7 +4791,7 @@ it.effect("rejects standings with no teams", () => {
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.operation, "read_standings");
     assert.isUndefined(error.field);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads category matchup values, winners, and remaining player-games", () => {
@@ -4843,7 +4835,7 @@ it.effect("reads category matchup values, winners, and remaining player-games", 
     assert.isFalse(matchup.isTied);
     assert.strictEqual(matchup.weekStart, "2026-10-19");
     assert.strictEqual(matchup.weekEnd, "2026-10-25");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a scoreboard period mismatch", () => {
@@ -4862,7 +4854,7 @@ it.effect("reports a scoreboard period mismatch", () => {
     assert.instanceOf(error, ProviderPeriodMismatch);
     assert.deepStrictEqual(error.requested, { type: "week", week: 4 });
     assert.deepStrictEqual(error.covered, { type: "week", week: 6 });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("scopes a transaction read to one team in the same league", () => {
@@ -4881,7 +4873,7 @@ it.effect("scopes a transaction read to one team in the same league", () => {
       internet.calls[0]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/466.l.4000/transactions;count=25;team_key=466.l.4000.t.1?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads older transaction history from your league offset", () => {
@@ -4901,7 +4893,7 @@ it.effect("reads older transaction history from your league offset", () => {
       internet.calls[0]?.url.href,
       "https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/466.l.4000/transactions;count=25;start=50?format=json",
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads completed trades with the type filter and their transaction keys", () => {
@@ -4925,7 +4917,7 @@ it.effect("reads completed trades with the type filter and their transaction key
       EffectArray.map(trades, (trade) => trade.transactionKey),
       ["466.l.4000.tr.7", "466.l.4000.tr.6"],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("drops a non-trade row returned for the completed-trade filter", () => {
@@ -4941,7 +4933,7 @@ it.effect("drops a non-trade row returned for the completed-trade filter", () =>
     });
 
     assert.deepStrictEqual(trades, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects completed trades for another league", () => {
@@ -4960,7 +4952,7 @@ it.effect("rejects completed trades for another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a completed-trade team key from another league before sending", () => {
@@ -4980,7 +4972,7 @@ it.effect("rejects a completed-trade team key from another league before sending
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.operation, "read_completed_trades");
     assert.strictEqual(internet.calls.length, 0);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads the owner's pending trade offers from the typed feed", () => {
@@ -5046,7 +5038,7 @@ it.effect("reads the owner's pending trade offers from the typed feed", () => {
         incomplete: undefined,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("publishes a pending trade transaction with its own type and movement", () => {
@@ -5065,7 +5057,7 @@ it.effect("publishes a pending trade transaction with its own type and movement"
     assert.strictEqual(transaction.type, "pending_trade");
     assert.strictEqual(transaction.players[0]?.movement.kind, "pending_trade");
     assert.isUndefined(transaction.incomplete);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a pending trade answer for another league", () => {
@@ -5083,7 +5075,7 @@ it.effect("rejects a pending trade answer for another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a pending trade row that is not a pending trade", () => {
@@ -5100,7 +5092,7 @@ it.effect("refuses a pending trade row that is not a pending trade", () => {
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a pending trade team filter from another league", () => {
@@ -5118,7 +5110,7 @@ it.effect("refuses a pending trade team filter from another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a transaction team filter from another league", () => {
@@ -5137,7 +5129,7 @@ it.effect("refuses a transaction team filter from another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a transaction answer for another league", () => {
@@ -5156,7 +5148,7 @@ it.effect("rejects a transaction answer for another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.league_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads bounded league transaction history with dropped-player identity", () => {
@@ -5240,7 +5232,7 @@ it.effect("reads bounded league transaction history with dropped-player identity
         incomplete: undefined,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("decodes both sides of a trade with the team each player left and joined", () => {
@@ -5310,7 +5302,7 @@ it.effect("decodes both sides of a trade with the team each player left and join
         incomplete: undefined,
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("derives trade parties from the player movements when the payload omits them", () => {
@@ -5341,7 +5333,7 @@ it.effect("derives trade parties from the player movements when the payload omit
     });
     assert.strictEqual(transaction.players.length, 2);
     assert.isUndefined(transaction.incomplete);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("marks a trade with no player movements incomplete instead of empty", () => {
@@ -5388,7 +5380,7 @@ it.effect("marks a trade with no player movements incomplete instead of empty", 
         },
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("decodes traded draft picks as part of the trade", () => {
@@ -5421,7 +5413,7 @@ it.effect("decodes traded draft picks as part of the trade", () => {
     assert.strictEqual(trade.players.length, 1);
     assert.isUndefined(trade.incomplete);
     assert.strictEqual(trade.teams.length, 2);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a pick-only trade as complete instead of an empty transaction", () => {
@@ -5450,7 +5442,7 @@ it.effect("reads a pick-only trade as complete instead of an empty transaction",
       ),
       ["proposer", "receiver"],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("marks a trade whose published movements go one way incomplete", () => {
@@ -5479,7 +5471,7 @@ it.effect("marks a trade whose published movements go one way incomplete", () =>
       ),
       ["proposer", "receiver"],
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a league's draft results with round, pick, team, and player", () => {
@@ -5518,7 +5510,7 @@ it.effect("reads a league's draft results with round, pick, team, and player", (
         providerPlayerKey: "466.p.20009",
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects draft results for another league", () => {
@@ -5535,7 +5527,7 @@ it.effect("rejects draft results for another league", () => {
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.field, "league.draft_results.team_key");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads league team membership", () => {
@@ -5569,7 +5561,7 @@ it.effect("reads league team membership", () => {
         acquisitionUsage: { seasonMoves: undefined, weeklyAdds: undefined },
       },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a team's available draft picks from the app read host", () => {
@@ -5595,7 +5587,7 @@ it.effect("reads a team's available draft picks from the app read host", () => {
       { providerTeamKey: "466.l.4001.t.2", round: 1 },
       { providerTeamKey: "466.l.4001.t.2", round: 2 },
     ]);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses an available draft pick read that omits a requested team", () => {
@@ -5612,7 +5604,7 @@ it.effect("refuses an available draft pick read that omits a requested team", ()
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses an available draft pick read when the league publishes none", () => {
@@ -5629,7 +5621,7 @@ it.effect("refuses an available draft pick read when the league publishes none",
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses an available draft pick read for keys from another league", () => {
@@ -5647,13 +5639,13 @@ it.effect("refuses an available draft pick read for keys from another league", (
 
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.deepStrictEqual(internet.calls, []);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps a refused available draft pick read into the provider's session vocabulary", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Access denied" } }), {
+      new Response(JSON.stringify({ error: { description: "Access denied" } }), {
         status: 403,
       }),
   );
@@ -5673,7 +5665,7 @@ it.effect("maps a refused available draft pick read into the provider's session 
     }
     assert.strictEqual(failure.status, 403);
     assert.strictEqual(failure.detail, "Access denied");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads every league roster in one request", () => {
@@ -5729,7 +5721,7 @@ it.effect("reads every league roster in one request", () => {
     assert.strictEqual(reserve?.injuryCode, "O");
     assert.strictEqual(reserve?.injuryDetail, "Synthetic injury note");
     assert.strictEqual(reserve?.undroppable, true);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a league roster that omits a team's roster node", () => {
@@ -5761,7 +5753,7 @@ it.effect("rejects a league roster that omits a team's roster node", () => {
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects league rosters that name another league", () => {
@@ -5777,7 +5769,7 @@ it.effect("rejects league rosters that name another league", () => {
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects a malformed league roster key before sending", () => {
@@ -5792,13 +5784,13 @@ it.effect("rejects a malformed league roster key before sending", () => {
     assert.instanceOf(error, ProviderResponseInvalid);
     assert.strictEqual(error.operation, "read_league_rosters");
     assert.strictEqual(internet.calls.length, 0);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps a refused league roster read into the provider's session vocabulary", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Access denied" } }), {
+      new Response(JSON.stringify({ error: { description: "Access denied" } }), {
         status: 403,
       }),
   );
@@ -5817,13 +5809,13 @@ it.effect("maps a refused league roster read into the provider's session vocabul
     }
     assert.strictEqual(failure.status, 403);
     assert.strictEqual(failure.detail, "Access denied");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a league roster server failure with its status", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Upstream failed" } }), {
+      new Response(JSON.stringify({ error: { description: "Upstream failed" } }), {
         status: 500,
       }),
   );
@@ -5841,7 +5833,7 @@ it.effect("reports a league roster server failure with its status", () => {
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 500);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("publishes a team's remaining FAAB balance only when your league sends one", () => {
@@ -5856,7 +5848,7 @@ it.effect("publishes a team's remaining FAAB balance only when your league sends
 
     assert.strictEqual(teams[0]?.remainingBudget, 42);
     assert.strictEqual(teams[1]?.remainingBudget, undefined);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("rejects league membership that names another league", () => {
@@ -5872,7 +5864,7 @@ it.effect("rejects league membership that names another league", () => {
     );
 
     assert.instanceOf(error, ProviderResponseInvalid);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads league team membership through the SDK transport", () => {
@@ -5902,13 +5894,13 @@ it.effect("reads league team membership through the SDK transport", () => {
       timeoutMs: 30_000,
       maxResponseBytes: 8_388_608,
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK session rejection into the provider's session vocabulary", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid cookie" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid cookie" } }), {
         status: 401,
       }),
   );
@@ -5927,13 +5919,13 @@ it.effect("maps an SDK session rejection into the provider's session vocabulary"
     }
     assert.strictEqual(failure.status, 401);
     assert.strictEqual(failure.detail, "Invalid cookie");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK forbidden response into the provider's session vocabulary", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Access denied" } }), {
+      new Response(JSON.stringify({ error: { description: "Access denied" } }), {
         status: 403,
       }),
   );
@@ -5952,13 +5944,13 @@ it.effect("maps an SDK forbidden response into the provider's session vocabulary
     }
     assert.strictEqual(failure.status, 403);
     assert.strictEqual(failure.detail, "Access denied");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK server failure into the provider's request vocabulary", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Upstream failed" } }), {
+      new Response(JSON.stringify({ error: { description: "Upstream failed" } }), {
         status: 500,
       }),
   );
@@ -5976,7 +5968,7 @@ it.effect("maps an SDK server failure into the provider's request vocabulary", (
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 500);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK parse failure into the provider's response vocabulary", () => {
@@ -5995,7 +5987,7 @@ it.effect("maps an SDK parse failure into the provider's response vocabulary", (
       return assert.fail(`expected a response rejection, got ${failure._tag}`);
     }
     assert.strictEqual(failure.field, "body");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("refuses a league team redirect through PublicInternet", () => {
@@ -6016,7 +6008,7 @@ it.effect("refuses a league team redirect through PublicInternet", () => {
 
     assert.instanceOf(failure, ProviderRequestFailed);
     assert.isUndefined(failure.status);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a week roster through the SDK transport", () => {
@@ -6047,7 +6039,7 @@ it.effect("reads a week roster through the SDK transport", () => {
       timeoutMs: 30_000,
       maxResponseBytes: 8_388_608,
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect(
@@ -6055,7 +6047,7 @@ it.effect(
   () => {
     const internet = recordingInternet(
       () =>
-        new Response(jsonTools.jsonString({ error: { description: "Invalid cookie" } }), {
+        new Response(JSON.stringify({ error: { description: "Invalid cookie" } }), {
           status: 401,
         }),
     );
@@ -6075,7 +6067,7 @@ it.effect(
       }
       assert.strictEqual(failure.status, 401);
       assert.strictEqual(failure.detail, "Invalid cookie");
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
@@ -6084,7 +6076,7 @@ it.effect(
   () => {
     const internet = recordingInternet(
       () =>
-        new Response(jsonTools.jsonString({ error: { description: "Upstream failed" } }), {
+        new Response(JSON.stringify({ error: { description: "Upstream failed" } }), {
           status: 500,
         }),
     );
@@ -6103,19 +6095,16 @@ it.effect(
         return assert.fail(`expected a request failure, got ${failure._tag}`);
       }
       assert.strictEqual(failure.status, 500);
-    }).pipe(layerTools.provide(yahooLayer(internet)));
+    }).pipe(Effect.provide(yahooLayer(internet)));
   },
 );
 
 it.effect("treats an unscoped roster rejection as a request failure, not a period mismatch", () => {
   const internet = recordingInternet(
     () =>
-      new Response(
-        jsonTools.jsonString({ error: { description: "Synthetic provider rejection" } }),
-        {
-          status: 400,
-        },
-      ),
+      new Response(JSON.stringify({ error: { description: "Synthetic provider rejection" } }), {
+        status: 400,
+      }),
   );
   return Effect.gen(function* () {
     const provider = yield* testProvider;
@@ -6132,7 +6121,7 @@ it.effect("treats an unscoped roster rejection as a request failure, not a perio
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 400);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads player details through the SDK transport", () => {
@@ -6168,7 +6157,7 @@ it.effect("reads player details through the SDK transport", () => {
       timeoutMs: 30_000,
       maxResponseBytes: 8_388_608,
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads every day of a date range with the same statistics request", () => {
@@ -6196,7 +6185,7 @@ it.effect("reads every day of a date range with the same statistics request", ()
           `https://pub-api-ro.fantasysports.yahoo.com/fantasy/v2/league/466.l.4002/players;player_keys=466.p.30001;out=stats,ownership?format=json&stats.type=date&stats.date=${date}`,
       ),
     );
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a player-statistics series for another week as a period mismatch", () => {
@@ -6222,7 +6211,7 @@ it.effect("reports a player-statistics series for another week as a period misma
     }
     assert.deepStrictEqual(failure.requested, { type: "week", week: 5 });
     assert.deepStrictEqual(failure.covered, { type: "week", week: 6 });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a day in a range that returns another day as a period mismatch", () => {
@@ -6247,13 +6236,13 @@ it.effect("reports a day in a range that returns another day as a period mismatc
     }
     assert.deepStrictEqual(failure.requested, { type: "date", date: "2026-10-27" });
     assert.deepStrictEqual(failure.covered, { type: "date", date: "2026-10-26" });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK session rejection during a player details read", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid cookie" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid cookie" } }), {
         status: 401,
       }),
   );
@@ -6278,13 +6267,13 @@ it.effect("maps an SDK session rejection during a player details read", () => {
     }
     assert.strictEqual(failure.status, 401);
     assert.strictEqual(failure.detail, "Invalid cookie");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK server failure during a player history read", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Upstream failed" } }), {
+      new Response(JSON.stringify({ error: { description: "Upstream failed" } }), {
         status: 500,
       }),
   );
@@ -6306,7 +6295,7 @@ it.effect("maps an SDK server failure during a player history read", () => {
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 500);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK parse failure during a player history read", () => {
@@ -6329,7 +6318,7 @@ it.effect("maps an SDK parse failure during a player history read", () => {
       return assert.fail(`expected a response rejection, got ${failure._tag}`);
     }
     assert.strictEqual(failure.field, "body");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reads a week schedule through the SDK transport", () => {
@@ -6360,7 +6349,7 @@ it.effect("reads a week schedule through the SDK transport", () => {
       timeoutMs: 30_000,
       maxResponseBytes: 8_388_608,
     });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("reports a weekly schedule read that returns another week", () => {
@@ -6381,13 +6370,13 @@ it.effect("reports a weekly schedule read that returns another week", () => {
     }
     assert.deepStrictEqual(failure.requested, { type: "week", week: 4 });
     assert.deepStrictEqual(failure.covered, { type: "week", week: 6 });
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK session rejection during a schedule read", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid cookie" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid cookie" } }), {
         status: 401,
       }),
   );
@@ -6407,13 +6396,13 @@ it.effect("maps an SDK session rejection during a schedule read", () => {
     }
     assert.strictEqual(failure.status, 401);
     assert.strictEqual(failure.detail, "Invalid cookie");
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("maps an SDK server failure during a schedule read", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Upstream failed" } }), {
+      new Response(JSON.stringify({ error: { description: "Upstream failed" } }), {
         status: 500,
       }),
   );
@@ -6432,13 +6421,13 @@ it.effect("maps an SDK server failure during a schedule read", () => {
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 500);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("treats a rejected week schedule selector as uncovered period coverage", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid week" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid week" } }), {
         status: 400,
       }),
   );
@@ -6458,13 +6447,13 @@ it.effect("treats a rejected week schedule selector as uncovered period coverage
     }
     assert.deepStrictEqual(failure.requested, { type: "week", week: 6 });
     assert.isNull(failure.covered);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 it.effect("treats a rejected date schedule selector as a request failure", () => {
   const internet = recordingInternet(
     () =>
-      new Response(jsonTools.jsonString({ error: { description: "Invalid date" } }), {
+      new Response(JSON.stringify({ error: { description: "Invalid date" } }), {
         status: 400,
       }),
   );
@@ -6483,7 +6472,7 @@ it.effect("treats a rejected date schedule selector as a request failure", () =>
       return assert.fail(`expected a request failure, got ${failure._tag}`);
     }
     assert.strictEqual(failure.status, 400);
-  }).pipe(layerTools.provide(yahooLayer(internet)));
+  }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
 type RecordedRequest = {

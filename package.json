@@ -55,7 +55,6 @@
     "targets:verify": "bun run build:node && bun --filter @lineupkeep/web verify:node"
   },
   "dependencies": {
-    "@lineupkeep/collections": "workspace:*",
     "effect": "4.1.5"
   },
   "devDependencies": {

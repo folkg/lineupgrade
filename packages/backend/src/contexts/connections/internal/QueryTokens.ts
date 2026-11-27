@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import {
   Config,
   ConfigProvider,
@@ -23,7 +22,6 @@ import {
   TradeOfferRef,
   queryCursorTtlMillis,
 } from "#contexts/connections/QueryValues.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 export type QueryTokensShape = {
   readonly sealCursor: (input: {
@@ -217,19 +215,22 @@ function makeQueryTokens(
       readonly fingerprint: string;
       readonly offset: number;
       readonly expiresAt: number;
-    }): Effect.Effect<string> => {
-      const payload = jsonTools.jsonString({
+    }): Effect.Effect<string> =>
+      Schema.encodeEffect(Schema.fromJsonString(CursorPayload))({
         v: 1,
         o: input.offset,
         e: input.expiresAt,
         f: input.fingerprint,
-      });
-      return sign(`${input.userId}\u0000${payload}`).pipe(
-        Effect.map(
-          (signature) => `c1.${base64Url(encoder.encode(payload))}.${base64Url(signature)}`,
+      }).pipe(
+        Effect.orDie,
+        Effect.flatMap((payload) =>
+          sign(`${input.userId}\u0000${payload}`).pipe(
+            Effect.map(
+              (signature) => `c1.${base64Url(encoder.encode(payload))}.${base64Url(signature)}`,
+            ),
+          ),
         ),
       );
-    };
 
     const openCursor = (input: {
       readonly userId: string;
@@ -238,7 +239,7 @@ function makeQueryTokens(
       readonly nowMillis: number;
     }): Effect.Effect<number, QueryCursorInvalid> =>
       Effect.gen(function* () {
-        const [version, payloadPart, signaturePart] = EffectString.split(input.cursor, ".");
+        const [version, payloadPart, signaturePart] = input.cursor.split(".");
         if (version !== "c1" || payloadPart === undefined || signaturePart === undefined) {
           return yield* QueryCursorInvalid.make({ reason: "invalid" });
         }
@@ -275,8 +276,12 @@ function makeQueryTokens(
     ): Effect.Effect<string> =>
       Effect.gen(function* () {
         const nonce = yield* random.randomBytes(referenceNonceBytes);
+        const payload = yield* Schema.encodeEffect(Schema.fromJsonString(ReferencePayloadWire))({
+          v: 1,
+          k: value,
+        }).pipe(Effect.orDie);
         const ciphertext = yield* aead
-          .encrypt(aes, encoder.encode(jsonTools.jsonString({ v: 1, k: value })), {
+          .encrypt(aes, encoder.encode(payload), {
             nonce,
             aad: referenceAad(encoder, purpose, userId, leagueKey),
           })
@@ -291,7 +296,7 @@ function makeQueryTokens(
       ref: string,
     ): Effect.Effect<string, QueryReferenceInvalid> =>
       Effect.gen(function* () {
-        const [version, noncePart, ciphertextPart] = EffectString.split(ref, ".");
+        const [version, noncePart, ciphertextPart] = ref.split(".");
         if (version !== "r1" || noncePart === undefined || ciphertextPart === undefined) {
           return yield* QueryReferenceInvalid.make({ reason: "invalid" });
         }
@@ -454,6 +459,11 @@ const ReferencePayload = Schema.Struct({
   k: Schema.NonEmptyString,
 });
 
+const ReferencePayloadWire = Schema.Struct({
+  v: Schema.Literal(1),
+  k: Schema.String,
+});
+
 function decodeReference(value: string): string | undefined {
   const decoded = Schema.decodeOption(Schema.fromJsonString(ReferencePayload))(value);
   return Option.isSome(decoded) ? decoded.value.k : undefined;
@@ -464,23 +474,17 @@ function base64Url(bytes: Uint8Array): string {
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
-  return EffectString.replaceAll(
-    EffectString.replaceAll(EffectString.replaceAll(btoa(binary), "+", "-"), "/", "_"),
-    "=",
-    "",
-  );
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
 function fromBase64Url(value: string): Uint8Array | undefined {
   if (!/^[A-Za-z0-9_-]+$/u.test(value)) {
     return undefined;
   }
-  const padding = value.length % 4 === 0 ? "" : EffectString.repeat("=", 4 - (value.length % 4));
+  const padding = value.length % 4 === 0 ? "" : "=".repeat(4 - (value.length % 4));
   try {
-    const binary = atob(
-      EffectString.replaceAll(EffectString.replaceAll(value, "-", "+"), "_", "/") + padding,
-    );
-    return Uint8Array.from(binary, (character) => EffectString.charCodeAt(character, 0));
+    const binary = atob(value.replaceAll("-", "+").replaceAll("_", "/") + padding);
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
   } catch {
     return undefined;
   }

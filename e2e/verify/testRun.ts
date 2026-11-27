@@ -6,8 +6,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import {
   containerNameFor,
   removeOwnedContainer,
@@ -54,18 +52,18 @@ export async function runTests(run: TestRun): Promise<VerificationOutcome> {
       console.error(problem);
     }
     const before = sourceFingerprint(root, run.playwrightArguments);
-    const stage = `verify-${EffectString.slice(createHash("sha256").update(root).digest("hex"), 0, 10)}-${run.runId}`;
+    const stage = `verify-${createHash("sha256").update(root).digest("hex").slice(0, 10)}-${run.runId}`;
     const environment = {
       ...run.environment(defaults, undefined),
       E2E_SERVICE_PROGRAMS: selectServiceModule(root, run.playwrightArguments),
     };
     await writeFile(
       manifest(run.directory),
-      jsonTools.jsonString(
+      JSON.stringify(
         {
           runId: run.runId,
           stage,
-          cwd: EffectString.replace(root, /\/$/u, ""),
+          cwd: root.replace(/\/$/u, ""),
           directory: run.directory,
           databaseName: containerNameFor(run.runId),
           lockDirectory,
@@ -101,7 +99,7 @@ export async function runTests(run: TestRun): Promise<VerificationOutcome> {
         infrastructureNamed: (name) => localStack(name, lockDirectory),
         alchemy: {
           stage,
-          cwd: EffectString.replace(root, /\/$/u, ""),
+          cwd: root.replace(/\/$/u, ""),
           manifest: manifest(run.directory),
           sourceFingerprint: before,
         },
@@ -168,7 +166,7 @@ export async function runTests(run: TestRun): Promise<VerificationOutcome> {
     const after = sourceFingerprint(root, run.playwrightArguments);
     await writeFile(
       join(run.directory, "source-check.json"),
-      jsonTools.jsonString(
+      JSON.stringify(
         { atStart: before, atEnd: after, changedDuringRun: before !== after },
         null,
         2,
@@ -231,15 +229,15 @@ async function collectOrphanedContainers(signal: AbortSignal): Promise<OrphanCol
     problems.push(`Test containers could not be listed: ${describe(error)}`);
   }
   for (const container of containers) {
-    if (!EffectString.startsWith(container.name, "lineupkeep-test-")) {
+    if (!container.name.startsWith("lineupkeep-test-")) {
       continue;
     }
     try {
       const databaseName =
         container.kind === "test-web"
-          ? EffectString.slice(container.name, 0, -"-web".length)
+          ? container.name.slice(0, -"-web".length)
           : container.kind === "test-hosted-browser"
-            ? EffectString.slice(container.name, 0, -"-hosted-browser".length)
+            ? container.name.slice(0, -"-hosted-browser".length)
             : container.name;
       if (await isOrphaned(container.lockDirectory, databaseName)) {
         await removeOwnedContainer(

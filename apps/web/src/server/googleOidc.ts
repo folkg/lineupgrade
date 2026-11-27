@@ -1,7 +1,6 @@
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
 import { Clock, Effect, Option, Schema } from "effect";
 import { String as EffectString } from "effect";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { HttpClient } from "effect/http";
 
 const googleJwksUrl = "https://www.googleapis.com/oauth2/v3/certs";
 const defaultJwksTtlMillis = 5 * 60_000;
@@ -70,16 +69,26 @@ class GoogleOidcCryptoError extends Schema.TaggedError<
   cause: Schema.Unknown,
 }) {}
 
+export function createGoogleOidcVerifier(options: {
+  readonly loadJwks: () => Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError>;
+}): (input: GoogleOidcInput) => Effect.Effect<GoogleOidcResult>;
 export function createGoogleOidcVerifier(options?: {
   readonly loadJwks?: () => Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError>;
-}): (input: GoogleOidcInput) => Effect.Effect<GoogleOidcResult> {
-  const loadJwks = options?.loadJwks ?? fetchGoogleJwks;
+}): (input: GoogleOidcInput) => Effect.Effect<GoogleOidcResult, never, HttpClient.HttpClient>;
+export function createGoogleOidcVerifier(options?: {
+  readonly loadJwks?: () => Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError>;
+}): (input: GoogleOidcInput) => Effect.Effect<GoogleOidcResult, never, HttpClient.HttpClient> {
+  const loadJwks: () => Effect.Effect<
+    LoadedGoogleJwks,
+    GoogleOidcJwksError,
+    HttpClient.HttpClient
+  > = options?.loadJwks ?? fetchGoogleJwks;
   let cache: CachedJwks | undefined;
 
   const findKey = (
     kid: string,
     nowMillis: number,
-  ): Effect.Effect<GoogleJwk | undefined, GoogleOidcJwksError> =>
+  ): Effect.Effect<GoogleJwk | undefined, GoogleOidcJwksError, HttpClient.HttpClient> =>
     Effect.gen(function* () {
       if (cache !== undefined && cache.expiresAtMillis > nowMillis) {
         const hit = findKeyById(cache.keys, kid);
@@ -93,7 +102,7 @@ export function createGoogleOidcVerifier(options?: {
       return findKeyById(loaded.keys, kid);
     });
 
-  return (input: GoogleOidcInput): Effect.Effect<GoogleOidcResult> =>
+  return (input: GoogleOidcInput): Effect.Effect<GoogleOidcResult, never, HttpClient.HttpClient> =>
     Effect.gen(function* () {
       const token = parseBearerToken(input.authorizationHeader);
       if (token === undefined) {
@@ -171,7 +180,11 @@ export function createGoogleOidcVerifier(options?: {
     });
 }
 
-function fetchGoogleJwks(): Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError> {
+function fetchGoogleJwks(): Effect.Effect<
+  LoadedGoogleJwks,
+  GoogleOidcJwksError,
+  HttpClient.HttpClient
+> {
   return Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
     const response = yield* client.get(googleJwksUrl);
@@ -187,7 +200,6 @@ function fetchGoogleJwks(): Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError>
     const maxAgeMillis = parseMaxAgeMillis(response.headers["cache-control"] ?? null);
     return maxAgeMillis === undefined ? { keys: parsed.keys } : { keys: parsed.keys, maxAgeMillis };
   }).pipe(
-    layerTools.provide(FetchHttpClient.layer),
     Effect.mapError((cause) =>
       Schema.is(GoogleOidcJwksError)(cause) ? cause : GoogleOidcJwksError.make({ cause }),
     ),

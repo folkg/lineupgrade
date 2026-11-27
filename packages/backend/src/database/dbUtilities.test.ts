@@ -1,6 +1,5 @@
 import { PgliteClient } from "@effect/sql-pglite";
 import { it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { eq } from "drizzle-orm";
 import * as EffectDrizzle from "drizzle-orm/effect-pglite";
 import {
@@ -16,8 +15,6 @@ import {
 import { Array as EffectArray, Effect, Exit, Schema } from "effect";
 import { Order as EffectOrder } from "effect";
 import { expect, expectTypeOf } from "vitest";
-
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { maxInsertRows, mutateRows, unnestRows } from "./dbUtilities.ts";
 
@@ -123,9 +120,7 @@ it.effect(
       );
       expect(rejected).toBeInstanceOf(PlanRejected);
       const yielded1 = yield* db.select().from(entities);
-      expect(
-        sortWithComparator(yielded1, (a, b) => EffectString.localeCompare(a.key, b.key)),
-      ).toEqual([
+      expect(sortWithComparator(yielded1, (a, b) => a.key.localeCompare(b.key))).toEqual([
         { key: "a", count: "1", owner: "mine" },
         { key: "b", count: "20", owner: "mine" },
         { key: "c", count: "3", owner: "theirs" },
@@ -160,7 +155,7 @@ it.effect(
       );
       expect(Exit.isFailure(changedKey)).toBe(true);
       expect(String(changedKey)).toContain("preserve every locked primary key");
-    }).pipe(layerTools.provide(PgliteClient.layer())),
+    }).pipe(Effect.provide(PgliteClient.layer())),
 );
 
 it.effect("rejects composite primary keys with a constructive remedy before querying", () =>
@@ -183,7 +178,7 @@ it.effect("rejects composite primary keys with a constructive remedy before quer
     expect(Exit.isFailure(result)).toBe(true);
     expect(String(result)).toContain("single-column primary key");
     expect(String(result)).toContain("dedicated set-based mutation");
-  }).pipe(layerTools.provide(PgliteClient.layer())),
+  }).pipe(Effect.provide(PgliteClient.layer())),
 );
 
 class PlanRejected extends Schema.TaggedError<PlanRejected, { readonly brand: unique symbol }>()(

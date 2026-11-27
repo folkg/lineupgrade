@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Duration, Effect, Option, Redacted, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption, Order as EffectOrder } from "effect";
@@ -73,7 +72,6 @@ import type {
 import type { ProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { describeStatWindow, statWindowDays } from "#contexts/connections/StatWindow.ts";
-import jsonTools from "#runtime/JsonText.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 import { scoreYahooRoster, yahooCapabilities } from "./YahooLineup.ts";
@@ -1217,7 +1215,7 @@ function reportSchemaMismatch(field: string | undefined): Effect.Effect<void> {
 }
 
 function providerLeagueKey(teamKey: string): string {
-  return EffectString.slice(teamKey, 0, EffectString.lastIndexOf(teamKey, ".t."));
+  return teamKey.slice(0, teamKey.lastIndexOf(".t."));
 }
 
 const teamPagePath = {
@@ -1235,21 +1233,17 @@ function teamProviderUrl(
   if (payloadUrl !== undefined) {
     return payloadUrl;
   }
-  const leagueId = EffectString.slice(
-    team.teamKey,
-    EffectString.indexOf(team.teamKey, ".l.") + ".l.".length,
-    EffectString.lastIndexOf(team.teamKey, ".t."),
+  const leagueId = team.teamKey.slice(
+    team.teamKey.indexOf(".l.") + ".l.".length,
+    team.teamKey.lastIndexOf(".t."),
   );
-  const teamId = EffectString.slice(
-    team.teamKey,
-    EffectString.lastIndexOf(team.teamKey, ".t.") + ".t.".length,
-  );
+  const teamId = team.teamKey.slice(team.teamKey.lastIndexOf(".t.") + ".t.".length);
   const sport = leagueSport[league];
   return `https://${reviewHosts[sport]}/${teamPagePath[sport]}/${leagueId}/${teamId}`;
 }
 
 function httpsUrl(value: string | undefined): string | undefined {
-  if (value === undefined || EffectString.trim(value).length === 0) {
+  if (value === undefined || value.trim().length === 0) {
     return undefined;
   }
   try {
@@ -1427,7 +1421,7 @@ function declaredRosterCoverage(
   }
   return ProviderOperationUnsupported.make({
     operation: "read_league",
-    reason: `The league declares weekly deadline ${jsonTools.jsonString(deadline)} and editable period ${jsonTools.jsonString(settings.editKey ?? null)}. Neither identifies a weekly or daily roster cadence, so this league's lineup period cannot be resolved.`,
+    reason: `The league declares weekly deadline ${JSON.stringify(deadline)} and editable period ${JSON.stringify(settings.editKey ?? null)}. Neither identifies a weekly or daily roster cadence, so this league's lineup period cannot be resolved.`,
   });
 }
 
@@ -2397,7 +2391,7 @@ function incompleteTransaction(
 }
 
 function playerLabel(player: ProviderTransaction["players"][number]): string {
-  return player.name === undefined ? "a player" : `player ${jsonTools.jsonString(player.name)}`;
+  return player.name === undefined ? "a player" : `player ${JSON.stringify(player.name)}`;
 }
 
 function reviewBase(url: string, sport: FantasySport, leagueId: string): URL {
@@ -2412,10 +2406,7 @@ function reviewBase(url: string, sport: FantasySport, leagueId: string): URL {
   ) {
     throw new Error("Yahoo review base escaped its fixed host");
   }
-  const segments = EffectArray.filter(
-    EffectString.split(parsed.pathname, "/"),
-    (segment) => segment !== "",
-  );
+  const segments = EffectArray.filter(parsed.pathname.split("/"), (segment) => segment !== "");
   if (
     segments.length !== 2 ||
     segments[1] !== leagueId ||
@@ -2522,7 +2513,7 @@ function ValidSearchQuery(
   if (value === undefined) {
     return Effect.as(Effect.void, undefined);
   }
-  const trimmed = EffectString.trim(value);
+  const trimmed = value.trim();
   return trimmed.length === 0 || trimmed.length > 80
     ? ProviderResponseInvalid.make({ operation: "search_players" })
     : Effect.succeed(trimmed);

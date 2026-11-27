@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { ConfigProvider, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -7,8 +6,7 @@ import { TestClock } from "effect/testing";
 
 import { LineupRunId, LineupId } from "#contexts/connections/LineupRun.ts";
 import { LineupDelivery } from "#contexts/connections/LineupWork.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
-import { requestContextLayer } from "#runtime/RequestContext.ts";
+import { RequestContext } from "#runtime/RequestContext.ts";
 
 import { LineupDeliveryCloudTasks } from "./LineupDeliveryCloudTasks.ts";
 
@@ -25,12 +23,10 @@ it.effect("enqueues deterministic Cloud Tasks deliveries with no credentials", (
     assert.deepStrictEqual(secondOutcome, [{ delivery: deliveryId, status: "enqueued" }]);
     assert.strictEqual(requests.length, 3);
     const metadataRequests = EffectArray.filter(requests, (request) =>
-      EffectString.includes(request.url, "metadata.google.internal"),
+      request.url.includes("metadata.google.internal"),
     );
     assert.strictEqual(metadataRequests.length, 1);
-    const tasks = EffectArray.filter(requests, (request) =>
-      EffectString.endsWith(request.url, "/tasks"),
-    );
+    const tasks = EffectArray.filter(requests, (request) => request.url.endsWith("/tasks"));
     assert.strictEqual(tasks.length, 2);
     const first = tasks[0];
     if (first === undefined) {
@@ -52,7 +48,7 @@ it.effect("enqueues deterministic Cloud Tasks deliveries with no credentials", (
     assert.notInclude(body, "cookie");
     assert.notInclude(body, "session");
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       LineupDeliveryCloudTasks.pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient)(sink)),
         Layer.provide(
@@ -80,7 +76,7 @@ it.effect("retries a task that could not be created before reporting the deliver
     assert.deepStrictEqual(outcomes, [{ delivery: deliveryId, status: "enqueued" }]);
     assert.strictEqual(taskAttempts, 2);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       LineupDeliveryCloudTasks.pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient)(retryingSink)),
         Layer.provide(
@@ -100,7 +96,7 @@ it.effect("retries a task that could not be created before reporting the deliver
 const requests: Array<{ readonly url: string; readonly body: unknown }> = [];
 let taskAttempts = 0;
 const retryingSink = HttpClient.make((request) => {
-  if (EffectString.includes(request.url, "metadata.google.internal")) {
+  if (request.url.includes("metadata.google.internal")) {
     return Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
@@ -117,7 +113,7 @@ const retryingSink = HttpClient.make((request) => {
 });
 const sink = HttpClient.make((request) => {
   requests.push({ url: request.url, body: request.body });
-  if (EffectString.includes(request.url, "metadata.google.internal")) {
+  if (request.url.includes("metadata.google.internal")) {
     return Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
@@ -129,9 +125,7 @@ const sink = HttpClient.make((request) => {
     );
   }
   const status =
-    EffectArray.filter(requests, (entry) => EffectString.endsWith(entry.url, "/tasks")).length === 1
-      ? 409
-      : 200;
+    EffectArray.filter(requests, (entry) => entry.url.endsWith("/tasks")).length === 1 ? 409 : 200;
   return Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}", { status })));
 });
 
@@ -176,7 +170,7 @@ it.effect("uses distinct task names across attempts and repair dedupe keys", () 
   const recorded: Array<{ readonly url: string; readonly body: unknown }> = [];
   const client = HttpClient.make((request) => {
     recorded.push({ url: request.url, body: request.body });
-    if (EffectString.includes(request.url, "metadata.google.internal")) {
+    if (request.url.includes("metadata.google.internal")) {
       return Effect.succeed(
         HttpClientResponse.fromWeb(
           request,
@@ -200,9 +194,7 @@ it.effect("uses distinct task names across attempts and repair dedupe keys", () 
       { delivery: deliveryId, runs: [runId], attempt: 1, dedupeKey: "repair-42" },
     ]);
 
-    const taskRequests = EffectArray.filter(recorded, (entry) =>
-      EffectString.endsWith(entry.url, "/tasks"),
-    );
+    const taskRequests = EffectArray.filter(recorded, (entry) => entry.url.endsWith("/tasks"));
     assert.strictEqual(taskRequests.length, 2);
     const secondAttempt = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(
       someBody(EffectArray.getUnsafe(taskRequests, 0)),
@@ -219,7 +211,7 @@ it.effect("uses distinct task names across attempts and repair dedupe keys", () 
       "projects/p/locations/us-central1/queues/lineup/tasks/deliveries-018f79ea-7d86-7c18-9b4a-8b4d0c9164a3-repair-42",
     );
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       LineupDeliveryCloudTasks.pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
         Layer.provide(cloudTasksConfigLayer),
@@ -233,7 +225,7 @@ it.effect("caches metadata tokens across expiry and refreshes after 401 response
   let forceUnauthorized = false;
   const authHeaders: Array<string | undefined> = [];
   const client = HttpClient.make((request) => {
-    if (EffectString.includes(request.url, "metadata.google.internal")) {
+    if (request.url.includes("metadata.google.internal")) {
       tokenSequence += 1;
       return Effect.succeed(
         HttpClientResponse.fromWeb(
@@ -282,7 +274,7 @@ it.effect("caches metadata tokens across expiry and refreshes after 401 response
       "Bearer token-3",
     ]);
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       LineupDeliveryCloudTasks.pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
         Layer.provide(cloudTasksConfigLayer),
@@ -294,7 +286,7 @@ it.effect("caches metadata tokens across expiry and refreshes after 401 response
 it.effect("reports per-delivery outcomes without failing healthy deliveries in the batch", () => {
   const client = HttpClient.make((request) =>
     Effect.gen(function* () {
-      if (EffectString.includes(request.url, "metadata.google.internal")) {
+      if (request.url.includes("metadata.google.internal")) {
         return HttpClientResponse.fromWeb(
           request,
           new Response('{"access_token":"metadata-token"}', {
@@ -305,7 +297,7 @@ it.effect("reports per-delivery outcomes without failing healthy deliveries in t
       }
       const body = someBody(request);
       const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(body);
-      const status = EffectString.includes(decoded.task.name, "64a4") ? 400 : 200;
+      const status = decoded.task.name.includes("64a4") ? 400 : 200;
       return HttpClientResponse.fromWeb(request, new Response("{}", { status }));
     }).pipe(Effect.orDie),
   );
@@ -329,7 +321,7 @@ it.effect("reports per-delivery outcomes without failing healthy deliveries in t
       assert.strictEqual(outcomes[1].error.reason, "rejected");
     }
   }).pipe(
-    layerTools.provide(
+    Effect.provide(
       LineupDeliveryCloudTasks.pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
         Layer.provide(cloudTasksConfigLayer),
@@ -344,7 +336,7 @@ it.effect(
     const captured: Array<{ readonly url: string; readonly body: unknown }> = [];
     const client = HttpClient.make((request) => {
       captured.push({ url: request.url, body: request.body });
-      if (EffectString.includes(request.url, "metadata.google.internal")) {
+      if (request.url.includes("metadata.google.internal")) {
         return Effect.succeed(
           HttpClientResponse.fromWeb(
             request,
@@ -369,9 +361,7 @@ it.effect(
 
       const outcomes = yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
       assert.deepStrictEqual(outcomes, [{ delivery: deliveryId, status: "enqueued" }]);
-      const taskRequest = EffectArray.findFirst(captured, (entry) =>
-        EffectString.endsWith(entry.url, "/tasks"),
-      );
+      const taskRequest = EffectArray.findFirst(captured, (entry) => entry.url.endsWith("/tasks"));
       if (taskRequest._tag !== "Some") {
         assert.fail("Expected Cloud Tasks creation request");
         return;
@@ -387,30 +377,28 @@ it.effect(
         "https://worker.example.run.app",
       );
     }).pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          LineupDeliveryCloudTasks.pipe(
-            Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
-            Layer.provide(
-              ConfigProvider.layer(
-                ConfigProvider.fromUnknown({
-                  LINEUP_CLOUD_TASKS_QUEUE: "projects/p/locations/us-central1/queues/lineup",
-                  LINEUP_QUEUE_SERVICE_ACCOUNT: "queue@example.test",
-                }),
-              ),
+      Effect.provide([
+        LineupDeliveryCloudTasks.pipe(
+          Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
+          Layer.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromUnknown({
+                LINEUP_CLOUD_TASKS_QUEUE: "projects/p/locations/us-central1/queues/lineup",
+                LINEUP_QUEUE_SERVICE_ACCOUNT: "queue@example.test",
+              }),
             ),
           ),
-          requestContextLayer({
-            request: new Request("http://127.0.0.1:8080/api/internal/lineup-worker", {
-              headers: {
-                "x-forwarded-proto": "https",
-                "x-forwarded-host": "worker.example.run.app",
-              },
-            }),
-            requestId: "worker-origin-test",
-          }),
         ),
-      ),
+        Layer.succeed(RequestContext)({
+          request: new Request("http://127.0.0.1:8080/api/internal/lineup-worker", {
+            headers: {
+              "x-forwarded-proto": "https",
+              "x-forwarded-host": "worker.example.run.app",
+            },
+          }),
+          requestId: "worker-origin-test",
+        }),
+      ]),
     );
   },
 );

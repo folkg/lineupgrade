@@ -2,8 +2,6 @@ import { assert, it } from "@effect/vitest";
 import { DateTime, Effect, Layer } from "effect";
 import { Array as EffectArray } from "effect";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { AccountRetention } from "./AccountRetention.ts";
 import { AccountRetentionLive } from "./internal/AccountRetentionLive.ts";
 import { AccountRetentionRepository } from "./internal/AccountRetentionRepository.ts";
@@ -61,7 +59,7 @@ it.effect(
         "client-fresh",
         "client-token-authorized",
       ]);
-    }).pipe(layerTools.provide(AccountRetentionTestLayer)),
+    }).pipe(Effect.provide(AccountRetentionTestLayer)),
   30_000,
 );
 
@@ -91,7 +89,7 @@ it.effect(
         EffectArray.map(remaining, (row) => row.clientId),
         ["client-used"],
       );
-    }).pipe(layerTools.provide(AccountRetentionTestLayer)),
+    }).pipe(Effect.provide(AccountRetentionTestLayer)),
   30_000,
 );
 
@@ -145,7 +143,7 @@ it.effect(
         EffectArray.map(codes, (row) => row.id),
         ["live-code"],
       );
-    }).pipe(layerTools.provide(AccountRetentionTestLayer)),
+    }).pipe(Effect.provide(AccountRetentionTestLayer)),
   30_000,
 );
 

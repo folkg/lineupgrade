@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { cruise } from "dependency-cruiser";
 import extractDepcruiseOptions from "dependency-cruiser/config-utl/extract-depcruise-options";
 import { Array as EffectArray } from "effect";
@@ -191,7 +190,7 @@ function createFixture(files: Readonly<Record<string, string>>): string {
     );
     writeFileSync(
       join(fixture, "tsconfig.json"),
-      jsonTools.jsonString({
+      JSON.stringify({
         compilerOptions: {
           target: "ESNext",
           jsx: "preserve",

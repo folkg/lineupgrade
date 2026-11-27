@@ -4,8 +4,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Array as EffectArray, Option as EffectOption } from "effect";
 import { chromium } from "playwright";
 
@@ -31,7 +29,7 @@ if (
 const idleMinutes = readIdleMinutes(process.env["COLD_START_IDLE_MINUTES"]);
 const output = join(
   ".artifacts/cold-start",
-  `${EffectString.replaceAll(new Date().toISOString(), ":", "-")}-${label}`,
+  `${new Date().toISOString().replaceAll(":", "-")}-${label}`,
 );
 await mkdir(output, { recursive: true });
 
@@ -64,7 +62,7 @@ try {
       }
       const cold: Sample = { ...sample, ...timeline };
       samples.push(cold);
-      console.log(jsonTools.jsonString(cold));
+      console.log(JSON.stringify(cold));
       break;
     }
   }
@@ -73,7 +71,7 @@ try {
 }
 await writeFile(
   join(output, "samples.json"),
-  `${jsonTools.jsonString({ label, origin, revision, samples }, null, 2)}\n`,
+  `${JSON.stringify({ label, origin, revision, samples }, null, 2)}\n`,
 );
 console.log(`Recorded ${samples.length} cold samples in ${output}`);
 
@@ -188,7 +186,7 @@ async function lastServiceRequestAt(): Promise<number | undefined> {
     "--format=value(timestamp)",
     "--freshness=6h",
   ]);
-  const timestamp = EffectString.trim(stdout);
+  const timestamp = stdout.trim();
   return timestamp === "" ? undefined : new Date(timestamp).getTime();
 }
 
@@ -232,7 +230,7 @@ async function lifecycleEntries(): Promise<ReadonlyArray<LifecycleEntry>> {
     "--format=json",
     "--freshness=1h",
   ]);
-  const parsed: unknown = jsonTools.jsonValue(stdout === "" ? "[]" : stdout);
+  const parsed: unknown = JSON.parse(stdout === "" ? "[]" : stdout);
   if (!EffectArray.isArray(parsed)) {
     return [];
   }
@@ -255,16 +253,16 @@ function readLifecycleEntry(value: unknown): LifecycleEntry[] {
     return [];
   }
   const at = new Date(timestamp).getTime();
-  if (typeof text === "string" && EffectString.includes(text, "Starting new instance")) {
+  if (typeof text === "string" && text.includes("Starting new instance")) {
     return [{ kind: "start", instance: instanceId, at, durationMs: null }];
   }
-  if (typeof text === "string" && EffectString.includes(text, "Listening on")) {
+  if (typeof text === "string" && text.includes("Listening on")) {
     return [{ kind: "listen", instance: instanceId, at, durationMs: null }];
   }
-  if (typeof text === "string" && EffectString.includes(text, "STARTUP HTTP probe succeeded")) {
+  if (typeof text === "string" && text.includes("STARTUP HTTP probe succeeded")) {
     return [{ kind: "ready", instance: instanceId, at, durationMs: null }];
   }
-  if (typeof message === "string" && EffectString.startsWith(message, "GET / ok")) {
+  if (typeof message === "string" && message.startsWith("GET / ok")) {
     const duration = /ok (\d+(?:\.\d+)?)ms/u.exec(message)?.[1];
     return [
       {
@@ -330,9 +328,7 @@ function readIdleMinutes(value: string | undefined): number {
 }
 
 function routeName(route: string): string {
-  return route === "/"
-    ? "landing"
-    : EffectString.replaceAll(EffectString.replace(route, /^\//u, ""), /[^a-z0-9]+/giu, "-");
+  return route === "/" ? "landing" : route.replace(/^\//u, "").replaceAll(/[^a-z0-9]+/giu, "-");
 }
 
 type BrowserFrame = {

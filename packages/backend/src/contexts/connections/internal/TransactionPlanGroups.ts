@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 
@@ -56,7 +55,7 @@ export function planGroupReads(input: PlanGroupInput): ReadonlyArray<Transaction
     ).sort(
       (left, right) =>
         positionOf(firstMember(left.members)) - positionOf(firstMember(right.members)) ||
-        EffectString.localeCompare(left.group, right.group),
+        left.group.localeCompare(right.group),
     ),
     (entry) => groupReadOf(entry.group, entry.members, input.steps),
   );
@@ -420,7 +419,7 @@ function sortMembers(
     (left, right) =>
       positionOf(left) - positionOf(right) ||
       left.move.position - right.move.position ||
-      EffectString.localeCompare(left.move.id, right.move.id),
+      left.move.id.localeCompare(right.move.id),
   );
 }
 

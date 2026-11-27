@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Digest } from "effect/crypto";
 import { Hex } from "effect/encoding";
@@ -30,9 +29,6 @@ export const signInCodeQuotaKeyFor: {
     email: string,
   ): Effect.Effect<string, AuthenticationUnavailable> =>
     digest
-      .digest(
-        Digest.sha256,
-        new TextEncoder().encode(EffectString.toLowerCase(EffectString.trim(email))),
-      )
+      .digest(Digest.sha256, new TextEncoder().encode(email.trim().toLowerCase()))
       .pipe(Effect.map((bytes) => `email:${Hex.encode(bytes)}`)),
 );

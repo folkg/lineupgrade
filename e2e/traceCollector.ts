@@ -2,7 +2,6 @@ import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -38,7 +37,7 @@ const server = createServer((request, response) => {
       appendFileSync(
         evidence,
         EffectArray.join(
-          EffectArray.map(received, (span) => `${jsonTools.jsonString(span)}\n`),
+          EffectArray.map(received, (span) => `${JSON.stringify(span)}\n`),
           "",
         ),
       );
@@ -49,9 +48,7 @@ const server = createServer((request, response) => {
   if (request.method === "GET" && url.pathname === "/spans") {
     const trace = url.searchParams.get("trace");
     const inTrace = EffectArray.filter(spans, (span) => span.traceId === trace);
-    response
-      .writeHead(200, { "content-type": "application/json" })
-      .end(jsonTools.jsonString(inTrace));
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(inTrace));
     return;
   }
   response.writeHead(request.method === "GET" && url.pathname === "/" ? 200 : 404).end();

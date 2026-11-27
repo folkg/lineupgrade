@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Duration, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
@@ -23,7 +22,6 @@ import {
 import { LineupRuns } from "#contexts/connections/LineupRuns.ts";
 import type { LineupRunsShape } from "#contexts/connections/LineupRuns.ts";
 import { LineupDispatcher } from "#contexts/connections/LineupWork.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 import type { NewLineupRun, RunQuery } from "./LineupRunRepository.ts";
 import { LineupRunRepository } from "./LineupRunRepository.ts";
@@ -183,10 +181,10 @@ function validateTeams(
 
 function canonicalIntent(input: LineupRequestInput): string {
   const teams = EffectArray.map(
-    [...input.teams].sort((left, right) => EffectString.localeCompare(left.team, right.team)),
+    [...input.teams].sort((left, right) => left.team.localeCompare(right.team)),
     (team) => ({ team: team.team, period: team.period }),
   );
-  return jsonTools.jsonString({ teams });
+  return JSON.stringify({ teams });
 }
 
 function mapRepositoryError<A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, LineupError> {

@@ -7,11 +7,7 @@ import {
   AccountExportDocument,
   AccountExportPersistenceFailed,
 } from "@lineupkeep/backend/privacy/AccountExport";
-import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
-import {
-  makeRequestContext,
-  requestContextLayer,
-} from "@lineupkeep/backend/runtime/RequestContext";
+import { RequestContext, makeRequestContext } from "@lineupkeep/backend/runtime/RequestContext";
 import { Duration, Effect, Layer, Schema } from "effect";
 
 import { exportAccountData } from "./accountExport.ts";
@@ -37,13 +33,11 @@ it.effect("refuses to export for an anonymous request", () =>
   Effect.gen(function* () {
     const context = yield* makeRequestContext(request);
     const response = yield* exportAccountData.pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          authenticationLayer(undefined),
-          exportLayer(() => Effect.succeed(document)),
-          requestContextLayer(context),
-        ),
-      ),
+      Effect.provide([
+        authenticationLayer(undefined),
+        exportLayer(() => Effect.succeed(document)),
+        Layer.succeed(RequestContext)(context),
+      ]),
     );
 
     assert.strictEqual(response.status, 401);
@@ -57,18 +51,16 @@ it.effect("returns the owner's export as a JSON attachment", () =>
     const context = yield* makeRequestContext(request);
     const owners: Array<string> = [];
     const response = yield* exportAccountData.pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          authenticationLayer(session),
-          exportLayer((owner) =>
-            Effect.sync(() => {
-              owners.push(owner);
-              return document;
-            }),
-          ),
-          requestContextLayer(context),
+      Effect.provide([
+        authenticationLayer(session),
+        exportLayer((owner) =>
+          Effect.sync(() => {
+            owners.push(owner);
+            return document;
+          }),
         ),
-      ),
+        Layer.succeed(RequestContext)(context),
+      ]),
     );
 
     assert.strictEqual(response.status, 200);
@@ -88,15 +80,13 @@ it.effect("answers with a readable refusal when the export cannot be prepared", 
   Effect.gen(function* () {
     const context = yield* makeRequestContext(request);
     const response = yield* exportAccountData.pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          authenticationLayer(session),
-          exportLayer(() =>
-            AccountExportPersistenceFailed.make({ cause: new Error("database unavailable") }),
-          ),
-          requestContextLayer(context),
+      Effect.provide([
+        authenticationLayer(session),
+        exportLayer(() =>
+          AccountExportPersistenceFailed.make({ cause: new Error("database unavailable") }),
         ),
-      ),
+        Layer.succeed(RequestContext)(context),
+      ]),
     );
 
     assert.strictEqual(response.status, 503);

@@ -1,7 +1,6 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { EffectString } from "@lineupkeep/collections";
 import { betterAuth } from "better-auth/minimal";
 import { jwt } from "better-auth/plugins/jwt";
 import { eq, isNotNull } from "drizzle-orm";
@@ -30,8 +29,6 @@ import { EmailDelivery, EmailDeliveryFailed } from "#email/EmailDelivery.ts";
 import { EmailDeliveryTest, EmailOutbox } from "#email/internal/EmailDeliveryTest.ts";
 import { advertisedScopes, resourceScopes } from "#runtime/ApplicationScopes.ts";
 import { BackgroundWork } from "#runtime/BackgroundWork.ts";
-import jsonTools from "#runtime/JsonText.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 import { publicInternetProcess } from "#runtime/public-internet/transport/node/PublicInternetProcess.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
@@ -64,7 +61,7 @@ it.effect(
 
       assert.strictEqual(session, undefined);
       assert.deepStrictEqual(statements, []);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -80,7 +77,7 @@ it.effect(
         "client_id=",
         "client_id=not%20a%20url&sig=forged",
         "client_id=http%3A%2F%2Fclient.test%2Fmeta&sig=forged",
-        `client_id=${EffectString.repeat("a", 129)}&sig=forged`,
+        `client_id=${"a".repeat(129)}&sig=forged`,
       ]) {
         const yielded1 = yield* adapter.getConsentRequest(new Headers(), query);
         assert.deepStrictEqual(yielded1, {
@@ -88,7 +85,7 @@ it.effect(
         });
       }
       assert.deepStrictEqual(statements, []);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -97,8 +94,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const first = yield* BetterAuthAdapter;
-      const second = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
-      const third = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
+      const second = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
+      const third = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
 
       const replies = yield* Effect.all(
         [
@@ -113,7 +110,7 @@ it.effect(
         EffectArray.map(replies, (response) => response.status),
         [200, 200, 200],
       );
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -124,7 +121,7 @@ it.effect(
       const { AUTH_CLIENT_IP_HEADERS: _omitted, ...withoutClientAddress } = baseConfig;
       const layer = adapterLayer({ ...withoutClientAddress, APP_ENV: "production" });
 
-      const exit = yield* Effect.exit(layerTools.provideLayer(BetterAuthAdapter, layer));
+      const exit = yield* Effect.exit(Effect.provide(BetterAuthAdapter, layer));
 
       assert.isTrue(Exit.isFailure(exit));
       assert.include(String(Exit.isFailure(exit) ? exit.cause : ""), "AUTH_CLIENT_IP_HEADERS");
@@ -156,7 +153,7 @@ it.effect(
         })),
         [{ email: "new.reader@example.test", emailVerified: true, name: "" }],
       );
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -182,7 +179,7 @@ it.effect(
 
       const yielded2 = yield* adapter.getSession(headers);
       assert.isUndefined(yielded2);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -202,7 +199,7 @@ it.effect(
       assert.include(message?.text ?? "", "expires in 10 minutes");
       const yielded3 = yield* Effect.promise(() => response.text());
       assert.notInclude(yielded3, code);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -240,7 +237,7 @@ it.effect(
         { status: 400, code: "INVALID_OTP" },
         { status: 403, code: "TOO_MANY_ATTEMPTS" },
       ]);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -269,7 +266,7 @@ it.effect(
       assert.strictEqual(limited.status, 429);
       assert.match(limited.headers.get("X-Retry-After") ?? "", /^\d+$/u);
       assert.strictEqual((yield* outbox.messages).length, 5);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -277,8 +274,8 @@ it.effect(
   "enforces client rate limits recorded in the database shared by instances",
   () =>
     Effect.gen(function* () {
-      const first = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
-      const second = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
+      const first = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
+      const second = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
       const attempt = (
         adapter: typeof first,
       ): Effect.Effect<number, import("#contexts/auth/Auth.ts").AuthenticationUnavailable, never> =>
@@ -297,14 +294,12 @@ it.effect(
       assert.notStrictEqual(statuses[2], 429);
       assert.strictEqual(statuses[3], 429);
     }).pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          AuthDatabaseTest,
-          BackgroundWork.processLifetime,
-          EmailDeliveryTest,
-          publicInternetProcess,
-        ),
-      ),
+      Effect.provide([
+        AuthDatabaseTest,
+        BackgroundWork.processLifetime,
+        EmailDeliveryTest,
+        publicInternetProcess,
+      ]),
     ),
   databaseTestTimeout,
 );
@@ -322,7 +317,7 @@ it.effect(
         status: 503,
         code: "EMAIL_UNAVAILABLE",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, unavailableEmail))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, unavailableEmail))),
   databaseTestTimeout,
 );
 
@@ -339,7 +334,7 @@ it.effect(
         status: 422,
         code: "EMAIL_RECIPIENT_NOT_ALLOWED",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, senderRefusedEmail))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, senderRefusedEmail))),
   databaseTestTimeout,
 );
 
@@ -368,7 +363,7 @@ it.effect(
         status: 400,
         code: "EMAIL_PASSWORD_DISABLED",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -376,15 +371,9 @@ it.effect(
   "offers Google sign-in only when its credentials are configured",
   () =>
     Effect.gen(function* () {
-      const withoutGoogle = yield* layerTools.provideLayer(
-        BetterAuthAdapter,
-        adapterLayer(baseConfig),
-      );
+      const withoutGoogle = yield* Effect.provide(BetterAuthAdapter, adapterLayer(baseConfig));
 
-      const withGoogle = yield* layerTools.provideLayer(
-        BetterAuthAdapter,
-        adapterLayer(googleConfig),
-      );
+      const withGoogle = yield* Effect.provide(BetterAuthAdapter, adapterLayer(googleConfig));
 
       assert.deepStrictEqual(withoutGoogle.signInMethods, { google: false });
       assert.deepStrictEqual(withGoogle.signInMethods, { google: true });
@@ -412,7 +401,7 @@ it.effect(
       );
       assert.strictEqual(authorization.searchParams.get("scope"), "email profile openid");
       assert.strictEqual(authorization.searchParams.get("prompt"), "select_account");
-    }).pipe(layerTools.provide(adapterLayer(googleConfig))),
+    }).pipe(Effect.provide(adapterLayer(googleConfig))),
   databaseTestTimeout,
 );
 
@@ -459,15 +448,10 @@ it.effect(
       const hash = yield* Effect.promise(() =>
         crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
       );
-      const challenge = EffectString.replaceAll(
-        EffectString.replaceAll(
-          EffectString.replaceAll(btoa(String.fromCharCode(...new Uint8Array(hash))), "+", "-"),
-          "/",
-          "_",
-        ),
-        "=",
-        "",
-      );
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replaceAll("=", "");
       const query = new URLSearchParams({
         response_type: "code",
         client_id: "https://connections-client.test/client.json",
@@ -491,7 +475,7 @@ it.effect(
         authRequest("/sign-in/social", {
           provider: "google",
           callbackURL: "/connections",
-          oauth_query: EffectString.slice(login.search, 1),
+          oauth_query: login.search.slice(1),
         }),
       );
       const destination = new URL(
@@ -541,7 +525,7 @@ it.effect(
         (yield* adapter.getSession(new Headers({ cookie: cookieHeader(returned) })))?.user.email,
         "google-oauth@example.test",
       );
-    }).pipe(layerTools.provide(adapterLayer(googleConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(googleConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -551,7 +535,7 @@ it.effect(
     Effect.gen(function* () {
       const layer = adapterLayer({ ...baseConfig, GOOGLE_CLIENT_ID: "google-client-id" });
 
-      const exit = yield* Effect.exit(layerTools.provideLayer(BetterAuthAdapter, layer));
+      const exit = yield* Effect.exit(Effect.provide(BetterAuthAdapter, layer));
 
       assert.isTrue(Exit.isFailure(exit));
       assert.include(String(Exit.isFailure(exit) ? exit.cause : ""), "GOOGLE_CLIENT_SECRET");
@@ -641,7 +625,7 @@ it.effect(
       assert.deepStrictEqual(yielded13, {
         status: "invalid",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -650,15 +634,15 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const database = yield* AuthDatabase;
-      const first = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
-      const second = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
+      const first = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
+      const second = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
       const query = new URLSearchParams({
         response_type: "code",
         client_id: "https://connections-client.test/client.json",
         redirect_uri: "http://127.0.0.1:19999/callback",
         scope: "connections:read",
         resource: "http://localhost:5173/mcp",
-        code_challenge: EffectString.repeat("a", 43),
+        code_challenge: "a".repeat(43),
         code_challenge_method: "S256",
       });
 
@@ -697,14 +681,12 @@ it.effect(
       );
       assert.strictEqual(metadataClients.length, 1);
     }).pipe(
-      layerTools.provide(
-        Layer.mergeAll(
-          AuthDatabaseTest,
-          BackgroundWork.processLifetime,
-          EmailDeliveryTest,
-          testMetadata,
-        ),
-      ),
+      Effect.provide([
+        AuthDatabaseTest,
+        BackgroundWork.processLifetime,
+        EmailDeliveryTest,
+        testMetadata,
+      ]),
     ),
   databaseTestTimeout,
 );
@@ -725,9 +707,7 @@ it.effect(
           "Metadata document fetch was refused: redirects are not followed by policy",
       });
     }).pipe(
-      layerTools.provide(
-        adapterLayer(baseConfig, EmailDeliveryTest, redirectingMetadata, testScopes),
-      ),
+      Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, redirectingMetadata, testScopes)),
     ),
   databaseTestTimeout,
 );
@@ -747,9 +727,7 @@ it.effect(
         error_description: "Failed to fetch metadata document (network error)",
       });
     }).pipe(
-      layerTools.provide(
-        adapterLayer(baseConfig, EmailDeliveryTest, unreachableMetadata, testScopes),
-      ),
+      Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, unreachableMetadata, testScopes)),
     ),
   databaseTestTimeout,
 );
@@ -795,7 +773,7 @@ it.effect(
         assert.notInclude(protectedResource.scopes_supported, retired);
       }
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(baseConfig, EmailDeliveryTest, publicInternetProcess, realScopes),
       ),
     ),
@@ -859,7 +837,7 @@ it.effect(
         status: "insufficient_scope",
       });
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(baseConfig, EmailDeliveryTest, publicInternetProcess, realScopes),
       ),
     ),
@@ -913,10 +891,7 @@ it.effect(
         authorization.headers.get("location") ?? "",
         baseConfig.BETTER_AUTH_URL,
       );
-      const consentRequest = yield* adapter.getConsentRequest(
-        headers,
-        EffectString.slice(location.search, 1),
-      );
+      const consentRequest = yield* adapter.getConsentRequest(headers, location.search.slice(1));
       assert.deepStrictEqual(
         consentRequest.status === "valid"
           ? EffectArray.map(consentRequest.scopes, (scope) => scope.name)
@@ -924,7 +899,7 @@ it.effect(
         ["fantasy:read", offlineAccess.name],
       );
 
-      const consent = yield* adapter.consent(headers, EffectString.slice(location.search, 1), true);
+      const consent = yield* adapter.consent(headers, location.search.slice(1), true);
       const yielded23 = yield* adapter.handle(
         new Request("http://localhost:5173/api/auth/oauth2/token", {
           method: "POST",
@@ -954,7 +929,7 @@ it.effect(
         clientName: "Retired scope client",
       });
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(baseConfig, EmailDeliveryTest, publicInternetProcess, realScopes),
       ),
     ),
@@ -991,7 +966,7 @@ it.effect(
       );
       assert.strictEqual(body.error, "temporarily_unavailable");
       assert.include(body.error_description, "100");
-    }).pipe(layerTools.provide(adapterLayer(baseConfig))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig))),
   databaseTestTimeout,
 );
 
@@ -1010,7 +985,7 @@ it.effect(
       const laterScope = { name: "later:read", description: "Read a scope added later." };
       const advertised = [...current, laterScope.name];
 
-      const restarted = yield* layerTools.provideLayer(
+      const restarted = yield* Effect.provide(
         BetterAuthAdapter,
         Layer.fresh(BetterAuthAdapter.layer).pipe(
           Layer.provide(SignInCodeQuotaRepository.layer),
@@ -1026,7 +1001,7 @@ it.effect(
         redirect_uri: "http://127.0.0.1:19999/callback",
         scope: EffectArray.join(advertised, " "),
         resource: mcpResource,
-        code_challenge: EffectString.repeat("a", 43),
+        code_challenge: "a".repeat(43),
         code_challenge_method: "S256",
       });
       const authorization = yield* restarted.handle(
@@ -1044,7 +1019,7 @@ it.effect(
       );
       assert.deepStrictEqual(widened?.scopes, [...advertised, "connections:read"]);
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(baseConfig, EmailDeliveryTest, publicInternetProcess, realScopes),
       ),
     ),
@@ -1092,10 +1067,7 @@ it.effect(
         authorization.headers.get("location") ?? "",
         baseConfig.BETTER_AUTH_URL,
       );
-      const consent = yield* adapter.getConsentRequest(
-        new Headers(),
-        EffectString.slice(location.search, 1),
-      );
+      const consent = yield* adapter.getConsentRequest(new Headers(), location.search.slice(1));
 
       assert.strictEqual(registration.status, 201);
       assert.strictEqual(consent.status, "valid");
@@ -1104,7 +1076,7 @@ it.effect(
         name: "Lineupgrade Support",
         host: "an unverified client",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -1122,15 +1094,10 @@ it.effect(
       const hash = yield* Effect.promise(() =>
         crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
       );
-      const challenge = EffectString.replaceAll(
-        EffectString.replaceAll(
-          EffectString.replaceAll(btoa(String.fromCharCode(...new Uint8Array(hash))), "+", "-"),
-          "/",
-          "_",
-        ),
-        "=",
-        "",
-      );
+      const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replaceAll("=", "");
       const query = new URLSearchParams({
         response_type: "code",
         client_id: "https://connections-client.test/client.json",
@@ -1159,10 +1126,7 @@ it.effect(
         );
       const location = new URL(response.headers.get("location") ?? "", baseConfig.BETTER_AUTH_URL);
 
-      const client = yield* adapter.getConsentRequest(
-        headers,
-        EffectString.slice(location.search, 1),
-      );
+      const client = yield* adapter.getConsentRequest(headers, location.search.slice(1));
       assert.deepStrictEqual(client, {
         status: "valid",
         client: {
@@ -1179,7 +1143,7 @@ it.effect(
           },
         ],
       });
-      const consent = yield* adapter.consent(headers, EffectString.slice(location.search, 1), true);
+      const consent = yield* adapter.consent(headers, location.search.slice(1), true);
       const code = new URL(consent).searchParams.get("code");
       const exchanged = yield* adapter.handle(
         new Request("http://localhost:5173/api/auth/oauth2/token", {
@@ -1305,7 +1269,7 @@ it.effect(
       assert.propertyVal(identity, "userId", signedInUser?.user.id);
       assert.propertyVal(identity, "clientId", "https://connections-client.test/client.json");
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(
           baseConfig,
           EmailDeliveryTest,
@@ -1354,7 +1318,7 @@ it.effect(
         authorization.headers.get("location") ?? "",
         baseConfig.BETTER_AUTH_URL,
       );
-      const consent = yield* adapter.consent(headers, EffectString.slice(location.search, 1), true);
+      const consent = yield* adapter.consent(headers, location.search.slice(1), true);
       const code = new URL(consent).searchParams.get("code") ?? "";
       const yielded33 = yield* adapter.handle(codeExchangeRequest(code, pkceVerifier));
       const credentials = yield* jsonOf(
@@ -1377,7 +1341,7 @@ it.effect(
       assert.strictEqual(storedKeys[0]?.id, jwtHeader(credentials.access_token).kid);
       assert.isAbove(storedKeys[0]?.privateKey.length ?? 0, 0);
 
-      const restarted = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
+      const restarted = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
       const yielded34 = yield* restarted.resolveAccessToken(credentials.access_token, [
         "connections:read",
       ]);
@@ -1424,7 +1388,7 @@ it.effect(
           .set({ expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe(0)) })
           .where(eq(jwks.id, storedKeys[0]?.id ?? "")),
       );
-      const rotatedKeys = yield* layerTools.provideLayer(BetterAuthAdapter, instanceLayer);
+      const rotatedKeys = yield* Effect.provide(BetterAuthAdapter, instanceLayer);
       const yielded38 = yield* rotatedKeys.handle(refreshTokenRequest(refreshed.refresh_token));
       const renewed = yield* jsonOf(
         yielded38,
@@ -1445,7 +1409,7 @@ it.effect(
         "connections:read",
       ]);
       assertAuthenticated(yielded40, { userId: refreshRow.userId });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -1480,7 +1444,7 @@ it.effect(
       assert.propertyVal(yielded42, "status", "authenticated");
     }).pipe(
       Effect.ensuring(Effect.sync(() => vi.useRealTimers())),
-      layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
+      Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
     ),
   databaseTestTimeout,
 );
@@ -1538,7 +1502,7 @@ it.effect(
       assert.notInclude(exported, grant.refreshToken);
       assert.notInclude(exported, rotated.refresh_token);
       assert.notInclude(exported, rotated.access_token);
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -1586,7 +1550,7 @@ it.effect(
         "connections:read",
       ]);
       assert.propertyVal(yielded44, "status", "authenticated");
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -1628,7 +1592,7 @@ it.effect(
       });
     }).pipe(
       Effect.ensuring(Effect.sync(() => vi.useRealTimers())),
-      layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
+      Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
     ),
   databaseTestTimeout,
 );
@@ -1695,7 +1659,7 @@ it.effect(
       assert.notInclude(exported, "refusal-log@example.test");
     }).pipe(
       Effect.ensuring(Effect.sync(() => vi.useRealTimers())),
-      layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
+      Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata)),
     ),
   databaseTestTimeout,
 );
@@ -1725,7 +1689,7 @@ it.effect(
         clientId: grant.clientId,
         clientName: "no-resource@example.test",
       });
-    }).pipe(layerTools.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
+    }).pipe(Effect.provide(adapterLayer(baseConfig, EmailDeliveryTest, testMetadata))),
   databaseTestTimeout,
 );
 
@@ -1741,7 +1705,7 @@ it.effect(
         response_type: "code",
         scope: "connections:read",
         resource: "http://localhost:5173/mcp",
-        code_challenge: EffectString.repeat("a", 43),
+        code_challenge: "a".repeat(43),
         code_challenge_method: "S256",
       }).toString();
 
@@ -1751,7 +1715,7 @@ it.effect(
       assert.strictEqual(response.status, 400);
       assert.include(body, "5KB size limit");
     }).pipe(
-      layerTools.provide(
+      Effect.provide(
         adapterLayer(
           baseConfig,
           EmailDeliveryTest,
@@ -1759,7 +1723,7 @@ it.effect(
             Promise.resolve(
               Response.json({
                 client_id: request.url,
-                client_name: EffectString.repeat("x", 6_000),
+                client_name: "x".repeat(6_000),
                 redirect_uris: ["http://127.0.0.1:19999/callback"],
                 token_endpoint_auth_method: "none",
               }),
@@ -1895,7 +1859,7 @@ function metadataClientAuthorization(): Request {
       redirect_uri: "http://127.0.0.1:19999/callback",
       scope: "connections:read",
       resource: "http://localhost:5173/mcp",
-      code_challenge: EffectString.repeat("a", 43),
+      code_challenge: "a".repeat(43),
       code_challenge_method: "S256",
     })}`,
   );
@@ -1905,7 +1869,7 @@ function dynamicRegistrationRequest(clientName: string, scope?: string): Request
   return new Request("http://localhost:5173/api/auth/oauth2/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: clientName,
       redirect_uris: ["http://127.0.0.1:19999/callback"],
       grant_types: ["authorization_code"],
@@ -1957,15 +1921,10 @@ const pkceVerifier = "1234567890123456789012345678901234567890123";
 function pkceChallenge(verifier: string): Effect.Effect<string> {
   return Effect.promise(async () => {
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    return EffectString.replaceAll(
-      EffectString.replaceAll(
-        EffectString.replaceAll(btoa(String.fromCharCode(...new Uint8Array(hash))), "+", "-"),
-        "/",
-        "_",
-      ),
-      "=",
-      "",
-    );
+    return btoa(String.fromCharCode(...new Uint8Array(hash)))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "");
   });
 }
 
@@ -2035,7 +1994,7 @@ function issueGrant(
       new Request(`http://localhost:5173/api/auth/oauth2/authorize?${authorization}`, { headers }),
     );
     const location = new URL(redirect.headers.get("location") ?? "", baseConfig.BETTER_AUTH_URL);
-    const consent = yield* adapter.consent(headers, EffectString.slice(location.search, 1), true);
+    const consent = yield* adapter.consent(headers, location.search.slice(1), true);
 
     const exchange = new URLSearchParams({
       grant_type: "authorization_code",
@@ -2069,7 +2028,7 @@ function grantRegistrationRequest(clientName: string): Request {
   return new Request("http://localhost:5173/api/auth/oauth2/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: jsonTools.jsonString({
+    body: JSON.stringify({
       client_name: clientName,
       redirect_uris: ["http://127.0.0.1:19999/callback"],
       grant_types: ["authorization_code", "refresh_token"],
@@ -2146,9 +2105,10 @@ function jwtHeader(token: string): typeof JwtHeader.Type {
 }
 
 function jwtSegment(token: string, index: 0 | 1): unknown {
-  return jsonTools.jsonValue(
-    Buffer.from(EffectString.split(token, ".")[index] ?? "", "base64url").toString(),
+  const parsed: unknown = JSON.parse(
+    Buffer.from(token.split(".")[index] ?? "", "base64url").toString(),
   );
+  return parsed;
 }
 
 function authRequest(
@@ -2159,7 +2119,7 @@ function authRequest(
   return new Request(`http://localhost:5173/api/auth${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: "http://localhost:5173", ...headers },
-    body: jsonTools.jsonString(body),
+    body: JSON.stringify(body),
   });
 }
 
@@ -2226,10 +2186,7 @@ const ErrorDescription = Schema.Struct({
 function cookieHeader(response: Response): string {
   return EffectArray.join(
     EffectArray.filter(
-      EffectArray.map(
-        response.headers.getSetCookie(),
-        (cookie) => EffectString.split(cookie, ";")[0],
-      ),
+      EffectArray.map(response.headers.getSetCookie(), (cookie) => cookie.split(";")[0]),
       (value): value is string => value !== undefined,
     ),
     "; ",

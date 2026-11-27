@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -9,7 +8,6 @@ import type { FantasySport, TeamId } from "#contexts/connections/FantasyTeam.ts"
 import type { PublishedProfessionalGame } from "#contexts/connections/ProfessionalGame.ts";
 import { QueryPersistenceFailed } from "#contexts/connections/QueryValues.ts";
 import { anyOf, excludedValues, incomingIsNewer, maxInsertRows } from "#database/dbUtilities.ts";
-import jsonTools from "#runtime/JsonText.ts";
 import { chunked } from "#utilities/collections.ts";
 
 import { ConnectionsDatabase } from "./ConnectionsDatabase.ts";
@@ -150,7 +148,7 @@ export class ScheduleObservationRepository extends Context.Service<ScheduleObser
           }
         }
         const rows = sortWithComparator([...newestByWindow.values()], (left, right) =>
-          EffectString.localeCompare(observationKey(left), observationKey(right)),
+          observationKey(left).localeCompare(observationKey(right)),
         );
         return chunked(rows, maxInsertRows(scheduleObservations), (chunk) =>
           database
@@ -317,7 +315,7 @@ export class ScheduleObservationRepository extends Context.Service<ScheduleObser
               providerTeamKey: identity.providerTeamKey,
               observedAt: DateTime.toDateUtc(identity.observedAt),
             })),
-            (left, right) => EffectString.localeCompare(identityKey(left), identityKey(right)),
+            (left, right) => identityKey(left).localeCompare(identityKey(right)),
           );
           yield* chunked(rows, maxInsertRows(professionalTeamIdentities), (chunk) =>
             database
@@ -386,7 +384,7 @@ function scheduleObservationKey(row: {
   readonly coversFrom: string;
   readonly coversTo: string;
 }): string {
-  return jsonTools.jsonString([
+  return JSON.stringify([
     row.source,
     row.subjectKind,
     row.subjectKey,

@@ -2,8 +2,6 @@ import { expect, it } from "@effect/vitest";
 import { ConfigProvider, Duration, Effect, Layer } from "effect";
 import type { Config } from "effect";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { DatabaseConnection } from "./DatabaseConnection.ts";
 import type { DatabaseConnectionSettings } from "./DatabaseConnection.ts";
 
@@ -11,7 +9,7 @@ function resolveFromConfig(
   env: Readonly<Record<string, string>>,
 ): Effect.Effect<DatabaseConnectionSettings, Config.ConfigError> {
   return DatabaseConnection.use(Effect.succeed).pipe(
-    layerTools.provide(
+    Effect.provide(
       DatabaseConnection.fromConfig({ idleTimeout: Duration.seconds(10) }).pipe(
         Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
       ),

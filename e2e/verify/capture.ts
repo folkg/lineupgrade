@@ -1,7 +1,5 @@
 import { writeFile } from "node:fs/promises";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import type { Page, TestInfo } from "@playwright/test";
 import { Array as EffectArray } from "effect";
 
@@ -24,7 +22,7 @@ export async function captureCheckpoint(page: Page, info: TestInfo, name: string
   });
   await info.attach(`${name}-aria`, { path: snapshot, contentType: "text/plain" });
   await info.attach(checkpointPersonaName(name), {
-    body: jsonTools.jsonString({ persona: pagePersona(page) }),
+    body: JSON.stringify({ persona: pagePersona(page) }),
     contentType: "application/json",
   });
   if (process.env["VERIFICATION_VIDEO"] === "true") {
@@ -42,8 +40,7 @@ export function hasCheckpoint(
       EffectArray.some(
         attachments,
         (snapshot) =>
-          snapshot.name ===
-            `${EffectString.replace(image.name, / \(screen still changing\)$/u, "")}-aria` &&
+          snapshot.name === `${image.name.replace(/ \(screen still changing\)$/u, "")}-aria` &&
           snapshot.contentType === "text/plain",
       ),
   );

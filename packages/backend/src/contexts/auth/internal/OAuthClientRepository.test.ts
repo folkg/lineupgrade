@@ -4,7 +4,6 @@ import { Array as EffectArray } from "effect";
 import { Record as EffectRecord } from "effect";
 
 import type { AuthorizationScope } from "#contexts/auth/AuthorizationScopes.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { AuthDatabase } from "./AuthDatabase.ts";
 import { AuthDatabaseTest } from "./AuthDatabaseTest.ts";
@@ -68,9 +67,7 @@ it.effect(
         untouchedTimestamps(after, ["dynamic-subset", "dynamic-retired"]),
         untouchedTimestamps(before, ["dynamic-subset", "dynamic-retired"]),
       );
-    }).pipe(
-      layerTools.provide(OAuthClientRepository.layer.pipe(Layer.provideMerge(AuthDatabaseTest))),
-    ),
+    }).pipe(Effect.provide(OAuthClientRepository.layer.pipe(Layer.provideMerge(AuthDatabaseTest)))),
   30_000,
 );
 

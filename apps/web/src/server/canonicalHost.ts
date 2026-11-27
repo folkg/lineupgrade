@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { dual } from "effect/Function";
 
 export const canonicalHostRedirect: {
@@ -11,9 +10,9 @@ export const canonicalHostRedirect: {
     return undefined;
   }
   if (
-    !EffectString.endsWith(url.hostname, ".run.app") ||
+    !url.hostname.endsWith(".run.app") ||
     url.pathname === "/healthz" ||
-    EffectString.startsWith(url.pathname, "/api/internal/")
+    url.pathname.startsWith("/api/internal/")
   ) {
     return undefined;
   }

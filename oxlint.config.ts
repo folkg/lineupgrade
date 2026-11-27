@@ -868,7 +868,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/collections/src/**/*.ts", "packages/yahoo-sdk/src/stringTools.ts"],
+      files: ["packages/collections/src/**/*.ts"],
       rules: {
         "typescript/no-unsafe-type-assertion": "off",
       },

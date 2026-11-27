@@ -1,6 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
-import { recordEntries, recordKeys } from "@lineupkeep/collections";
 import { Array as EffectArray, DateTime, Effect, Layer, Option, Ref } from "effect";
 import { Option as EffectOption, Order as EffectOrder } from "effect";
 import { Digest } from "effect/crypto";
@@ -140,7 +137,6 @@ import {
   sameStatWindow,
   statWindowKey,
 } from "#contexts/connections/StatWindow.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption.ts";
 import {
@@ -1008,9 +1004,9 @@ export const FantasyQueriesLive = Layer.effect(
           }),
         ),
         (left, right) =>
-          EffectString.localeCompare(left.league, right.league) ||
-          EffectString.localeCompare(left.name, right.name) ||
-          EffectString.localeCompare(left.team, right.team),
+          left.league.localeCompare(right.league) ||
+          left.name.localeCompare(right.name) ||
+          left.team.localeCompare(right.team),
       );
       const fingerprintValue = yield* queryFingerprint(
         EffectArray.join(
@@ -1720,7 +1716,7 @@ export const FantasyQueriesLive = Layer.effect(
       userId: UserId,
       input: SearchPlayersInput,
     ) {
-      const query = optionalStringValue(input.query, (value) => EffectString.trim(value));
+      const query = input.query?.trim();
       if (query === "") {
         return yield* QuerySelectionInvalid.make({
           detail:
@@ -4259,7 +4255,7 @@ export const FantasyQueriesLive = Layer.effect(
         ),
       ];
       const sectionCandidates: Array<readonly [string, unknown]> = EffectArray.filter(
-        recordEntries(base),
+        Object.entries(base),
         ([name]) =>
           name !== "status" &&
           name !== "team" &&
@@ -4606,7 +4602,7 @@ export const FantasyQueriesLive = Layer.effect(
         failures,
         budget: queryBudget,
       });
-      const bytes = new TextEncoder().encode(jsonTools.jsonString(result)).length + 1_024;
+      const bytes = outlookResultBytes(result);
       return bytes <= queryBudget.hardLimitBytes
         ? result
         : {
@@ -5513,12 +5509,16 @@ function schedulePeriodDetail(input: {
   }
 }
 
+function outlookResultBytes(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length + 1_024;
+}
+
 function largestSectionBytes(entries: ReadonlyArray<readonly [string, unknown]>): string {
   const measured = EffectArray.flatMap(entries, ([name, value]) => {
     if (value === undefined) {
       return [];
     }
-    const serialized = jsonTools.jsonString(value);
+    const serialized = JSON.stringify(value);
     return [{ name, bytes: serialized.length }];
   })
     .sort((left, right) => right.bytes - left.bytes)
@@ -6193,7 +6193,7 @@ function seasonProgressOf(
     ...(league.startDate === undefined ? {} : { startDate: league.startDate }),
     ...(league.endDate === undefined ? {} : { endDate: league.endDate }),
   };
-  return recordKeys(progress).length === 0 ? undefined : progress;
+  return Object.keys(progress).length === 0 ? undefined : progress;
 }
 
 function leagueTransactionRules(
@@ -6639,16 +6639,16 @@ function comparePlayers(
 ): number {
   switch (sort) {
     case "name":
-      return EffectString.localeCompare(left.name, right.name);
+      return left.name.localeCompare(right.name);
     case "position":
       return (
-        EffectString.localeCompare(left.primaryPosition, right.primaryPosition) ||
-        EffectString.localeCompare(left.name, right.name)
+        left.primaryPosition.localeCompare(right.primaryPosition) ||
+        left.name.localeCompare(right.name)
       );
     case "ownership":
       return (
         (right.percentOwned ?? -1) - (left.percentOwned ?? -1) ||
-        EffectString.localeCompare(left.name, right.name)
+        left.name.localeCompare(right.name)
       );
     case "actual_rank":
     case "overall_rank":

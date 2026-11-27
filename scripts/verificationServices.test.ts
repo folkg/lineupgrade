@@ -1,4 +1,3 @@
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Effect } from "effect";
 import { Exit, Schema } from "effect";
 import { expect, it } from "vitest";
@@ -16,7 +15,7 @@ it("retains a JSON result and identifies its service-call attachment", () => {
 
   const call = Effect.runSync(
     Schema.decodeUnknownEffect(ServiceCallJson)(
-      jsonTools.jsonString(
+      JSON.stringify(
         serviceCallEvidence(
           "Action",
           "create a Note",
@@ -85,8 +84,8 @@ it("retains failure details while redacting known session values and sensitive f
   expect(failure).toMatchObject({
     outcome: { status: "failed", failure: { tag: "Rejected", message: "[REDACTED] cannot act" } },
   });
-  expect(jsonTools.jsonString(success)).not.toContain("secret-token");
-  expect(jsonTools.jsonString(success)).not.toContain("private-session");
+  expect(JSON.stringify(success)).not.toContain("secret-token");
+  expect(JSON.stringify(success)).not.toContain("private-session");
 });
 
 function serviceCallEvidence(

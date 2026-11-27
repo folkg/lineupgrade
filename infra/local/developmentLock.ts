@@ -1,6 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Effect } from "effect";
 import { Schema } from "effect";
 
@@ -37,7 +36,7 @@ export async function acquireDevelopmentLock(directory: URL): Promise<() => Prom
 }
 
 async function writeOwner(directory: URL): Promise<void> {
-  await writeFile(new URL("owner.json", directory), jsonTools.jsonString({ pid: process.pid }), {
+  await writeFile(new URL("owner.json", directory), JSON.stringify({ pid: process.pid }), {
     mode: 0o600,
   });
 }

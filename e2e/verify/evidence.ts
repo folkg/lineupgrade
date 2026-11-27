@@ -3,9 +3,6 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -323,10 +320,7 @@ function criterionProblems(
 ): ReadonlyArray<string> {
   const problems: Array<string> = [];
   const label = `Criterion ${criterion.id}`;
-  if (
-    EffectString.trim(criterion.statement) === "" ||
-    EffectString.trim(criterion.observation) === ""
-  ) {
+  if (criterion.statement.trim() === "" || criterion.observation.trim() === "") {
     problems.push(
       `${label} needs a statement and the actual observation to make its outcome reviewable; copy the declared statement and describe what the run showed in claims.json.`,
     );
@@ -397,13 +391,9 @@ function criterionProblems(
         if (outcome === undefined) {
           continue;
         }
-        if (
-          optionalStringValue(outcome.step?.title, (value) =>
-            EffectString.startsWith(value, "Setup"),
-          ) === true
-        ) {
+        if (outcome.step?.title.startsWith("Setup") === true) {
           problems.push(
-            `${label} cites setup step "${outcome.step?.title}", which is not proof; cite a completed assertion step from a passing test in results.json instead.`,
+            `${label} cites setup step "${outcome.step.title}", which is not proof; cite a completed assertion step from a passing test in results.json instead.`,
           );
         }
         if (
@@ -469,7 +459,7 @@ async function videoProblems(
   );
   const explained = new Set(EffectArray.map(shots.notShown ?? [], (entry) => entry.claim));
   for (const entry of shots.notShown ?? []) {
-    if (EffectString.trim(entry.reason) === "") {
+    if (entry.reason.trim() === "") {
       problems.push(
         `shots.json leaves ${entry.claim} out of the video without a reason; fill in its notShown reason so visual coverage gaps are disclosed.`,
       );
@@ -523,8 +513,8 @@ async function videoProblems(
     EffectOrder.String,
   );
   if (
-    jsonTools.jsonString(EffectArray.sort(review.reviewedFrames, EffectOrder.String)) !==
-    jsonTools.jsonString(expected)
+    JSON.stringify(EffectArray.sort(review.reviewedFrames, EffectOrder.String)) !==
+    JSON.stringify(expected)
   ) {
     problems.push(
       "visual-review.json must list every frame extracted from this render to establish complete review; inspect each media-check.json review frame and record its name in reviewedFrames.",
@@ -554,7 +544,7 @@ export async function writeDeliveryVerdict(directory: string): Promise<ReadonlyA
   const problems = await deliveryProblems(directory);
   await writeFile(
     join(directory, "delivery.json"),
-    jsonTools.jsonString(
+    JSON.stringify(
       {
         status: problems.length === 0 ? "ready" : "not-ready",
         problems,
@@ -587,7 +577,7 @@ export function resolveArtifact(directory: string, path: string): string | undef
     const resolved = realpathSync(join(root, path));
     const inside = relative(root, resolved);
     return inside !== "" &&
-      !EffectString.startsWith(inside, "..") &&
+      !inside.startsWith("..") &&
       !isAbsolute(inside) &&
       statSync(resolved).isFile()
       ? resolved
@@ -736,7 +726,7 @@ export function actingPersonas(
       (attachment) =>
         isMcpExchangeAttachment(attachment) ||
         isServiceCallAttachment(attachment) ||
-        EffectString.startsWith(attachment.name, "Checkpoint persona: "),
+        attachment.name.startsWith("Checkpoint persona: "),
     ),
     (attachment) =>
       Effect.runSync(Schema.decodeUnknownEffect(PersonaJson)(attachment.body?.toString())).persona,

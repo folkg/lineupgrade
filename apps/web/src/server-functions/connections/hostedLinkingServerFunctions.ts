@@ -1,7 +1,5 @@
 import { HostedLinking } from "@lineupkeep/backend/connections/HostedLinking";
 import { HostedLinkingSessionInput } from "@lineupkeep/backend/connections/HostedLinking";
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { createServerFn } from "@tanstack/solid-start";
 import {
   deleteCookie,
@@ -54,10 +52,8 @@ export const startHostedLinkingServerFn = createServerFn({ method: "POST" })
           const session = toHostedLinkingSessionView(started.session);
           const streamPath = `/api/linking/session/${session.id}/stream`;
           const secure =
-            EffectString.startsWith(request.url, "https://") ||
-            optionalStringValue(request.headers.get("x-forwarded-proto"), (value) =>
-              EffectString.trim(EffectString.split(value, ",")[0] ?? ""),
-            ) === "https";
+            request.url.startsWith("https://") ||
+            request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
           const yielded1 = yield* DateTime.now;
           const now = DateTime.toEpochMillis(yielded1);
           setCookie(hostedLinkingCookieName, Redacted.value(started.ticket), {

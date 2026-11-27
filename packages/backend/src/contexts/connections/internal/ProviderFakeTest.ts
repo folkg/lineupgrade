@@ -1,5 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
-import { optionalStringValue } from "@lineupkeep/collections";
 import { Context, DateTime, Deferred, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
@@ -1069,9 +1067,7 @@ const providerFake = Effect.gen(function* () {
     }),
     searchPlayers: Effect.fn("FakeProvider.searchPlayers")(function* (input) {
       const current = yield* prepare(input, "search_players");
-      const query = optionalStringValue(input.query, (value) =>
-        EffectString.toLocaleLowerCase(value),
-      );
+      const query = input.query?.toLocaleLowerCase();
       const rows: ReadonlyArray<ProviderPlayerSearchResult["players"][number]> =
         current.searchPlayers ??
         EffectArray.flatMap(
@@ -1117,9 +1113,7 @@ const providerFake = Effect.gen(function* () {
           (input.availability === "all"
             ? player.availability !== "rostered"
             : player.availability === input.availability) &&
-          (query === undefined ||
-            query === "" ||
-            EffectString.includes(EffectString.toLocaleLowerCase(player.name), query)),
+          (query === undefined || query === "" || player.name.toLocaleLowerCase().includes(query)),
       );
       const ascending = (left: number | null, right: number | null): number =>
         (left ?? Number.POSITIVE_INFINITY) - (right ?? Number.POSITIVE_INFINITY);
@@ -1128,9 +1122,9 @@ const providerFake = Effect.gen(function* () {
       const sorted = [...filtered].sort((left, right) => {
         switch (input.sort) {
           case "name":
-            return EffectString.localeCompare(left.name, right.name);
+            return left.name.localeCompare(right.name);
           case "position":
-            return EffectString.localeCompare(left.primaryPosition, right.primaryPosition);
+            return left.primaryPosition.localeCompare(right.primaryPosition);
           case "ownership":
             return descending(left.percentOwned, right.percentOwned);
           case "actual_rank":
@@ -1186,7 +1180,7 @@ const providerFake = Effect.gen(function* () {
     readDraftResults: Effect.fn("FakeProvider.readDraftResults")(function* (input) {
       const current = yield* prepare(input, "read_draft_results");
       return EffectArray.filter(current.draftResults, (pick) =>
-        EffectString.startsWith(pick.providerTeamKey, `${input.providerLeagueKey}.t.`),
+        pick.providerTeamKey.startsWith(`${input.providerLeagueKey}.t.`),
       );
     }),
     readAvailableDraftPicks: Effect.fn("FakeProvider.readAvailableDraftPicks")(function* (input) {
@@ -1195,7 +1189,7 @@ const providerFake = Effect.gen(function* () {
       return EffectArray.filter(
         current.availableDraftPicks,
         (pick) =>
-          EffectString.startsWith(pick.providerTeamKey, `${input.providerLeagueKey}.t.`) &&
+          pick.providerTeamKey.startsWith(`${input.providerLeagueKey}.t.`) &&
           requested.has(pick.providerTeamKey),
       );
     }),

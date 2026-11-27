@@ -3,8 +3,6 @@ import { Effect, Exit, Layer, Redacted, Schema, Tracer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
 
-import layerTools from "#runtime/ProvideLayer.ts";
-
 import { safeTracerLayer } from "./Observability.ts";
 import { makeWideEventTracer } from "./WideEventTracer.ts";
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
@@ -51,7 +49,7 @@ it.effect("writes one wide event for a request and one for each lineup run insid
         kind: "server",
       }),
       Effect.exit,
-      layerTools.provide(wideEventLayer(lines)),
+      Effect.provide(wideEventLayer(lines)),
     );
 
     assert.isTrue(Exit.isSuccess(exit));
@@ -126,7 +124,7 @@ it.effect("never carries a token, cookie, crumb, note, address or provider paylo
         attributes: { "http.request.method": "GET", "url.path": "/connections" },
         kind: "server",
       }),
-      layerTools.provide(wideEventLayer(lines)),
+      Effect.provide(wideEventLayer(lines)),
     );
 
     assert.strictEqual(lines.length, 1);
@@ -160,7 +158,7 @@ it.effect("names the MCP tool a request served", () =>
         attributes: { "http.request.method": "POST", "url.path": "/api/mcp" },
         kind: "server",
       }),
-      layerTools.provide(wideEventLayer(lines)),
+      Effect.provide(wideEventLayer(lines)),
     );
 
     assert.strictEqual(lines.length, 1);
@@ -192,7 +190,7 @@ it.effect("carries business attributes without repeating transport statement det
         attributes: { "http.request.method": "GET", "url.path": "/teams" },
         kind: "server",
       }),
-      layerTools.provide(wideEventLayer(lines)),
+      Effect.provide(wideEventLayer(lines)),
     );
 
     assert.strictEqual(lines.length, 1);
@@ -232,7 +230,7 @@ it.effect(
           kind: "server",
         }),
         Effect.exit,
-        layerTools.provide(wideEventLayer(lines)),
+        Effect.provide(wideEventLayer(lines)),
       );
 
       assert.strictEqual(lines.length, 2);
@@ -257,7 +255,7 @@ it.effect("records a rejected operation as a warning without widening privacy", 
         attributes: { "http.request.method": "GET", "url.path": "/teams" },
         kind: "server",
       }),
-      layerTools.provide(wideEventLayer(lines)),
+      Effect.provide(wideEventLayer(lines)),
     );
 
     assert.strictEqual(lines.length, 1);
@@ -294,7 +292,7 @@ it.effect("passes every span to the exporter unchanged", () =>
         attributes: { "http.request.method": "GET", "url.path": "/teams" },
         kind: "server",
       }),
-      layerTools.provide(layer),
+      Effect.provide(layer),
     );
 
     assert.deepStrictEqual(exported, ["LineupWorker.run:team-1", "http.server.request:undefined"]);
@@ -308,7 +306,7 @@ it.effect("never fails the operation when the log writer is unavailable", () =>
         attributes: { "http.request.method": "GET", "url.path": "/" },
         kind: "server",
       }),
-      layerTools.provide(
+      Effect.provide(
         safeTracerLayer.pipe(
           Layer.provideMerge(
             Layer.succeed(Tracer.Tracer)(

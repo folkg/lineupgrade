@@ -15,8 +15,6 @@ import {
   onboardingScopes,
   resourceScopes,
 } from "@lineupkeep/backend/runtime/ApplicationScopes";
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -70,7 +68,7 @@ export function requestedScopeNames(raw: string | undefined): ReadonlyArray<stri
   if (raw === undefined) {
     return advertisedScopeNames();
   }
-  const names = [...new Set(EffectArray.filter(EffectString.split(raw, /[\s,]+/u), Boolean))];
+  const names = [...new Set(EffectArray.filter(raw.split(/[\s,]+/u), Boolean))];
   if (names.length === 0) {
     throw new Error("--scopes named no scopes.");
   }
@@ -89,7 +87,7 @@ export function requestedScopeNames(raw: string | undefined): ReadonlyArray<stri
 }
 
 export function tokenGrantedScopes(token: string): ReadonlyArray<string> {
-  const payload = EffectString.split(token, ".")[1];
+  const payload = token.split(".")[1];
   if (payload === undefined) {
     throw new Error("The provided token is not a JWT; its granted scopes cannot be read.");
   }
@@ -99,7 +97,7 @@ export function tokenGrantedScopes(token: string): ReadonlyArray<string> {
   if (Option.isNone(claims) || claims.value.scope === undefined) {
     throw new Error("The provided token has no scope claim; its granted scopes cannot be read.");
   }
-  return EffectArray.filter(EffectString.split(claims.value.scope, " "), Boolean);
+  return EffectArray.filter(claims.value.scope.split(" "), Boolean);
 }
 
 export class AcceptanceReport {
@@ -223,7 +221,7 @@ export class AcceptanceReport {
     this.registrations = registrations;
     const registered = acceptedScopeNames(advertisedScopes);
     for (const registration of registrations) {
-      const granted = EffectArray.filter(EffectString.split(registration.scope, " "), Boolean);
+      const granted = EffectArray.filter(registration.scope.split(" "), Boolean);
       if (!sameSet(granted, registered)) {
         this.addFinding(
           `Dynamic client registration for the ${registration.grant} grant granted ${registration.scope === "" ? "no scopes" : registration.scope}; expected the full registrable set ${EffectArray.join(registered, " ")}.`,
@@ -333,7 +331,7 @@ export class AcceptanceReport {
       lines.push("Not inspected.", "");
     } else {
       lines.push(
-        `- Unauthenticated \`tools/list\` challenge: ${this.baselineInspection.scope === undefined ? "none" : codeList(EffectArray.filter(EffectString.split(this.baselineInspection.scope, " "), Boolean))}`,
+        `- Unauthenticated \`tools/list\` challenge: ${this.baselineInspection.scope === undefined ? "none" : codeList(EffectArray.filter(this.baselineInspection.scope.split(" "), Boolean))}`,
         `- Minimal baseline: ${codeList(this.baselineInspection.expected)}`,
         `- Matches the minimal baseline: ${this.baselineInspection.matches ? "yes" : "no"}`,
         `- Requests the full advertised set: ${this.baselineInspection.asksForFullSet ? "yes" : "no"}`,
@@ -347,7 +345,7 @@ export class AcceptanceReport {
       } else {
         for (const registration of this.registrations) {
           lines.push(
-            `- ${registration.grant}: public client registered without a secret; granted scopes: ${codeList(EffectArray.filter(EffectString.split(registration.scope, " "), Boolean))}`,
+            `- ${registration.grant}: public client registered without a secret; granted scopes: ${codeList(EffectArray.filter(registration.scope.split(" "), Boolean))}`,
           );
         }
         lines.push("");
@@ -473,10 +471,7 @@ export class AcceptanceReport {
 
 export async function writeAcceptanceReport(report: AcceptanceReport, path: string): Promise<void> {
   await writeFile(path, redactText(report.markdown()));
-  await writeFile(
-    join(dirname(path), "report.json"),
-    jsonTools.jsonString(report.summary(), null, 2),
-  );
+  await writeFile(join(dirname(path), "report.json"), JSON.stringify(report.summary(), null, 2));
 }
 
 async function acceptLocal(acceptance: LocalAcceptance, report: AcceptanceReport): Promise<void> {
@@ -575,8 +570,7 @@ async function inspectMetadata(origin: string): Promise<MetadataInspection> {
 async function inspectBaseline(origin: string): Promise<BaselineInspection> {
   const response = await mcpClient(mcpEndpoint(origin)).request("tools/list");
   const scope = challengeScope(response.headers.get("www-authenticate"));
-  const actual =
-    scope === undefined ? [] : EffectArray.filter(EffectString.split(scope, " "), Boolean);
+  const actual = scope === undefined ? [] : EffectArray.filter(scope.split(" "), Boolean);
   const expected = onboardingScopeNames();
   return {
     status: response.status,
@@ -614,8 +608,7 @@ async function inspectTools(
       );
       continue;
     }
-    const names =
-      scope === undefined ? [] : EffectArray.filter(EffectString.split(scope, " "), Boolean);
+    const names = scope === undefined ? [] : EffectArray.filter(scope.split(" "), Boolean);
     const required = names[0];
     if (names.length !== 1 || required === undefined) {
       report.addFinding(
@@ -700,7 +693,7 @@ async function runLocalFeedbackCase(
   const listedOk =
     listed.status === 200 &&
     listed.isError !== true &&
-    EffectString.includes(jsonTools.jsonString(listed.structuredContent), submittedId);
+    JSON.stringify(listed.structuredContent).includes(submittedId);
   steps.push(
     `list_feedback: ${listedOk ? "ok, the submitted report is listed" : `failed (${listed.status}${listed.code === undefined ? "" : ` ${listed.code}`})`}`,
   );
@@ -953,7 +946,8 @@ function codeList(values: ReadonlyArray<string>): string {
 
 function parseJson(text: string): unknown {
   try {
-    return jsonTools.jsonValue(text);
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     return undefined;
   }
@@ -962,15 +956,9 @@ function parseJson(text: string): unknown {
 function redactText(text: string): string {
   const redacted = redactEvidence(text);
   const withoutKnown = typeof redacted === "string" ? redacted : text;
-  return EffectString.replace(
-    EffectString.replace(
-      withoutKnown,
-      /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu,
-      "[REDACTED]",
-    ),
-    /\bBearer\s+[A-Za-z0-9._~+/=-]+\b/giu,
-    "Bearer [REDACTED]",
-  );
+  return withoutKnown
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu, "[REDACTED]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+\b/giu, "Bearer [REDACTED]");
 }
 
 function describeError(error: unknown): string {

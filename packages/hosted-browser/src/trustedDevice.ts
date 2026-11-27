@@ -1,4 +1,3 @@
-import { EffectArray, EffectString } from "@lineupkeep/collections";
 import type { Cookie } from "playwright";
 
 export type TrustedDeviceCookieSummary = {
@@ -18,8 +17,7 @@ export function trustedDeviceCookies(
   cookies: ReadonlyArray<Cookie>,
   host: string,
 ): ReadonlyArray<Cookie> {
-  return EffectArray.filter(
-    cookies,
+  return cookies.filter(
     (cookie) =>
       cookieMatchesHost(cookie.domain, host) &&
       cookie.name !== "T" &&
@@ -29,14 +27,14 @@ export function trustedDeviceCookies(
 }
 
 function cookieMatchesHost(domain: string, host: string): boolean {
-  const normalized = EffectString.startsWith(domain, ".") ? EffectString.slice(domain, 1) : domain;
-  return host === normalized || EffectString.endsWith(host, `.${normalized}`);
+  const normalized = domain.startsWith(".") ? domain.slice(1) : domain;
+  return host === normalized || host.endsWith(`.${normalized}`);
 }
 
 export function trustedDeviceCookieSummaries(
   cookies: ReadonlyArray<Cookie>,
 ): ReadonlyArray<TrustedDeviceCookieSummary> {
-  return EffectArray.map(cookies, (cookie) => ({
+  return cookies.map((cookie) => ({
     name: cookie.name,
     domain: cookie.domain,
     ...(cookie.expires <= 0 ? {} : { expiresAt: new Date(cookie.expires * 1_000).toISOString() }),
@@ -45,7 +43,7 @@ export function trustedDeviceCookieSummaries(
 
 export function hasSessionCookies(cookies: ReadonlyArray<Cookie>): boolean {
   return (
-    EffectArray.some(cookies, (cookie) => cookie.name === "T" && cookie.value !== "") &&
-    EffectArray.some(cookies, (cookie) => cookie.name === "Y" && cookie.value !== "")
+    cookies.some((cookie) => cookie.name === "T" && cookie.value !== "") &&
+    cookies.some((cookie) => cookie.name === "Y" && cookie.value !== "")
   );
 }

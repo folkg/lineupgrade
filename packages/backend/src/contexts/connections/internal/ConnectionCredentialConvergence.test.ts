@@ -7,7 +7,6 @@ import { ConfigProvider, Context, DateTime, Effect, Layer, Redacted, Schema } fr
 import { decodeUserId } from "#contexts/auth/User.ts";
 import { decodeConnectionId } from "#contexts/connections/Connection.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
-import layerTools from "#runtime/ProvideLayer.ts";
 
 import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption.ts";
 import { ConnectionEncryptionKey } from "./ConnectionEncryptionKey.ts";
@@ -47,7 +46,7 @@ it.effect("reseals a retained envelope under the current key when it is opened",
       envelope: stored,
     });
     assert.strictEqual(Redacted.value(reopened), "retained-cookie-value");
-  }).pipe(layerTools.provide(TestLayer)),
+  }).pipe(Effect.provide(TestLayer)),
 );
 
 it.effect("keeps the resealed envelope when it is opened again", () =>
@@ -81,7 +80,7 @@ it.effect("keeps the resealed envelope when it is opened again", () =>
 
     assert.strictEqual(Redacted.value(opened), "retained-cookie-value");
     assert.strictEqual(second, first);
-  }).pipe(layerTools.provide(TestLayer)),
+  }).pipe(Effect.provide(TestLayer)),
 );
 
 it.effect("leaves a newer envelope in place when the opened envelope has been replaced", () =>
@@ -118,7 +117,7 @@ it.effect("leaves a newer envelope in place when the opened envelope has been re
     assert.strictEqual(Redacted.value(opened), "retained-cookie-value");
     const yielded1 = yield* storedEnvelope(database);
     assert.strictEqual(yielded1, newer);
-  }).pipe(layerTools.provide(TestLayer)),
+  }).pipe(Effect.provide(TestLayer)),
 );
 
 function sealWithRetainedKey(): Effect.Effect<string> {

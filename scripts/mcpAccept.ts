@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
 import { Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 
@@ -243,7 +242,8 @@ function isEnvironmentName(value: string): boolean {
 
 function parseJson(text: string): unknown {
   try {
-    return jsonTools.jsonValue(text);
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     return undefined;
   }

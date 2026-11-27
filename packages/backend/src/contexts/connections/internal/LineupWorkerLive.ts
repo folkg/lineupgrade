@@ -1,4 +1,3 @@
-import { EffectString } from "@lineupkeep/collections";
 import { DateTime, Effect, Layer, Option, Schema } from "effect";
 import type { Redacted } from "effect";
 import { Array as EffectArray } from "effect";
@@ -45,7 +44,6 @@ import type {
 import { ProviderRegistry } from "#contexts/connections/ProviderRegistry.ts";
 import { ScheduleGate } from "#contexts/connections/ScheduleGate.ts";
 import type { ScheduleGateDecision } from "#contexts/connections/ScheduleGate.ts";
-import jsonTools from "#runtime/JsonText.ts";
 
 import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption.ts";
 import { planAssignments } from "./LineupPlanning.ts";
@@ -1501,7 +1499,7 @@ function rejectionSummary(wording: string, detail: string | undefined): string {
 }
 
 function clampSummary(summary: string): string {
-  return summary.length <= 500 ? summary : `${EffectString.slice(summary, 0, 497)}...`;
+  return summary.length <= 500 ? summary : `${summary.slice(0, 497)}...`;
 }
 
 function implementationOf(plan: LineupPlan): LineupImplementation {
@@ -1579,9 +1577,7 @@ function sameSlot(left: ProviderRosterSlot, right: ProviderRosterSlot): boolean 
 }
 
 function slotLabel(slot: ProviderRosterSlot): string {
-  return slot.status === "verified"
-    ? slot.slot
-    : `unverified (${jsonTools.jsonString(slot.rawValue)})`;
+  return slot.status === "verified" ? slot.slot : `unverified (${JSON.stringify(slot.rawValue)})`;
 }
 
 function nativeSummary(plan: LineupPlan | undefined, changeCount: number): string {

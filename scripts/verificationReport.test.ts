@@ -3,8 +3,6 @@ import { mkdtempDisposable, readFile, symlink, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -71,7 +69,7 @@ it("labels service citations and correlates their application runtime spans in b
   );
   await writeFile(
     join(run.directory, "service.json"),
-    jsonTools.jsonString({
+    JSON.stringify({
       phase: "Action",
       description: "create",
       traceId: "service-trace",
@@ -84,7 +82,7 @@ it("labels service citations and correlates their application runtime spans in b
   );
   await writeFile(
     join(run.directory, "server-spans.jsonl"),
-    jsonTools.jsonString({
+    JSON.stringify({
       traceId: "service-trace",
       name: "verification.service",
       attributes: {},
@@ -111,7 +109,7 @@ it("labels service citations and correlates their application runtime spans in b
   );
   await writeFile(
     join(run.directory, "service.json"),
-    jsonTools.jsonString({ ...call, persona: "other" }),
+    JSON.stringify({ ...call, persona: "other" }),
   );
   expect(EffectArray.join(await deliveryProblems(run.directory), " ")).toContain(
     "not attached to its service phase step",
@@ -119,7 +117,7 @@ it("labels service citations and correlates their application runtime spans in b
 
   await writeFile(
     join(run.directory, "results.json"),
-    jsonTools.jsonString({ ...results, attempts: [{ ...results.attempts[0], steps: [] }] }),
+    JSON.stringify({ ...results, attempts: [{ ...results.attempts[0], steps: [] }] }),
   );
   expect(EffectArray.join(await deliveryProblems(run.directory), " ")).toContain(
     "not attached to its service phase step",
@@ -157,7 +155,7 @@ it("renders step-linked MCP transcripts in both reports", async () => {
   await using run = await runDirectory(matrix, { "results.json": results });
   await writeFile(
     join(run.directory, "exchange.json"),
-    jsonTools.jsonString({
+    JSON.stringify({
       persona: "owner",
       method: "POST",
       url: "https://app.test/mcp",
@@ -172,7 +170,7 @@ it("renders step-linked MCP transcripts in both reports", async () => {
   );
   await writeFile(
     join(run.directory, "server-spans.jsonl"),
-    jsonTools.jsonString({ traceId: "trace-1", name: "mcp.request", attributes: {} }),
+    JSON.stringify({ traceId: "trace-1", name: "mcp.request", attributes: {} }),
   );
 
   await writeReport(run.directory, []);
@@ -264,7 +262,7 @@ it("tabulates database statements, query plans, server logs, and the application
   await using run = await runDirectory(claims([criterion()]), { "results.json": results });
   await writeFile(
     join(run.directory, "measurement.json"),
-    jsonTools.jsonString({
+    JSON.stringify({
       name: "list",
       sample: 1,
       outcome: "completed",
@@ -322,7 +320,7 @@ it("tabulates database statements, query plans, server logs, and the application
           },
           { name: "notes.update", attributes: {}, error: "NoteNotFound" },
         ],
-        (span) => jsonTools.jsonString(span),
+        (span) => JSON.stringify(span),
       ),
       "\n",
     ),
@@ -412,10 +410,7 @@ it("counts samples where an operation did not run as zero in its median", async 
   };
   await using run = await runDirectory(claims([criterion()]), { "results.json": results });
   for (const [index, file] of files.entries()) {
-    await writeFile(
-      join(run.directory, `measurement-${index + 1}.json`),
-      jsonTools.jsonString(file),
-    );
+    await writeFile(join(run.directory, `measurement-${index + 1}.json`), JSON.stringify(file));
   }
 
   await writeReport(run.directory, []);
@@ -471,10 +466,7 @@ it("leads repeated samples with their median, and keeps different budgets apart"
   };
   await using run = await runDirectory(claims([criterion()]), { "results.json": results });
   for (const [index, file] of files.entries()) {
-    await writeFile(
-      join(run.directory, `measurement-${index + 1}.json`),
-      jsonTools.jsonString(file),
-    );
+    await writeFile(join(run.directory, `measurement-${index + 1}.json`), JSON.stringify(file));
   }
 
   await writeReport(run.directory, []);
@@ -555,14 +547,14 @@ it("round-trips produced measurements and profiles into reports, including unava
       },
     ],
   };
-  await writeFile(join(evidence.folder, "results.json"), jsonTools.jsonString(results));
+  await writeFile(join(evidence.folder, "results.json"), JSON.stringify(results));
 
   await writeReport(evidence.folder, []);
 
   for (const file of ["report.md", "report.html"]) {
     const report = await readFile(join(evidence.folder, file), "utf8");
     expect(report).toContain("partial save");
-    expect(EffectString.replaceAll(report, "&#39;", "'")).toContain(
+    expect(report.replaceAll("&#39;", "'")).toContain(
       "Condition: Application requests were intercepted to tag them with a trace, which disables the page's HTTP cache.",
     );
     expect(report).toContain("server activity PARTIAL");

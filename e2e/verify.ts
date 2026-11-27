@@ -4,8 +4,6 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import jsonTools from "@lineupkeep/backend/runtime/JsonText";
-import { EffectString } from "@lineupkeep/collections";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -45,7 +43,7 @@ async function main(): Promise<void> {
 
   if (values.recover === true) {
     const report = await recoverAbandonedRun();
-    console.log(jsonTools.jsonString(report, null, 2));
+    console.log(JSON.stringify(report, null, 2));
     const recovered =
       report.recovery.status === "recovered" || report.recovery.status === "no-lock";
     process.exitCode = recovered && report.orphans.problems.length === 0 ? 0 : 1;
@@ -59,11 +57,11 @@ async function main(): Promise<void> {
           Schema.decodeEffect(DeclaredCriteriaJson)(await readFile(values.criteria, "utf8")),
         );
   for (const path of EffectArray.filter(positionals, (selected) =>
-    EffectString.startsWith(selected, "e2e/scratch/"),
+    selected.startsWith("e2e/scratch/"),
   )) {
-    if (EffectString.split(path, "/").length < 4) {
+    if (path.split("/").length < 4) {
       throw new Error(
-        `${path} must be inside a task directory, such as e2e/scratch/<task>/${EffectString.slice(path, "e2e/scratch/".length)}.`,
+        `${path} must be inside a task directory, such as e2e/scratch/<task>/${path.slice("e2e/scratch/".length)}.`,
       );
     }
   }
@@ -75,13 +73,13 @@ async function main(): Promise<void> {
   const description = describeSource(root);
 
   await mkdir(directory, { recursive: true });
-  const declaration = criteria === undefined ? undefined : jsonTools.jsonString(criteria, null, 2);
+  const declaration = criteria === undefined ? undefined : JSON.stringify(criteria, null, 2);
   if (declaration !== undefined) {
     await writeFile(join(directory, "criteria.json"), declaration);
   }
   await writeFile(
     join(directory, "run.json"),
-    jsonTools.jsonString(
+    JSON.stringify(
       {
         runId,
         composition: "e2e-test",
@@ -126,7 +124,7 @@ async function main(): Promise<void> {
         ),
         E2E_TEST_COMPOSITION: "true",
         VERIFICATION_SCRATCH: EffectArray.some(positionals, (path) =>
-          EffectString.startsWith(path, "e2e/scratch/"),
+          path.startsWith("e2e/scratch/"),
         )
           ? "true"
           : "false",
@@ -143,7 +141,7 @@ async function main(): Promise<void> {
     const sourceChanged = sourceAtStart !== sourceAtEnd;
     await writeFile(
       join(directory, "source-check.json"),
-      jsonTools.jsonString(
+      JSON.stringify(
         { atStart: sourceAtStart, atEnd: sourceAtEnd, changedDuringRun: sourceChanged },
         null,
         2,
