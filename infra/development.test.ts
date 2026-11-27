@@ -90,7 +90,6 @@ it("rejects persistent stages and database identities in verification", () => {
   const databaseName = containerNameFor(runId);
 
   expect(stageSpec("development").database).toBe("development");
-  expect(stageSpec("development-cloudflare").database).toBe("development");
   expect(() => assertVerificationStage("development", runId, databaseName)).toThrow();
   expect(() =>
     assertVerificationStage("verify-checkout-run", runId, "lineupkeep-dev-data"),

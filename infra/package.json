@@ -15,9 +15,7 @@
     "deploy:database": "env -u npm_execpath node ../node_modules/alchemy/bin/cli.js deploy database.run.ts"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/docker": "catalog:",
-    "@alchemy.run/frontend-frameworks": "catalog:",
     "@alchemy.run/gcp": "catalog:",
     "@alchemy.run/neon": "catalog:",
     "@alchemy.run/sql": "catalog:",

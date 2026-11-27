@@ -2,7 +2,6 @@ import { createServer } from "node:net";
 import { loadEnvFile } from "node:process";
 import { createInterface } from "node:readline/promises";
 
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Core from "@alchemy.run/test/Core";
 import * as Alchemy from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
@@ -27,14 +26,13 @@ import { developmentStopSignal } from "./developmentInterrupt.ts";
 import { acquireDevelopmentLock } from "./developmentLock.ts";
 
 async function main(): Promise<void> {
-  prepareDevelopmentProcessEnvironment(process.argv[2]);
+  prepareDevelopmentProcessEnvironment();
   const command = parseCommand(process.argv[2]);
   await command();
 }
 
 const commands: Readonly<Record<CommandName, DevelopmentCommand>> = {
-  node: serve("node"),
-  cloudflare: serve("cloudflare"),
+  node: serve,
   start,
   stop,
   reset,
@@ -42,16 +40,15 @@ const commands: Readonly<Record<CommandName, DevelopmentCommand>> = {
   studio,
 };
 
-function serve(host: DevelopmentHost): DevelopmentCommand {
-  return () =>
-    withDevelopmentLifecycle(async (lifecycle) => {
-      await assertPortAvailable();
-      await startDatabase(lifecycle);
-      await runApplication(lifecycle, { kind: "serve", host }, async () => {
-        console.log("Development ready: http://127.0.0.1:3000");
-        await waitForStop(lifecycle.signal);
-      });
+function serve(): Promise<void> {
+  return withDevelopmentLifecycle(async (lifecycle) => {
+    await assertPortAvailable();
+    await startDatabase(lifecycle);
+    await runApplication(lifecycle, { kind: "serve" }, async () => {
+      console.log("Development ready: http://127.0.0.1:3000");
+      await waitForStop(lifecycle.signal);
     });
+  });
 }
 
 async function start(): Promise<void> {
@@ -152,11 +149,7 @@ function developmentStack(
       if (!(yield* AlchemyContext).dev) {
         return yield* Effect.die(new Error("Development requires local mode"));
       }
-      const stage = stageSpec(
-        activation.kind === "serve" && activation.host === "cloudflare"
-          ? "development-cloudflare"
-          : "development",
-      );
+      const stage = stageSpec("development");
       const database = yield* DatabaseDeployment.pipe(Effect.provide(databaseLayer(stage)));
       const migrated = yield* migrateDatabase(database);
       switch (activation.kind) {
@@ -180,7 +173,7 @@ function developmentStack(
             BETTER_AUTH_URL: "http://127.0.0.1:3000",
           };
           const host = yield* HostDeployment.pipe(
-            Effect.provide(hostLayer(stage, migrated, environment, { development: true })),
+            Effect.provide(hostLayer(stage, environment, { development: true })),
           );
           return { url: host.url };
         }
@@ -189,7 +182,7 @@ function developmentStack(
   );
 }
 
-function prepareDevelopmentProcessEnvironment(command: string | undefined): void {
+function prepareDevelopmentProcessEnvironment(): void {
   try {
     loadEnvFile(new URL("../../.env", import.meta.url));
   } catch (error) {
@@ -204,7 +197,7 @@ function prepareDevelopmentProcessEnvironment(command: string | undefined): void
     }
   }
   process.env["NODE_ENV"] = "development";
-  process.env["DEPLOY_TARGET"] = command === "cloudflare" ? "cloudflare" : "node";
+  process.env["DEPLOY_TARGET"] = "node";
   process.env["DEVELOPMENT_STACK"] = "true";
   process.env["BUILD_WITHOUT_DOTENV"] = "true";
 }
@@ -253,11 +246,7 @@ async function assertPortAvailable(): Promise<void> {
   });
 }
 
-const providers = Layer.mergeAll(
-  Cloudflare.providers(),
-  Command.providers(),
-  developmentPostgresProvider(),
-);
+const providers = Layer.mergeAll(Command.providers(), developmentPostgresProvider());
 const options = {
   providers,
   state: Alchemy.localState(),
@@ -266,21 +255,16 @@ const options = {
   sidecar: false,
 };
 
-type CommandName = "node" | "cloudflare" | "start" | "stop" | "reset" | "migrate" | "studio";
+type CommandName = "node" | "start" | "stop" | "reset" | "migrate" | "studio";
 
 type DevelopmentCommand = () => Promise<void>;
 
 type DevelopmentLifecycle = { readonly scope: Scope.Closeable; readonly signal: AbortSignal };
 
 type DevelopmentActivation =
-  | {
-      readonly kind: "serve";
-      readonly host: DevelopmentHost;
-    }
+  | { readonly kind: "serve" }
   | { readonly kind: "migrate" }
   | { readonly kind: "studio" };
-
-type DevelopmentHost = "node" | "cloudflare";
 
 await main();
 

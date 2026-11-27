@@ -4,7 +4,7 @@ export function testEnvironment(
   defaults: Readonly<Record<string, string | undefined>>,
   inherited: Readonly<Record<string, string | undefined>>,
   stack: Stack | undefined,
-  target: "node" | "cloudflare" | "container",
+  target: "node" | "container",
 ): Record<string, string | undefined> {
   const environment: Record<string, string> = {};
   for (const name of ["PATH", "HOME", "USER", "TMPDIR", "TMP", "TEMP", "SystemRoot", "CI"]) {
@@ -32,7 +32,7 @@ export function testEnvironment(
 export function verificationEnvironment(
   base: Readonly<Record<string, string | undefined>>,
   stack: Stack | undefined,
-  target: "node" | "cloudflare" | "container",
+  target: "node" | "container",
   directory: string,
 ): Record<string, string | undefined> {
   return {

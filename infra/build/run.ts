@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { assertDeployableComposition } from "@lineupkeep/web/deploy/verifyComposition.ts";
 
 const target = process.argv[2];
-if (target !== "node" && target !== "cloudflare") {
-  throw new Error("Build target must be node or cloudflare");
+if (target !== "node") {
+  throw new Error("Build target must be node");
 }
 const testComposition = process.argv[3] === "--test-composition";
 const result = spawnSync("bun", ["--no-env-file", "--filter", "@lineupkeep/web", "build"], {
@@ -27,10 +27,5 @@ if (result.error) {
 if (result.status !== 0) {
   process.exitCode = result.status ?? 1;
 } else if (!testComposition) {
-  await assertDeployableComposition(
-    new URL(
-      target === "cloudflare" ? "../../apps/web/dist/server/" : "../../apps/web/.output/server/",
-      import.meta.url,
-    ),
-  );
+  await assertDeployableComposition(new URL("../../apps/web/.output/server/", import.meta.url));
 }

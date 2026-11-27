@@ -93,7 +93,7 @@ it.each(["infra/stage.ts", "infra/alchemy.run.ts"])(
 it.each([
   "packages/backend/src/contexts/uploads/Upload.ts",
 
-  "infra/features/other/cloudflare.ts",
+  "infra/features/other/cloudRun.ts",
 ])("rejects feature infrastructure imported by %s", async (path) => {
   const result = await checkArchitecture({
     ...featureFixture,
@@ -151,7 +151,7 @@ it.each([
   const result = await checkArchitecture({
     ...featureFixture,
     [path]:
-      'export { Stack } from "alchemy"; export { Worker } from "@alchemy.run/cloudflare"; import * as sdk from "@google-cloud/storage"; export { sdk };',
+      'export { Stack } from "alchemy"; export { Service } from "@alchemy.run/gcp"; import * as sdk from "@google-cloud/storage"; export { sdk };',
   });
 
   expect(result.status).toBeGreaterThan(0);
@@ -369,7 +369,7 @@ it("accepts public backend contracts and pure deployment inputs in infrastructur
 });
 
 it.each([
-  "@alchemy.run/cloudflare-runtime",
+  "@alchemy.run/gcp",
   "@distilled.cloud/gcp",
 
   "@neondatabase/api-client",
@@ -1432,13 +1432,13 @@ const referenceFeature = {
   "apps/web/src/contracts/notes/noteContract.ts": "export type NoteView = { readonly id: string };",
 };
 
-const featureModule = "infra/features/uploads/cloudflare.ts";
+const featureModule = "infra/features/uploads/cloudRun.ts";
 
 const featureFixture = {
   "packages/backend/src/contexts/uploads/Uploads.ts":
     'import { Context, Effect } from "effect"; export class Uploads extends Context.Service<Uploads, { readonly read: (key: string) => Effect.Effect<string> }>()("Uploads") {}',
   [featureModule]:
-    'export { Uploads } from "@lineupkeep/backend/uploads/Uploads"; export { Layer } from "effect"; export { Bucket } from "@alchemy.run/cloudflare/R2"; export * as storage from "@distilled.cloud/gcp/storage_v1"; export const uploads = {};',
+    'export { Uploads } from "@lineupkeep/backend/uploads/Uploads"; export { Layer } from "effect"; export * as gcp from "@alchemy.run/gcp"; export * as storage from "@distilled.cloud/gcp/storage_v1"; export const uploads = {};',
 };
 
 it("accepts a pure lineup-solver module that imports only its assignment dependency", async () => {

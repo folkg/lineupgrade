@@ -144,11 +144,7 @@ async function healthy(url: string, signal: AbortSignal): Promise<void> {
 }
 
 async function assertTestArtifact(run: LocalRun): Promise<void> {
-  const directory = join(
-    run.cwd,
-    "apps/web",
-    run.target === "cloudflare" ? "dist/server" : ".output/server",
-  );
+  const directory = join(run.cwd, "apps/web", ".output/server");
   for await (const file of glob("**/*.{js,mjs,cjs}", { cwd: directory })) {
     if (
       EffectString.includes(

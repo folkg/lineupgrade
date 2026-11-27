@@ -395,7 +395,7 @@ function runRows(model: ReportModel): Array<Array<Cell>> {
       ? [
           [
             "Service execution",
-            `Target application (${run.target === "cloudflare" ? "workerd" : run.target === "container" ? "containerized Node server" : "Node server"})`,
+            `Target application (${run.target === "container" ? "containerized Node server" : "Node server"})`,
           ],
         ]
       : []),
@@ -944,13 +944,7 @@ function telemetryBlocks(model: ReportModel): ReadonlyArray<Block> {
   return [
     heading(2, "Application telemetry"),
     ...(model.spans.length === 0
-      ? [
-          paragraph(
-            model.run?.target === "cloudflare"
-              ? "No server spans were collected: the workerd target does not export them to the run's collector."
-              : "No server spans were collected.",
-          ),
-        ]
+      ? [paragraph("No server spans were collected.")]
       : [
           paragraph(
             reports.length === 0 && failed.length === 0

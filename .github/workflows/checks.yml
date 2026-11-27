@@ -74,7 +74,7 @@ jobs:
 
       - run: bun run checks:ci:fixtures
 
-  # Validates production artifacts without cloud credentials: marker scans and a Worker dry run.
+  # Validates production artifacts without cloud credentials: marker scans for the Node production artifact.
   targets:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -102,9 +102,7 @@ jobs:
       matrix:
         # The container target is the production artifact, so it is the only end to end
         # target that runs here. The plain Node target runs the same application and stays
-        # available locally as `bun run test:e2e`. Cloudflare is not a deployment we support,
-        # so its end to end target is not part of this workflow; if it becomes one, its
-        # pieces join here and run when they change.
+        # available locally as `bun run test:e2e`.
         target: [container]
     # Each run starts its own disposable PostgreSQL container with the runner's Docker.
     steps:

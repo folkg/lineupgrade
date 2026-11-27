@@ -7,7 +7,7 @@ export const LocalRunSchema = Schema.Struct({
   directory: Schema.String,
   databaseName: Schema.String,
   lockDirectory: Schema.String,
-  target: Schema.Literals(["node", "cloudflare", "container"]),
+  target: Schema.Literals(["node", "container"]),
   environment: Schema.Record(Schema.String, Schema.String),
 });
 export const LocalDestroySchema = Schema.Struct({

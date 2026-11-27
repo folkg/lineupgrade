@@ -19,8 +19,7 @@
   },
   "scripts": {
     "build": "vite build",
-    "verify:node": "node deploy/node/verify.ts",
-    "verify:cloudflare": "node deploy/cloudflare/verify.ts"
+    "verify:node": "node deploy/node/verify.ts"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "catalog:",
@@ -48,7 +47,6 @@
     "xstate": "catalog:"
   },
   "devDependencies": {
-    "@alchemy.run/cloudflare-runtime": "catalog:",
     "@lineupkeep/machine-test": "workspace:*",
     "@solidjs/diagnostics": "catalog:",
     "@types/ws": "catalog:",

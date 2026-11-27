@@ -13,8 +13,8 @@ async function main(): Promise<void> {
   const arguments_ = EffectArray.filter(process.argv.slice(2), (argument) => argument !== "--");
   const targetIndex = arguments_.indexOf("--target");
   const target = targetIndex === -1 ? "node" : arguments_[targetIndex + 1];
-  if (target !== "node" && target !== "cloudflare" && target !== "container") {
-    throw new Error("--target must be node, cloudflare, or container.");
+  if (target !== "node" && target !== "container") {
+    throw new Error("--target must be node or container.");
   }
   const playwrightArguments = EffectArray.filter(
     arguments_,
@@ -24,7 +24,7 @@ async function main(): Promise<void> {
 }
 
 async function runSuite(
-  target: "node" | "cloudflare" | "container",
+  target: "node" | "container",
   playwrightArguments: ReadonlyArray<string>,
 ): Promise<void> {
   const runId = randomUUID();

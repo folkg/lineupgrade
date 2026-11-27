@@ -1,9 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
 
-import cloudflare from "@alchemy.run/cloudflare-runtime/vite";
 import { EffectString } from "@lineupkeep/collections";
-import { jsonString } from "@lineupkeep/collections";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
@@ -13,55 +11,10 @@ import { nitro } from "nitro/vite";
 import Icons from "unplugin-icons/vite";
 import { defineConfig, type PluginOption } from "vite";
 
-import { cloudflareCompatibility, workerConfiguration } from "./deploy/cloudflare/settings.ts";
 import { clientBoundary } from "./deploy/verifyComposition.ts";
-const deploymentTargets = {
-  cloudflare: {
-    module: "./src/server/targets/cloudflare.ts",
-    beforeStart: () => [
-      ...(process.env["ALCHEMY_CLOUDFLARE_VITE_INJECTED"] === "1"
-        ? []
-        : [
-            cloudflare({
-              compatibilityDate: cloudflareCompatibility.date,
-              compatibilityFlags: [...cloudflareCompatibility.flags],
-            }),
-          ]),
-      {
-        name: "worker-deployment-configuration",
-        applyToEnvironment: (environment) => environment.name === "ssr",
-        generateBundle() {
-          this.emitFile({
-            type: "asset",
-            fileName: "worker-configuration.json",
-            source: jsonString(workerConfiguration("server.js")),
-          });
-        },
-      },
-    ],
-    afterStart: () => [],
-  },
-  node: {
-    module: "./src/server/targets/node.ts",
-    beforeStart: () => [],
-    afterStart: () => [
-      nitro({
-        preset: "node-server",
-        features: { websocket: true },
-        handlers: [
-          {
-            route: "/api/linking/session/:sessionId/stream",
-            handler: fileURLToPath(
-              new URL("./src/server/hostedLinking/nitroStream.ts", import.meta.url),
-            ),
-          },
-        ],
-      }),
-    ],
-  },
-} satisfies Record<string, DeploymentTargetBuild>;
+
 export default defineConfig(({ command }) => {
-  const target = readDeploymentTarget(command);
+  assertNodeDeploymentTarget();
   return {
     envDir: process.env["BUILD_WITHOUT_DOTENV"] === "true" ? false : "../..",
     ...(command === "serve" && process.env["DEVELOPMENT_STACK"] === "true"
@@ -73,11 +26,25 @@ export default defineConfig(({ command }) => {
       noExternal: ["@solidjs/signals"],
     },
     plugins: [
-      ...(target?.beforeStart() ?? []),
       tanstackStart(),
       hostedBrowserStreamPlugin(),
       clientBoundary(),
-      ...(command === "build" ? (target?.afterStart() ?? []) : []),
+      ...(command === "build"
+        ? [
+            nitro({
+              preset: "node-server",
+              features: { websocket: true },
+              handlers: [
+                {
+                  route: "/api/linking/session/:sessionId/stream",
+                  handler: fileURLToPath(
+                    new URL("./src/server/hostedLinking/nitroStream.ts", import.meta.url),
+                  ),
+                },
+              ],
+            }),
+          ]
+        : []),
       tailwindcss(),
       solidPlugin({ ssr: true, observe: true }),
       Icons({
@@ -100,9 +67,7 @@ export default defineConfig(({ command }) => {
               ).pathname,
             }
           : {}),
-        ...(target === undefined
-          ? {}
-          : { "#deployment-target": new URL(target.module, import.meta.url).pathname }),
+        "#deployment-target": new URL("./src/server/targets/node.ts", import.meta.url).pathname,
       },
     },
   };
@@ -185,27 +150,9 @@ function upgradeRequest(request: IncomingMessage): Request {
     headers,
   });
 }
-function readDeploymentTarget(command: "build" | "serve"): DeploymentTargetBuild | undefined {
+function assertNodeDeploymentTarget(): void {
   const name = process.env["DEPLOY_TARGET"];
-  if (name === undefined || name === "") {
-    if (command === "build") {
-      throw new Error(`DEPLOY_TARGET is required to build: ${targetNames()}.`);
-    }
-    return undefined;
+  if (name !== undefined && name !== "" && name !== "node") {
+    throw new Error(`Unknown DEPLOY_TARGET "${name}": node.`);
   }
-  if (!isDeploymentTargetName(name)) {
-    throw new Error(`Unknown DEPLOY_TARGET "${name}": ${targetNames()}.`);
-  }
-  return deploymentTargets[name];
 }
-function isDeploymentTargetName(name: string): name is keyof typeof deploymentTargets {
-  return Object.hasOwn(deploymentTargets, name);
-}
-function targetNames(): string {
-  return EffectArray.join(Object.keys(deploymentTargets), ", ");
-}
-type DeploymentTargetBuild = {
-  readonly module: string;
-  readonly beforeStart: () => Array<PluginOption>;
-  readonly afterStart: () => Array<PluginOption>;
-};

@@ -13,7 +13,6 @@ import { TestClock } from "effect/testing";
 import { Agent } from "undici";
 
 import layerTools from "#runtime/ProvideLayer.ts";
-import { publicInternetIsolate } from "#runtime/public-internet/transport/isolate/PublicInternetIsolate.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 import { makePublicInternetProcess } from "./PublicInternetProcess.ts";
@@ -25,363 +24,329 @@ class TestResponseReadFailed extends Schema.TaggedError<
   cause: Schema.Unknown,
 }) {}
 
-for (const name of ["process", "isolate"] as const) {
-  it.effect(`sends JSON and headers over ${name} HTTPS`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
+it.effect("sends JSON and headers over process HTTPS", () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
 
+    const response = yield* internet.request(
+      new Request(`${fixture.origin}/echo`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-provider-key": "private-key",
+        },
+        body: '{"event":"saved"}',
+      }),
+    );
+
+    const yielded1 = yield* Effect.promise(() => response.text());
+    assert.strictEqual(yielded1, '{"event":"saved"}');
+    assert.strictEqual(response.headers.get("x-received-method"), "POST");
+    assert.strictEqual(response.headers.get("x-received-content-type"), "application/json");
+    assert.strictEqual(response.headers.get("x-received-key"), "private-key");
+    assert.strictEqual(response.headers.get("x-received-host"), new URL(fixture.origin).host);
+    assert.strictEqual(response.headers.get("x-received-servername"), "public-internet.test");
+  }),
+);
+
+it.effect(`sends bytes with other HTTP methods on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    for (const method of ["PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND"]) {
       const response = yield* internet.request(
         new Request(`${fixture.origin}/echo`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-provider-key": "private-key",
-          },
-          body: '{"event":"saved"}',
+          method,
+          body: new TextEncoder().encode("bytes"),
         }),
       );
 
-      const yielded1 = yield* Effect.promise(() => response.text());
-      assert.strictEqual(yielded1, '{"event":"saved"}');
-      assert.strictEqual(response.headers.get("x-received-method"), "POST");
-      assert.strictEqual(response.headers.get("x-received-content-type"), "application/json");
-      assert.strictEqual(response.headers.get("x-received-key"), "private-key");
-      assert.strictEqual(response.headers.get("x-received-host"), new URL(fixture.origin).host);
-      assert.strictEqual(response.headers.get("x-received-servername"), "public-internet.test");
-    }),
-  );
+      assert.strictEqual(response.headers.get("x-received-method"), method);
+      const yielded2 = yield* Effect.promise(() => response.text());
+      assert.strictEqual(yielded2, "bytes");
+    }
+  }),
+);
 
-  it.effect(`sends bytes with other HTTP methods on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      for (const method of ["PUT", "PATCH", "DELETE", "OPTIONS", "PROPFIND"]) {
-        const response = yield* internet.request(
-          new Request(`${fixture.origin}/echo`, {
-            method,
-            body: new TextEncoder().encode("bytes"),
-          }),
-        );
+it.effect(`uploads a stream before its producer finishes on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/echo");
+    const control = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+    const body = new ReadableStream<Uint8Array>({ start: control.resolve });
+    const controller = yield* Effect.promise(() => control.promise);
+    controller.enqueue(new TextEncoder().encode("first"));
+    const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
 
-        assert.strictEqual(response.headers.get("x-received-method"), method);
-        const yielded2 = yield* Effect.promise(() => response.text());
-        assert.strictEqual(yielded2, "bytes");
-      }
-    }),
-  );
-
-  it.effect(`uploads a stream before its producer finishes on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/echo");
-      const control = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
-      const body = new ReadableStream<Uint8Array>({ start: control.resolve });
-      const controller = yield* Effect.promise(() => control.promise);
-      controller.enqueue(new TextEncoder().encode("first"));
-      const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
-
-      const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
-        Effect.flatMap((response) =>
-          Effect.tryPromise({
-            try: () => response.text(),
-            catch: (cause) => TestResponseReadFailed.make({ cause }),
-          }),
-        ),
-        Effect.forkChild,
-      );
-      yield* Effect.promise(() => exchange.received.promise);
-      controller.enqueue(new TextEncoder().encode("second"));
-      controller.close();
-
-      const yielded3 = yield* Fiber.join(pending);
-      assert.strictEqual(yielded3, "firstsecond");
-    }),
-  );
-
-  it.effect(`cancels an unfinished upload and its socket on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/echo");
-      const cancelled = Promise.withResolvers<void>();
-      const abort = yield* Effect.sync(() => new AbortController());
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode("unfinished"));
-        },
-        cancel() {
-          cancelled.resolve();
-        },
-      });
-      const init: RequestInit & { duplex: "half" } = {
-        method: "POST",
-        body,
-        duplex: "half",
-        signal: abort.signal,
-      };
-
-      const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
-        Effect.flatMap((response) =>
-          Effect.tryPromise({
-            try: () => response.text(),
-            catch: (cause) => TestResponseReadFailed.make({ cause }),
-          }),
-        ),
-        Effect.forkChild,
-      );
-      yield* Effect.promise(() => exchange.received.promise);
-      abort.abort();
-      const result = yield* Effect.exit(Fiber.join(pending));
-
-      assert.isTrue(Exit.isFailure(result));
-      yield* Effect.promise(() => cancelled.promise);
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
-
-  it.effect(`closes a response when its caller scope ends on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/stall-body");
-
-      yield* Effect.scoped(internet.request(new Request(exchange.url)));
-
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
-
-  it.effect(`interrupts an upload with its consumer scope on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/echo");
-      const cancelled = Promise.withResolvers<void>();
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode("unfinished"));
-        },
-        cancel() {
-          cancelled.resolve();
-        },
-      });
-      const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
-
-      const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
-        Effect.flatMap((response) =>
-          Effect.tryPromise({
-            try: () => response.text(),
-            catch: (cause) => TestResponseReadFailed.make({ cause }),
-          }),
-        ),
-        Effect.scoped,
-        Effect.forkChild,
-      );
-      yield* Effect.promise(() => exchange.received.promise);
-      yield* Fiber.interrupt(pending);
-
-      yield* Effect.promise(() => cancelled.promise);
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
-
-  it.effect(`rejects POST redirects without replaying the body on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const followedBefore = fixture.followed;
-
-      const result = yield* Effect.exit(
-        internet.request(
-          new Request(`${fixture.origin}/redirect`, { method: "POST", body: "private payload" }),
-        ),
-      );
-
-      assert.isTrue(Exit.isFailure(result));
-      assert.strictEqual(fixture.followed, followedBefore);
-    }),
-  );
-
-  it.effect(`times out a POST before response headers on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/stall");
-
-      const pending = yield* internet
-        .request(new Request(exchange.url, { method: "POST", body: "payload" }), { timeoutMs: 50 })
-        .pipe(Effect.forkChild);
-      yield* Effect.promise(() => exchange.received.promise);
-      yield* TestClock.adjust(50);
-      const result = yield* Effect.exit(Fiber.join(pending));
-
-      assert.isTrue(Exit.isFailure(result));
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
-
-  it.effect(`keeps the deadline active through a stalled response body on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/stall-body");
-      const response = yield* internet.request(new Request(exchange.url), { timeoutMs: 50 });
-      const reader = response.body?.getReader();
-      assert.isDefined(reader);
-      yield* Effect.promise(() => reader.read());
-
-      const pending = yield* Effect.tryPromise({
-        try: () => reader.read(),
-        catch: (cause) => TestResponseReadFailed.make({ cause }),
-      }).pipe(Effect.forkChild);
-      yield* TestClock.adjust(50);
-      const result = yield* Effect.exit(Fiber.join(pending));
-
-      assert.isTrue(Exit.isFailure(result));
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
-
-  it.effect(`rejects oversized responses and closes the socket before EOF on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-      const exchange = fixture.observe("/oversize");
-
-      const response = yield* internet.request(new Request(exchange.url), { maxResponseBytes: 8 });
-      const result = yield* Effect.exit(
+    const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
+      Effect.flatMap((response) =>
         Effect.tryPromise({
           try: () => response.text(),
           catch: (cause) => TestResponseReadFailed.make({ cause }),
         }),
-      );
+      ),
+      Effect.forkChild,
+    );
+    yield* Effect.promise(() => exchange.received.promise);
+    controller.enqueue(new TextEncoder().encode("second"));
+    controller.close();
 
-      assert.isTrue(Exit.isFailure(result));
-      yield* Effect.promise(() => exchange.closed.promise);
-    }),
-  );
+    const yielded3 = yield* Fiber.join(pending);
+    assert.strictEqual(yielded3, "firstsecond");
+  }),
+);
 
-  it.effect(`allows an exact byte limit and a larger caller override on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
+it.effect(`cancels an unfinished upload and its socket on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/echo");
+    const cancelled = Promise.withResolvers<void>();
+    const abort = yield* Effect.sync(() => new AbortController());
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("unfinished"));
+      },
+      cancel() {
+        cancelled.resolve();
+      },
+    });
+    const init: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      body,
+      duplex: "half",
+      signal: abort.signal,
+    };
 
-      const exact = yield* internet.request(
-        new Request(`${fixture.origin}/echo`, { method: "POST", body: "1234" }),
-        { maxResponseBytes: 4 },
-      );
-      const text = yield* Effect.promise(() => exact.text());
-      const larger = yield* internet.request(new Request(`${fixture.origin}/fixed-large`), {
-        maxResponseBytes: 2_097_152,
-      });
-      const bytes = yield* Effect.promise(() => larger.arrayBuffer());
-
-      assert.strictEqual(text, "1234");
-      assert.strictEqual(bytes.byteLength, 1_048_577);
-    }),
-  );
-
-  it.effect(`enforces the default response cap on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
-
-      const response = yield* internet.request(new Request(`${fixture.origin}/fixed-large`));
-      const result = yield* Effect.exit(
+    const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
+      Effect.flatMap((response) =>
         Effect.tryPromise({
-          try: () => response.arrayBuffer(),
+          try: () => response.text(),
           catch: (cause) => TestResponseReadFailed.make({ cause }),
         }),
-      );
+      ),
+      Effect.forkChild,
+    );
+    yield* Effect.promise(() => exchange.received.promise);
+    abort.abort();
+    const result = yield* Effect.exit(Fiber.join(pending));
 
-      assert.isTrue(Exit.isFailure(result));
-    }),
-  );
+    assert.isTrue(Exit.isFailure(result));
+    yield* Effect.promise(() => cancelled.promise);
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
 
-  it.effect(`preserves HEAD and bodyless statuses, including 304, on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
+it.effect(`closes a response when its caller scope ends on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/stall-body");
 
-      const head = yield* internet.request(
-        new Request(`${fixture.origin}/echo`, { method: "HEAD" }),
-      );
+    yield* Effect.scoped(internet.request(new Request(exchange.url)));
 
-      assert.strictEqual(head.body, null);
-      for (const status of [204, 205, 304]) {
-        const response = yield* internet.request(new Request(`${fixture.origin}/status/${status}`));
-        assert.strictEqual(response.status, status);
-        assert.strictEqual(response.body, null);
-      }
-    }),
-  );
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
 
-  it.effect(`rejects invalid response statuses without escaping the transport on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
+it.effect(`interrupts an upload with its consumer scope on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/echo");
+    const cancelled = Promise.withResolvers<void>();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("unfinished"));
+      },
+      cancel() {
+        cancelled.resolve();
+      },
+    });
+    const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
 
-      const result = yield* Effect.exit(
-        internet.request(new Request(`${fixture.origin}/status/999`)),
-      );
+    const pending = yield* internet.request(new Request(exchange.url, init)).pipe(
+      Effect.flatMap((response) =>
+        Effect.tryPromise({
+          try: () => response.text(),
+          catch: (cause) => TestResponseReadFailed.make({ cause }),
+        }),
+      ),
+      Effect.scoped,
+      Effect.forkChild,
+    );
+    yield* Effect.promise(() => exchange.received.promise);
+    yield* Fiber.interrupt(pending);
 
-      assert.isTrue(Exit.isFailure(result));
-    }),
-  );
+    yield* Effect.promise(() => cancelled.promise);
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
 
-  it.effect(`verifies the TLS certificate against the original hostname on ${name}`, () =>
-    Effect.gen(function* () {
-      const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
-      const internet = yield* PublicInternet.pipe(
-        layerTools.provide(name === "process" ? fixture.processLayer : publicInternetIsolate),
-      );
+it.effect(`rejects POST redirects without replaying the body on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const followedBefore = fixture.followed;
 
-      const result = yield* Effect.exit(
-        internet.request(
-          new Request(
-            EffectString.replace(
-              fixture.origin,
-              "public-internet.test",
-              "wrong.public-internet.test",
-            ),
+    const result = yield* Effect.exit(
+      internet.request(
+        new Request(`${fixture.origin}/redirect`, { method: "POST", body: "private payload" }),
+      ),
+    );
+
+    assert.isTrue(Exit.isFailure(result));
+    assert.strictEqual(fixture.followed, followedBefore);
+  }),
+);
+
+it.effect(`times out a POST before response headers on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/stall");
+
+    const pending = yield* internet
+      .request(new Request(exchange.url, { method: "POST", body: "payload" }), { timeoutMs: 50 })
+      .pipe(Effect.forkChild);
+    yield* Effect.promise(() => exchange.received.promise);
+    yield* TestClock.adjust(50);
+    const result = yield* Effect.exit(Fiber.join(pending));
+
+    assert.isTrue(Exit.isFailure(result));
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
+
+it.effect(`keeps the deadline active through a stalled response body on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/stall-body");
+    const response = yield* internet.request(new Request(exchange.url), { timeoutMs: 50 });
+    const reader = response.body?.getReader();
+    assert.isDefined(reader);
+    yield* Effect.promise(() => reader.read());
+
+    const pending = yield* Effect.tryPromise({
+      try: () => reader.read(),
+      catch: (cause) => TestResponseReadFailed.make({ cause }),
+    }).pipe(Effect.forkChild);
+    yield* TestClock.adjust(50);
+    const result = yield* Effect.exit(Fiber.join(pending));
+
+    assert.isTrue(Exit.isFailure(result));
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
+
+it.effect(`rejects oversized responses and closes the socket before EOF on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+    const exchange = fixture.observe("/oversize");
+
+    const response = yield* internet.request(new Request(exchange.url), { maxResponseBytes: 8 });
+    const result = yield* Effect.exit(
+      Effect.tryPromise({
+        try: () => response.text(),
+        catch: (cause) => TestResponseReadFailed.make({ cause }),
+      }),
+    );
+
+    assert.isTrue(Exit.isFailure(result));
+    yield* Effect.promise(() => exchange.closed.promise);
+  }),
+);
+
+it.effect(`allows an exact byte limit and a larger caller override on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+
+    const exact = yield* internet.request(
+      new Request(`${fixture.origin}/echo`, { method: "POST", body: "1234" }),
+      { maxResponseBytes: 4 },
+    );
+    const text = yield* Effect.promise(() => exact.text());
+    const larger = yield* internet.request(new Request(`${fixture.origin}/fixed-large`), {
+      maxResponseBytes: 2_097_152,
+    });
+    const bytes = yield* Effect.promise(() => larger.arrayBuffer());
+
+    assert.strictEqual(text, "1234");
+    assert.strictEqual(bytes.byteLength, 1_048_577);
+  }),
+);
+
+it.effect(`enforces the default response cap on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+
+    const response = yield* internet.request(new Request(`${fixture.origin}/fixed-large`));
+    const result = yield* Effect.exit(
+      Effect.tryPromise({
+        try: () => response.arrayBuffer(),
+        catch: (cause) => TestResponseReadFailed.make({ cause }),
+      }),
+    );
+
+    assert.isTrue(Exit.isFailure(result));
+  }),
+);
+
+it.effect(`preserves HEAD and bodyless statuses, including 304, on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+
+    const head = yield* internet.request(new Request(`${fixture.origin}/echo`, { method: "HEAD" }));
+
+    assert.strictEqual(head.body, null);
+    for (const status of [204, 205, 304]) {
+      const response = yield* internet.request(new Request(`${fixture.origin}/status/${status}`));
+      assert.strictEqual(response.status, status);
+      assert.strictEqual(response.body, null);
+    }
+  }),
+);
+
+it.effect(`rejects invalid response statuses without escaping the transport on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+
+    const result = yield* Effect.exit(
+      internet.request(new Request(`${fixture.origin}/status/999`)),
+    );
+
+    assert.isTrue(Exit.isFailure(result));
+  }),
+);
+
+it.effect(`verifies the TLS certificate against the original hostname on process`, () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireDisposable(Effect.promise(setupHTTPS));
+    const internet = yield* PublicInternet.pipe(layerTools.provide(fixture.processLayer));
+
+    const result = yield* Effect.exit(
+      internet.request(
+        new Request(
+          EffectString.replace(
+            fixture.origin,
+            "public-internet.test",
+            "wrong.public-internet.test",
           ),
         ),
-      );
+      ),
+    );
 
-      assert.isTrue(Exit.isFailure(result));
-    }),
-  );
-}
+    assert.isTrue(Exit.isFailure(result));
+  }),
+);
 
 for (const autoSelectFamily of [true, false]) {
   it.effect(`pins one DNS resolution with address-family selection ${autoSelectFamily}`, () => {

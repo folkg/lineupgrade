@@ -22,7 +22,7 @@ import { assertLocalStage, stageSpec } from "./stage.ts";
 it("selects build/runtime semantics once per named stage", () => {
   expect(stageSpec("production")).toEqual({
     name: "production",
-    host: "cloudflare",
+    host: "cloud-run",
     database: "neon",
   });
   expect(stageSpec("cloud-run").host).toBe("cloud-run");
@@ -43,7 +43,6 @@ it("selects build/runtime semantics once per named stage", () => {
   expect(() => stageSpec("typo")).toThrow("Unknown stage");
   expect(() => assertLocalStage(stageSpec("production"), true)).toThrow("Local mode");
   expect(() => assertLocalStage(stageSpec("cloud-run"), true)).toThrow("Local mode");
-  expect(() => assertLocalStage(stageSpec("local-cloudflare"), true)).not.toThrow();
 });
 
 it("binds macOS container relays only to loopback through Docker Desktop", () => {

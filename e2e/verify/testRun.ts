@@ -309,7 +309,7 @@ export type RecoveryReport = {
 export type TestRun = {
   readonly runId: string;
   readonly directory: string;
-  readonly target: "node" | "cloudflare" | "container";
+  readonly target: "node" | "container";
   readonly environment: (
     defaults: Readonly<Record<string, string | undefined>>,
     stack: Stack | undefined,

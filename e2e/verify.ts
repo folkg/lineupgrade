@@ -39,8 +39,8 @@ async function main(): Promise<void> {
     return;
   }
   const target = values.target;
-  if (target !== "node" && target !== "cloudflare" && target !== "container") {
-    throw new Error("Application verification target must be node, cloudflare, or container.");
+  if (target !== "node" && target !== "container") {
+    throw new Error("Application verification target must be node or container.");
   }
 
   if (values.recover === true) {
@@ -175,7 +175,7 @@ async function main(): Promise<void> {
   }
 }
 
-const usage = `bun run verify [--target node|cloudflare|container] [--grep pattern] [--criteria file.json] [--video]
+const usage = `bun run verify [--target node|container] [--grep pattern] [--criteria file.json] [--video]
                 [--timeout 30m] [e2e/file.e2e.ts ...]
 bun run verify --recover
 

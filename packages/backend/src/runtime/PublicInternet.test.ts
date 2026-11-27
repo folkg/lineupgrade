@@ -7,7 +7,6 @@ import { TestClock } from "effect/testing";
 
 import layerTools from "#runtime/ProvideLayer.ts";
 
-import { publicInternetIsolate } from "./public-internet/transport/isolate/PublicInternetIsolate.ts";
 import { publicInternetProcess } from "./public-internet/transport/node/PublicInternetProcess.ts";
 import { PublicInternet } from "./PublicInternet.ts";
 
@@ -15,44 +14,39 @@ function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArr
   return EffectArray.isArray(value);
 }
 
-for (const [name, layer] of [
-  ["process", publicInternetProcess],
-  ["isolate", publicInternetIsolate],
-] as const) {
-  it.effect(`rejects non-HTTPS and special-use destinations on ${name}`, () =>
-    Effect.gen(function* () {
-      const internet = yield* PublicInternet;
-      for (const url of [
-        "http://example.com/",
-        "https://127.0.0.1/",
-        "https://10.0.0.1/",
-        "https://[::1]/",
-        "https://169.254.169.254/",
-        "https://192.0.2.1/",
-        "https://[::ffff:127.0.0.1]/",
-        "https://100.64.0.1/",
-        "https://198.18.0.1/",
-        "https://224.0.0.1/",
-        "https://localhost/",
-      ]) {
-        const result = yield* Effect.exit(internet.request(new Request(url)));
+it.effect("rejects non-HTTPS and special-use destinations on process", () =>
+  Effect.gen(function* () {
+    const internet = yield* PublicInternet;
+    for (const url of [
+      "http://example.com/",
+      "https://127.0.0.1/",
+      "https://10.0.0.1/",
+      "https://[::1]/",
+      "https://169.254.169.254/",
+      "https://192.0.2.1/",
+      "https://[::ffff:127.0.0.1]/",
+      "https://100.64.0.1/",
+      "https://198.18.0.1/",
+      "https://224.0.0.1/",
+      "https://localhost/",
+    ]) {
+      const result = yield* Effect.exit(internet.request(new Request(url)));
 
-        assert.isTrue(Exit.isFailure(result), url);
-      }
-    }).pipe(layerTools.provide(layer)),
-  );
+      assert.isTrue(Exit.isFailure(result), url);
+    }
+  }).pipe(layerTools.provide(publicInternetProcess)),
+);
 
-  it.effect(`cancels before any connection on ${name}`, () =>
-    Effect.gen(function* () {
-      const internet = yield* PublicInternet;
-      const request = new Request("https://example.com/", { signal: AbortSignal.abort() });
+it.effect("cancels before any connection on process", () =>
+  Effect.gen(function* () {
+    const internet = yield* PublicInternet;
+    const request = new Request("https://example.com/", { signal: AbortSignal.abort() });
 
-      const result = yield* Effect.exit(internet.request(request));
+    const result = yield* Effect.exit(internet.request(request));
 
-      assert.isTrue(Exit.isFailure(result));
-    }).pipe(layerTools.provide(layer)),
-  );
-}
+    assert.isTrue(Exit.isFailure(result));
+  }).pipe(layerTools.provide(publicInternetProcess)),
+);
 
 it.effect(
   "records method, host and status without exporting private request or response data",

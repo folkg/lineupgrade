@@ -1,7 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
 import * as Alchemy from "alchemy";
@@ -17,7 +16,6 @@ import { assertVerificationStage, hostLayer, stageSpec } from "#infra/stage.ts";
 import { Postgres, postgresProvider } from "./Postgres.ts";
 
 export const verificationProviders = Layer.mergeAll(
-  Cloudflare.providers(),
   Command.providers(),
   Docker.providers(),
   postgresProvider,
@@ -69,12 +67,10 @@ export function verificationStack(
         OTEL_EXPORTER_OTLP_ENDPOINT: Output.map(traces.url, requireUrl),
       };
       const programs = required(run.environment, "E2E_SERVICE_PROGRAMS");
-      const stage = stageSpec(
-        { node: "local", cloudflare: "local-cloudflare", container: "local-container" }[run.target],
-      );
+      const stage = stageSpec(run.target === "container" ? "local-container" : "local");
       const application = yield* HostDeployment.pipe(
         Effect.provide(
-          hostLayer(stage, migrated, environment, {
+          hostLayer(stage, environment, {
             programs,
             ownership: { name: run.databaseName, lockDirectory: run.lockDirectory },
             inspector: run.environment["VERIFICATION_DIR"] !== undefined,

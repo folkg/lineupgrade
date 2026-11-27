@@ -400,12 +400,6 @@ export default {
       },
     ),
     forbid(
-      "platform-sdks-only-in-deployment-targets",
-      "Platform SDK imports leak target-specific runtime code; import them only in server/targets/ and pass primitives to BackendRuntime.",
-      { pathNot: "^apps/web/src/server/targets/" },
-      { path: "^cloudflare:" },
-    ),
-    forbid(
       "server-functions-only-invoked-by-remotes",
       "Direct server-function imports bypass the injected browser seam; invoke them only in *Remote.ts and inject remotes into queries and mutations (.agents/skills/web-interactions/references/data-flow.md).",
       { path: "^apps/web/src/", pathNot: "^apps/web/src/browser/.+Remote\\.ts$" },
@@ -515,7 +509,7 @@ export default {
       {
         couldNotResolve: true,
 
-        pathNot: ["^~icons/lucide/", "^virtual:solid-diagnostics/client$", "^cloudflare:workers$"],
+        pathNot: ["^~icons/lucide/", "^virtual:solid-diagnostics/client$"],
       },
     ),
     forbid(

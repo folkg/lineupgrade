@@ -766,7 +766,7 @@ it.concurrent.each(["fetch", "globalThis.fetch"])(
       "packages/backend/src/contexts/notes/internal/Foreign.ts": source,
     });
     const accepted = await checkLint({
-      "packages/backend/src/runtime/public-internet/transport/isolate/PublicInternetIsolate.ts":
+      "packages/backend/src/runtime/public-internet/transport/node/PublicInternetTransport.test.ts":
         source,
     });
 

@@ -549,7 +549,6 @@ const fixtureReadingTests = [
   "packages/backend/src/contexts/connections/internal/game-sources/nhl/NhlGameSource.test.ts",
 ];
 const repositoryScanTests = ["packages/backend/src/database/RemovedTransactionStorage.test.ts"];
-const isolateTransport = ["packages/backend/src/runtime/public-internet/transport/isolate/**/*.ts"];
 const transportTests = ["packages/backend/src/runtime/public-internet/transport/**/*.test.ts"];
 const timing = ["apps/web/src/browser/timing/**"];
 const timerMessage =
@@ -604,7 +603,7 @@ export default defineConfig({
     },
     {
       files: backend,
-      excludeFiles: [...isolateTransport, ...transportTests],
+      excludeFiles: [...transportTests],
       rules: { ...globals(backendGlobals), ...properties(backendProperties) },
     },
     {
@@ -832,7 +831,7 @@ export default defineConfig({
       },
     },
     {
-      files: [...isolateTransport, ...transportTests],
+      files: [...transportTests],
       rules: {
         ...globals(),
         "effecttsgo/global-fetch": "off",

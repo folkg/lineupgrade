@@ -1,4 +1,3 @@
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
@@ -17,7 +16,6 @@ import { assertLocalStage, databaseLayer, hostLayer, stageSpec } from "./stage.t
 import { deploymentState } from "./state.ts";
 
 export const localProviders = Layer.mergeAll(
-  Cloudflare.providers(),
   Command.providers(),
   Docker.providers(),
   postgresProvider,
@@ -37,9 +35,7 @@ export default Alchemy.Stack(
     const database = yield* DatabaseDeployment.pipe(Effect.provide(databaseLayer(stage)));
     const migrated = yield* migrate(database);
     const environment = { ...(yield* applicationConfig), DATABASE_URL: migrated.runtimeUrl };
-    const application = yield* HostDeployment.pipe(
-      Effect.provide(hostLayer(stage, migrated, environment)),
-    );
+    const application = yield* HostDeployment.pipe(Effect.provide(hostLayer(stage, environment)));
     return application;
   }),
 );

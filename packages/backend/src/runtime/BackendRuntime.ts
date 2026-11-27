@@ -30,19 +30,9 @@ export class BackendRuntime<Services = BackendServices> {
       Layer.provide(platform.publicInternet),
     );
 
-    if (platform.databaseLifetime === "process") {
-      const runtime = ManagedRuntime.make(Layer.provideMerge(applicationLayer, processLayer));
-      return new BackendRuntime({
-        run: (effect) => runtime.runPromise(effect),
-        runPlatform: (effect) => runtime.runPromise(effect),
-        dispose: () => runtime.dispose(),
-        afterResponse: platform.afterResponse,
-      });
-    }
-
-    const runtime = ManagedRuntime.make(processLayer);
+    const runtime = ManagedRuntime.make(Layer.provideMerge(applicationLayer, processLayer));
     return new BackendRuntime({
-      run: (effect) => runtime.runPromise(layerTools.provideLayer(effect, applicationLayer)),
+      run: (effect) => runtime.runPromise(effect),
       runPlatform: (effect) => runtime.runPromise(effect),
       dispose: () => runtime.dispose(),
       afterResponse: platform.afterResponse,
