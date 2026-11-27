@@ -248,7 +248,10 @@ export default {
       "OAuth client plugins outside the session adapter split sign-in composition; use browser/session/authClient.ts and register the plugin there.",
       {
         path: "^(?:apps/web|packages/backend)/src/",
-        pathNot: "^apps/web/src/browser/session/authClient\\.ts$",
+        pathNot: [
+          "^apps/web/src/browser/session/authClient\\.ts$",
+          "^apps/web/src/ui/session/authClient\\.ts$",
+        ],
       },
       { path: "(?:^|/)@better-auth/oauth-provider/(?:dist/)?client(?:\\.|/|$)" },
     ),
@@ -536,7 +539,7 @@ export default {
       {
         pathNot: [persistenceModules],
       },
-      { path: "(?:Table|Tables)\\.ts$" },
+      { path: `${backendRoot}.*(?:Table|Tables)\\.ts$` },
     ),
     forbid(
       "drizzle-only-used-by-persistence-and-tables",

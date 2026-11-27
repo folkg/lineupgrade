@@ -147,7 +147,12 @@ const universalImports: ImportPolicy = {
         "Drizzle in browser or universal modules exposes persistence; call a Remote and server function backed by an owned backend repository instead.",
     },
     {
-      group: ["better-auth/*", "!better-auth/solid"],
+      group: [
+        "better-auth/*",
+        "!better-auth/solid",
+        "!better-auth/client",
+        "!better-auth/client/*",
+      ],
       message:
         "Better Auth server imports expose server authentication to universal code; use browser/session/authClient.ts or a server-only auth adapter instead.",
     },

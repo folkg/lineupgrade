@@ -1,0 +1,134 @@
+import type { View } from "@effect/ui";
+import { type ButtonElement, Button as UiKitButton } from "@effect/ui-kit";
+import type { Html } from "@effect/ui/html";
+
+import { ConfirmedMark, WorkMark } from "#ui/shared-ui/ActionMarks.ts";
+import type { ActionState } from "#ui/shared-ui/actionState.ts";
+import { cx } from "#ui/shared-ui/cx.ts";
+
+type ButtonVariant = "primary" | "secondary" | "quiet" | "google";
+type ButtonVariantWithTone = Exclude<ButtonVariant, "google">;
+type ButtonTone = "neutral" | "danger";
+type ButtonStyleKey = `${ButtonVariantWithTone}:${ButtonTone}` | "google:neutral";
+
+export type ButtonOptions =
+  | {
+      readonly tone?: ButtonTone | undefined;
+      readonly variant?: ButtonVariantWithTone | undefined;
+    }
+  | {
+      readonly tone?: "neutral" | undefined;
+      readonly variant: "google";
+    };
+
+const buttonBase =
+  "relative inline-flex items-center justify-center gap-2 overflow-hidden border-0 no-underline transition-[color,background-color,border-color,transform] duration-quick ease-out-cubic focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+
+const confirmedShape = "ps-9 pe-9";
+const filledShape = "min-h-button px-5 text-label uppercase";
+const quietShape = "min-h-tap-target px-2 text-label uppercase";
+const quietNeutral = "text-ink-soft hover:text-action";
+
+export const iconButtonClass = cx(
+  buttonBase,
+  "group -me-2 size-tap-target shrink-0 border-transparent bg-transparent text-ink",
+  "hover:text-action aria-disabled:opacity-40",
+);
+
+export const iconButtonFrameClass =
+  "pointer-events-none absolute inset-2 border-2 border-rule-strong transition-colors duration-quick ease-out-cubic group-hover:border-action group-focus-visible:border-action";
+
+const buttonStyles: Record<ButtonStyleKey, string> = {
+  "google:neutral":
+    "relative inline-flex min-h-button items-center justify-center gap-2.5 overflow-hidden border border-google-stroke bg-google-fill px-3 font-google text-google font-medium text-google-ink no-underline transition-transform duration-quick ease-out-cubic focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+  "primary:danger": cx(
+    buttonBase,
+    filledShape,
+    "border-2 border-danger bg-danger text-on-action hover:bg-danger-hover",
+  ),
+  "primary:neutral": cx(
+    buttonBase,
+    filledShape,
+    "border-2 border-rule-strong bg-action text-on-action hover:bg-action-hover",
+  ),
+  "quiet:danger": cx(
+    buttonBase,
+    quietShape,
+    "text-danger hover:bg-danger-soft hover:text-danger-hover",
+  ),
+  "quiet:neutral": cx(buttonBase, quietShape, quietNeutral),
+  "secondary:danger": cx(
+    buttonBase,
+    filledShape,
+    "border-2 border-danger bg-transparent text-danger hover:border-danger-hover hover:text-danger-hover",
+  ),
+  "secondary:neutral": cx(
+    buttonBase,
+    filledShape,
+    "border-2 border-rule-strong bg-transparent text-ink hover:border-action hover:text-action",
+  ),
+};
+
+export function buttonClass(options: ButtonOptions = {}): string {
+  if (options.variant === "google") {
+    return buttonStyles["google:neutral"];
+  }
+  return buttonStyles[`${options.variant ?? "primary"}:${options.tone ?? "neutral"}`];
+}
+
+type ButtonOwnProps<M, C> = ButtonOptions & {
+  readonly type?: "button" | "submit" | "reset" | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly focusableWhenDisabled?: boolean | undefined;
+  readonly state?: ActionState | undefined;
+  readonly confirmed?: boolean | undefined;
+  readonly onPress?: NoInfer<M> | undefined;
+  readonly class?: string | undefined;
+  readonly children: C;
+};
+
+export type ButtonProps<
+  M,
+  R = never,
+  C extends View.Input<M, unknown> = undefined,
+> = ButtonOwnProps<M, C> & {
+  readonly element?: ButtonElement<M, R> | undefined;
+};
+
+export function Button<M, R, const C extends View.Input<M, unknown> = undefined>(
+  h: Html.H<M>,
+  options: ButtonOwnProps<M, C> & { readonly element: ButtonElement<M, R> },
+): ButtonElement<M, R | View.Requirements<C>>;
+export function Button<M, const C extends View.Input<M, unknown> = undefined>(
+  h: Html.H<M>,
+  options: ButtonOwnProps<M, C> & { readonly element?: undefined },
+): ButtonElement<M, View.Requirements<C>>;
+export function Button<M, R = never, const C extends View.Input<M, unknown> = undefined>(
+  h: Html.H<M>,
+  options: ButtonProps<M, R, C>,
+): ButtonElement<M, R | View.Requirements<C>> {
+  const state: ActionState = options.state ?? "idle";
+  const working = state === "working";
+  const disabled = working || options.disabled === true;
+  return UiKitButton(h, {
+    ...(options.element === undefined ? {} : { element: options.element }),
+    props: {
+      disabled,
+      focusableWhenDisabled: options.focusableWhenDisabled,
+      type: options.type,
+    },
+    onPress: options.onPress,
+  })
+    .attrs({
+      "aria-busy": working ? "true" : undefined,
+      "data-state": state,
+    })
+    .class(cx(buttonClass(options), options.confirmed === true && confirmedShape, options.class))
+    .children(
+      options.children,
+      working && WorkMark(h, { class: "inset-x-0 bottom-0 w-[34%]" }),
+      state === "done" &&
+        options.confirmed === true &&
+        ConfirmedMark(h, { class: "start-3 top-1/2 -translate-y-1/2" }),
+    );
+}

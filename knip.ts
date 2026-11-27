@@ -56,7 +56,7 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
     "apps/web": {
       ignoreDependencies: ["@solidjs/diagnostics", "@solidjs/vite-plugin!", "@tailwindcss/vite!"],
       project: ["src/**/*.ts!", "src/**/*.tsx!", "src/**/*.css!", "!src/**/*Test.ts!"],
-      entry: ["src/server/targets/*.ts!", "deploy/**/*.ts"],
+      entry: ["src/server/targets/*.ts!", "src/ui/index.ts!", "deploy/**/*.ts"],
       vite: {
         config: [],
       },

@@ -4,6 +4,7 @@
   "type": "module",
   "imports": {
     "#browser/*": "./src/browser/*",
+    "#ui/*": "./src/ui/*",
     "#server/*": "./src/server/*",
     "#server-functions/*": "./src/server-functions/*",
     "#contracts/*": "./src/contracts/*",
@@ -23,6 +24,8 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "catalog:",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@kobalte/core": "2.0.0-alpha.2",

@@ -41,7 +41,8 @@
           "effect/testing",
           "@effect/sql-pg",
           "@effect/sql-pglite"
-        ]
+        ],
+        "allowedExperimentalApis": ["@effect/ui", "@effect/ui-kit"]
       }
     ]
   },

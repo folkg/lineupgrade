@@ -247,9 +247,9 @@ export function isOpenMove(move: {
 export function transactionMoveStatus(move: {
   readonly decision: TransactionMoveDecision;
   readonly kind: TransactionMoveKind;
-  readonly phase?: TransactionMovePhase;
-  readonly result?: TransactionMoveResult;
-  readonly runDecidedBy?: TransactionDecisionActor;
+  readonly phase?: TransactionMovePhase | undefined;
+  readonly result?: TransactionMoveResult | undefined;
+  readonly runDecidedBy?: TransactionDecisionActor | undefined;
   readonly attempts: ReadonlyArray<{ readonly kind: "claim" | "fallback" }>;
 }): TransactionMoveStatus {
   if (move.decision === "discarded") {

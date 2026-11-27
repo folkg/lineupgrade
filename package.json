@@ -89,6 +89,7 @@
     "vitest": "catalog:"
   },
   "overrides": {
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
     "@solidjs/babel-plugin": "2.0.2",
     "@solidjs/compiler": "2.0.2",
     "@solidjs/signals": "2.0.3",

@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "types": ["@effect/ui/html/HtmlServerViteDocument", "vite/client"]
+  },
+  "include": ["**/*.ts"]
+}
