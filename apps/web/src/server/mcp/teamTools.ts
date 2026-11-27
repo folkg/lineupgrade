@@ -1,4 +1,3 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import { TeamAgentNoteSaved } from "@lineupkeep/backend/connections/AgentNote";
 import type { TeamAgentNoteError } from "@lineupkeep/backend/connections/Teams";
 import {
@@ -13,7 +12,7 @@ import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -44,6 +43,8 @@ export const teamTools = Toolkit.make(
     parameters: SetTeamAutomationInput,
     success: Schema.toCodecJson(SetTeamAutomationResult),
     failure: ToolFailure,
+    dependencies: [Teams],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, teamScopes.manage)
     .annotate(Tool.Title, "Set team automation")
@@ -57,6 +58,8 @@ export const teamTools = Toolkit.make(
     parameters: TeamAgentNoteInput,
     success: Schema.toCodecJson(TeamAgentNoteSaved),
     failure: ToolFailure,
+    dependencies: [Teams],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, teamScopes.agentNotes)
     .annotate(Tool.Title, "Add an agent note")
@@ -66,48 +69,45 @@ export const teamTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function teamToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof teamTools>>, never, Teams> {
-  return teamTools.toLayer(
-    Effect.gen(function* () {
-      const teams = yield* Teams;
-      return teamTools.of({
-        set_team_automation: (input) =>
-          teams.control(agent.userId, input.teams).pipe(
-            Effect.map((results): SetTeamAutomationResult => ({ teams: results })),
-            Effect.catchTag("team.persistence_failed", (error) =>
-              Effect.annotateCurrentSpan({
-                "app.outcome": "failure",
-                "error.type": error._tag,
-              }).pipe(
-                Effect.andThen(
-                  Effect.die(
-                    new Error(
-                      "The automation change could not be completed. List your teams again.",
-                    ),
-                  ),
+export const teamToolHandlers: Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof teamTools>>> =
+  teamTools.toLayer({
+    set_team_automation: (input) =>
+      Effect.gen(function* () {
+        const agent = yield* requireMcpAgent;
+        const teams = yield* Teams;
+        return yield* teams.control(agent.userId, input.teams).pipe(
+          Effect.map((results): SetTeamAutomationResult => ({ teams: results })),
+          Effect.catchTag("team.persistence_failed", (error) =>
+            Effect.annotateCurrentSpan({
+              "app.outcome": "failure",
+              "error.type": error._tag,
+            }).pipe(
+              Effect.andThen(
+                Effect.die(
+                  new Error("The automation change could not be completed. List your teams again."),
                 ),
               ),
             ),
           ),
-        add_team_agent_note: (input) => {
-          const clientId = agent.clientId;
-          if (clientId === undefined) {
-            return Effect.fail({
-              code: "author_required",
-              message:
-                "A note needs an identified client as its author. Authorize again from a registered client and retry.",
-            });
-          }
-          return teams
-            .addAgentNote(agent.userId, { clientId, name: agent.clientName ?? null }, input)
-            .pipe(mapAgentNoteFailure);
-        },
-      });
-    }),
-  );
-}
+        );
+      }),
+    add_team_agent_note: (input) =>
+      Effect.gen(function* () {
+        const agent = yield* requireMcpAgent;
+        const teams = yield* Teams;
+        const clientId = agent.clientId;
+        if (clientId === undefined) {
+          return yield* Effect.fail({
+            code: "author_required",
+            message:
+              "A note needs an identified client as its author. Authorize again from a registered client and retry.",
+          });
+        }
+        return yield* teams
+          .addAgentNote(agent.userId, { clientId, name: agent.clientName ?? null }, input)
+          .pipe(mapAgentNoteFailure);
+      }),
+  });
 
 function mapAgentNoteFailure<A>(
   program: Effect.Effect<A, TeamAgentNoteError>,

@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect";
+import { Cause, Context, Deferred, Effect, Exit, Result, Schema } from "effect";
 
 import type {
   Provider,
@@ -131,17 +131,35 @@ function cached<A>(
     const cacheKey = yield* key;
     const existing = entries.get(cacheKey);
     if (existing !== undefined) {
+      if (existing._tag === "pending") {
+        return yield* Deferred.await(existing.deferred);
+      }
       return existing._tag === "ok" ? existing.value : yield* existing.error;
     }
-    return yield* read.pipe(
-      Effect.tap((value) =>
-        Effect.sync(() => {
-          entries.set(cacheKey, { _tag: "ok", value });
-        }),
-      ),
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          entries.set(cacheKey, { _tag: "error", error });
+    const deferred = Deferred.makeUnsafe<A, ProviderReadFailure>();
+    entries.set(cacheKey, { _tag: "pending", deferred });
+    return yield* Effect.uninterruptibleMask((restore) =>
+      restore(read).pipe(
+        Effect.exit,
+        Effect.flatMap((exit) => {
+          if (Exit.isSuccess(exit)) {
+            entries.set(cacheKey, { _tag: "ok", value: exit.value });
+            Deferred.doneUnsafe(deferred, exit);
+            return Effect.succeed(exit.value);
+          }
+          const failure = Cause.findFail(exit.cause);
+          if (
+            Result.isSuccess(failure) &&
+            !Cause.hasDies(exit.cause) &&
+            !Cause.hasInterrupts(exit.cause)
+          ) {
+            entries.set(cacheKey, { _tag: "error", error: failure.success.error });
+            Deferred.doneUnsafe(deferred, exit);
+            return Effect.fail(failure.success.error);
+          }
+          entries.delete(cacheKey);
+          Deferred.doneUnsafe(deferred, exit);
+          return Effect.failCause(exit.cause);
         }),
       ),
     );
@@ -149,5 +167,6 @@ function cached<A>(
 }
 
 type CacheEntry<A> =
+  | { readonly _tag: "pending"; readonly deferred: Deferred.Deferred<A, ProviderReadFailure> }
   | { readonly _tag: "ok"; readonly value: A }
   | { readonly _tag: "error"; readonly error: ProviderReadFailure };

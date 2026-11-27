@@ -1984,10 +1984,73 @@ it("keeps Earlier collapsed while a card needs a decision", async () => {
   expect(page.getByRole("img", { name: "Ran on schedule" }).elements()).toHaveLength(0);
 });
 
+it("loads the transactions nav badge from remote.counts without calling remote.list", async () => {
+  await page.viewport(1280, 900);
+  const queryClient = createQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false } });
+  let countsCalls = 0;
+  let listCalls = 0;
+  const remote: Pick<TransactionRemote, "counts" | "list"> = {
+    counts: () => {
+      countsCalls += 1;
+      return Promise.resolve({ open: 3, today: 2, saved: 1, ended: 4 });
+    },
+    list: () => {
+      listCalls += 1;
+      return Promise.reject(new Error("Nav badge should not call remote.list"));
+    },
+  };
+  const rootRoute = createRootRouteWithContext<RouterContext>()({
+    component: () => (
+      <QueryClientProvider client={queryClient}>
+        <nav>
+          <TransactionsNavLink remote={remote} />
+        </nav>
+        <Outlet />
+      </QueryClientProvider>
+    ),
+  });
+  const homeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    component: () => <p>Home</p>,
+  });
+  const transactionsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/transactions",
+    component: () => <p>Transactions</p>,
+  });
+  const router = createRouter({
+    context: {
+      queryClient,
+      sessionRemote: {
+        load: () => Promise.resolve({ status: "authenticated" as const, userId: "reader" }),
+        signOut: () => Promise.resolve(),
+      },
+    },
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+    routeTree: rootRoute.addChildren([homeRoute, transactionsRoute]),
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const dispose = render(() => <RouterProvider router={router} />, host);
+  try {
+    await expect
+      .element(page.getByRole("link", { name: "Transactions 3 open moves" }))
+      .toBeVisible();
+    expect(countsCalls).toBe(1);
+    expect(listCalls).toBe(0);
+  } finally {
+    dispose();
+    queryClient.clear();
+    host.remove();
+  }
+});
+
 function setupTransactionsPage(options: {
   readonly open: TransactionMoveListData;
   readonly teamCount?: number;
   readonly failure?: Error;
+  readonly counts?: TransactionRemote["counts"];
   readonly confirm?: TransactionRemote["confirm"];
   readonly save?: TransactionRemote["save"];
   readonly discard?: TransactionRemote["discard"];
@@ -2008,6 +2071,7 @@ function setupTransactionsPage(options: {
   const emptyEnded = listData([], { open: 0, today: 0, saved: 0, ended: 0 });
   const endedPages = options.endedPages ?? [options.ended ?? emptyEnded];
   const remote: TransactionRemote = {
+    counts: options.counts ?? (() => Promise.resolve(open.counts)),
     timeline:
       options.timeline ??
       (() =>

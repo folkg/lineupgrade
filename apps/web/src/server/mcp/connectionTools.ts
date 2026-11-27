@@ -1,5 +1,4 @@
 import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import {
   ConnectionCredentialGeneration,
   ConnectionId,
@@ -19,7 +18,7 @@ import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -99,6 +98,8 @@ export const connectionTools = Toolkit.make(
     parameters: Tool.EmptyParams,
     success: Schema.Struct({ connections: Schema.Array(Schema.toCodecJson(ConnectionView)) }),
     failure: ToolFailure,
+    dependencies: [Connections],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "List connections")
@@ -112,6 +113,8 @@ export const connectionTools = Toolkit.make(
     parameters: StartConnectionInput,
     success: StartConnectionResult,
     failure: ToolFailure,
+    dependencies: [AuthService],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Start a connection")
@@ -121,35 +124,29 @@ export const connectionTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function connectionToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<
-  Tool.HandlersFor<Toolkit.Tools<typeof connectionTools>>,
-  never,
-  Connections | AuthService
-> {
-  return connectionTools.toLayer(
+export const connectionToolHandlers: Layer.Layer<
+  Tool.HandlersFor<Toolkit.Tools<typeof connectionTools>>
+> = connectionTools.toLayer({
+  list_connections: () =>
     Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
       const connections = yield* Connections;
-      const auth = yield* AuthService;
-      return connectionTools.of({
-        list_connections: () =>
-          connections.list(agent.userId).pipe(
-            Effect.map((rows) => ({ connections: EffectArray.map(rows, toConnectionView) })),
-            mapOutcome,
-          ),
-        start_connection: ({ provider, connectionId }) => {
-          const url = new URL("/connections", auth.oauthResource);
-          url.searchParams.set("connect", provider);
-          if (connectionId !== undefined) {
-            url.searchParams.set("connection", connectionId);
-          }
-          return Effect.succeed({ url: url.href });
-        },
-      });
+      return yield* connections.list(agent.userId).pipe(
+        Effect.map((rows) => ({ connections: EffectArray.map(rows, toConnectionView) })),
+        mapOutcome,
+      );
     }),
-  );
-}
+  start_connection: ({ provider, connectionId }) =>
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      const url = new URL("/connections", auth.oauthResource);
+      url.searchParams.set("connect", provider);
+      if (connectionId !== undefined) {
+        url.searchParams.set("connection", connectionId);
+      }
+      return { url: url.href };
+    }),
+});
 
 function toConnectionView(connection: ProviderConnection): typeof ConnectionView.Type {
   return {

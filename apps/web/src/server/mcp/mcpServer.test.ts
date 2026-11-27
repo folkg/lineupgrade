@@ -60,16 +60,17 @@ import layerTools from "@lineupkeep/backend/runtime/ProvideLayer";
 import { ToolCallQuota, toolCallLimits } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
 import type { ToolCall } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
 import { EffectString } from "@lineupkeep/collections";
-import { DateTime, Duration, Effect, Layer, Schema } from "effect";
+import { Context, DateTime, Duration, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { Record as EffectRecord } from "effect";
-import { Tool, Toolkit } from "effect/ai";
+import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
+import { HttpRouter } from "effect/http";
 import { expect, it } from "vitest";
 
-import { mcpRequest } from "./mcpEndpoint";
+import { createMcpEndpoint } from "./mcpEndpoint";
 import { handleMcpRequest } from "./mcpServer";
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
   return EffectArray.isArray(value);
@@ -176,9 +177,23 @@ it.each(["2025-03-26", "2025-11-25"])(
 
 it("derives the endpoint path and discovery challenge from the Auth resource", async () => {
   const tools = Toolkit.make();
+  const endpoint = createMcpEndpoint({
+    toolkit: tools,
+    application: { name: "Example", version: "1" },
+    compile: (path) =>
+      HttpRouter.toHttpEffect(
+        McpServer.layerHttpRequestScoped({
+          name: "Example",
+          version: "1",
+          path,
+          protocols: [McpProtocol.v2026_07_28],
+          registrations: McpServer.toolkit(tools).pipe(Layer.provide(Layer.empty)),
+        }),
+      ),
+  });
   const run = (invocation: Request): Promise<Response> =>
     Effect.runPromise(
-      mcpRequest(invocation, tools, () => Layer.empty, { name: "Example", version: "1" }).pipe(
+      endpoint.handle(invocation).pipe(
         Effect.updateService(AuthService, (auth) => ({
           ...auth,
           oauthResource: "https://connections.example/agents",
@@ -220,16 +235,29 @@ it("serves composed feature toolkits without requiring connection services", asy
     }),
   );
   const tools = Toolkit.merge(reads, writes);
-  const handlers = (): Layer.Layer<Tool.Handler<"change"> | Tool.Handler<"echo">, never, never> =>
-    Layer.mergeAll(
-      reads.toLayer({ echo: ({ value }) => Effect.succeed({ value }) }),
-      writes.toLayer({ change: () => Effect.succeed("changed") }),
-    );
+  const handlers: Layer.Layer<Tool.Handler<"change"> | Tool.Handler<"echo">> = Layer.mergeAll(
+    reads.toLayer({ echo: ({ value }) => Effect.succeed({ value }) }),
+    writes.toLayer({ change: () => Effect.succeed("changed") }),
+  );
+  const endpoint = createMcpEndpoint({
+    toolkit: tools,
+    application: { name: "Example", version: "1" },
+    compile: (path) =>
+      HttpRouter.toHttpEffect(
+        McpServer.layerHttpRequestScoped({
+          name: "Example",
+          version: "1",
+          path,
+          protocols: [McpProtocol.v2026_07_28],
+          registrations: McpServer.toolkit(tools).pipe(Layer.provide(handlers)),
+        }),
+      ),
+  });
   const run = (invocation: Request): Promise<Response> =>
     Effect.runPromise(
-      mcpRequest(invocation, tools, handlers, { name: "Example", version: "1" }).pipe(
-        layerTools.provide(Layer.merge(authentication, permissiveQuota)),
-      ),
+      endpoint
+        .handle(invocation)
+        .pipe(layerTools.provide(Layer.merge(authentication, permissiveQuota))),
     );
 
   const listing = await run(request("tools/list", {}, "read"));
@@ -348,18 +376,30 @@ it("asks the auth service only for the calling tool's scope", async () => {
       description: "Change examples.",
     }),
   );
+  const endpoint = createMcpEndpoint({
+    toolkit: tools,
+    application: { name: "Example", version: "1" },
+    compile: (path) =>
+      HttpRouter.toHttpEffect(
+        McpServer.layerHttpRequestScoped({
+          name: "Example",
+          version: "1",
+          path,
+          protocols: [McpProtocol.v2026_07_28],
+          registrations: McpServer.toolkit(tools).pipe(
+            Layer.provide(
+              tools.toLayer({
+                echo: () => Effect.succeed("read"),
+                change: () => Effect.succeed("changed"),
+              }),
+            ),
+          ),
+        }),
+      ),
+  });
   const run = (invocation: Request): Promise<Response> =>
     Effect.runPromise(
-      mcpRequest(
-        invocation,
-        tools,
-        () =>
-          tools.toLayer({
-            echo: () => Effect.succeed("read"),
-            change: () => Effect.succeed("changed"),
-          }),
-        { name: "Example", version: "1" },
-      ).pipe(
+      endpoint.handle(invocation).pipe(
         layerTools.provide(
           Layer.merge(
             Layer.succeed(AuthService)({
@@ -386,6 +426,109 @@ it("asks the auth service only for the calling tool's scope", async () => {
   await run(request("tools/call", { name: "change", arguments: {} }, "granted"));
 
   expect(requested).toEqual([["example:read"], ["example:write"]]);
+});
+
+it("reuses the compiled endpoint across requests while isolating per-request context", async () => {
+  class RequestTag extends Context.Service<RequestTag, string>()(
+    "@lineupkeep/web/server/mcp/mcpServer.test/RequestTag",
+  ) {}
+
+  const tools = Toolkit.make(
+    Tool.make("whoami", {
+      parameters: Tool.EmptyParams,
+      success: Schema.Struct({ userId: Schema.String, tag: Schema.String }),
+      dependencies: [RequestTag],
+      toModelOutput: () => [],
+    }).annotate(RequiredScope, { name: "example:read", description: "Read identity." }),
+  );
+  let compileCalls = 0;
+  const endpoint = createMcpEndpoint({
+    toolkit: tools,
+    application: { name: "CachedTest", version: "1" },
+    compile: (path) => {
+      compileCalls += 1;
+      return HttpRouter.toHttpEffect(
+        McpServer.layerHttpRequestScoped({
+          name: "CachedTest",
+          version: "1",
+          path,
+          protocols: [McpProtocol.v2026_07_28],
+          registrations: McpServer.toolkit(tools).pipe(
+            Layer.provide(
+              tools.toLayer({
+                whoami: () =>
+                  Effect.gen(function* () {
+                    const agent = yield* requireMcpAgent;
+                    const value = yield* RequestTag;
+                    return { userId: agent.userId, tag: value };
+                  }),
+              }),
+            ),
+          ),
+        }),
+      );
+    },
+  });
+  const runWith = (invocation: Request, user: string, tag: string): Promise<Response> =>
+    Effect.runPromise(
+      endpoint.handle(invocation).pipe(
+        Effect.provideService(RequestTag, tag),
+        layerTools.provide(
+          Layer.merge(
+            Layer.succeed(AuthService)({
+              signInMethods: { google: false },
+              oauthResource: "https://connections.example/mcp",
+              onboardingScopes: [{ name: "example:read", description: "Read identity." }],
+              accessTokenLifetime: Duration.minutes(5),
+              getConsentRequest: () => Effect.succeed({ status: "invalid" as const }),
+              consent: () => Effect.succeed("https://client.test/callback"),
+              handle: () => Effect.succeed(new Response()),
+              getSession: () => Effect.void.pipe(Effect.as(undefined)),
+              resolveAccessToken: () =>
+                Effect.succeed({
+                  status: "authenticated" as const,
+                  userId: decodeUserId(user),
+                  clientId: "client-1",
+                  clientName: "Cached test client",
+                  scopes: ["example:read"],
+                  accessTokenExpiresAt: DateTime.makeUnsafe(
+                    DateTime.nowUnsafe().epochMilliseconds + 60_000,
+                  ),
+                }),
+            }),
+            permissiveQuota,
+          ),
+        ),
+      ),
+    );
+
+  const listBefore = await runWith(request("tools/list", {}, "token"), "user-1", "tag-1");
+  expect(listBefore.status).toBe(200);
+  expect(compileCalls).toBe(1);
+
+  const firstCall = await runWith(
+    request("tools/call", { name: "whoami", arguments: {} }, "token"),
+    "user-1",
+    "tag-1",
+  );
+  expect(compileCalls).toBe(1);
+  expect(await firstCall.json()).toMatchObject({
+    result: { isError: false, content: [], structuredContent: { userId: "user-1", tag: "tag-1" } },
+  });
+
+  const secondCall = await runWith(
+    request("tools/call", { name: "whoami", arguments: {} }, "token"),
+    "user-2",
+    "tag-2",
+  );
+  expect(compileCalls).toBe(1);
+  expect(await secondCall.json()).toMatchObject({
+    result: { isError: false, content: [], structuredContent: { userId: "user-2", tag: "tag-2" } },
+  });
+
+  const listAfter = await runWith(request("tools/list", {}, "token"), "user-2", "tag-2");
+  expect(listAfter.status).toBe(200);
+  expect(compileCalls).toBe(1);
 });
 
 it("refuses a token that grants no scopes", async () => {
@@ -416,12 +559,25 @@ effectIt.effect(
         },
       });
       const observation = yield* Effect.gen(function* () {
-        const response = yield* mcpRequest(
-          request("tools/call", { name: "echo", arguments: {} }, "read"),
-          tools,
-          () => tools.toLayer({ echo: () => Effect.succeed("ok") }),
-          { name: "Example", version: "1" },
-        ).pipe(layerTools.provide(Layer.merge(authentication, quota)));
+        const endpoint = createMcpEndpoint({
+          toolkit: tools,
+          application: { name: "Example", version: "1" },
+          compile: (path) =>
+            HttpRouter.toHttpEffect(
+              McpServer.layerHttpRequestScoped({
+                name: "Example",
+                version: "1",
+                path,
+                protocols: [McpProtocol.v2026_07_28],
+                registrations: McpServer.toolkit(tools).pipe(
+                  Layer.provide(tools.toLayer({ echo: () => Effect.succeed("ok") })),
+                ),
+              }),
+            ),
+        });
+        const response = yield* endpoint
+          .handle(request("tools/call", { name: "echo", arguments: {} }, "read"))
+          .pipe(layerTools.provide(Layer.merge(authentication, quota)));
         const span = yield* Effect.currentSpan;
         const body = yield* Effect.promise(() => response.json() as Promise<unknown>);
         return { response, body, attributes: span.attributes };
@@ -716,6 +872,178 @@ it("composes the team snapshot from the reads in one tool call", async () => {
       }),
     )(body),
   );
+  expect(
+    EffectArray.map(content.result.structuredContent.failures, (failure) => failure.section),
+  ).toEqual(["plan", "offers"]);
+});
+
+it("reads independent snapshot sections concurrently and preserves failure order", async () => {
+  const teamId = Effect.runSync(
+    Schema.decodeEffect(TeamId)("00000000-0000-7000-8000-000000000001"),
+  );
+  const teamView = Effect.runSync(
+    Schema.decodeEffect(QueryTeam)({
+      id: teamId,
+      name: "Alpha",
+      provider: "yahoo",
+      league: "nhl",
+      sport: "hockey",
+      season: 2026,
+    }),
+  );
+  const page = { returned: 0, complete: true, remaining: 0 } as const;
+  const budget = { targetBytes: 28 * 1024, hardLimitBytes: 32 * 1024 } as const;
+  const offersEntered = Promise.withResolvers<void>();
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const trackOverlap = <A>(effect: Effect.Effect<A>): Effect.Effect<A> =>
+    Effect.gen(function* () {
+      inFlight += 1;
+      if (inFlight > maxInFlight) {
+        maxInFlight = inFlight;
+      }
+      yield* Effect.promise(() => Promise.resolve());
+      const value = yield* effect;
+      inFlight -= 1;
+      return value;
+    });
+
+  const queries: FantasyQueriesShape = {
+    ...unavailableQueries,
+    getTeamSummary: () =>
+      trackOverlap(
+        Effect.succeed(
+          Effect.runSync(
+            Schema.decodeEffect(TeamSummaryData)({
+              status: "ok",
+              team: teamView,
+              ownerNote: { status: "not_set" },
+              agentNotes: [],
+              coverage: [
+                {
+                  resource: "league",
+                  status: "available",
+                  source: "test",
+                  fetchedAt: DateTime.makeUnsafe("2026-11-22T00:00:00.000Z"),
+                },
+              ],
+              failures: [],
+              page,
+              budget,
+            }),
+          ),
+        ),
+      ),
+    getLeague: () =>
+      trackOverlap(
+        Effect.succeed(
+          Effect.runSync(
+            Schema.decodeEffect(LeagueData)({
+              status: "ok",
+              team: teamView,
+              coverage: [],
+              failures: [],
+              page,
+              budget,
+            }),
+          ),
+        ),
+      ),
+    getRosters: () =>
+      trackOverlap(
+        Effect.succeed(
+          Effect.runSync(
+            Schema.decodeEffect(RosterData)({
+              status: "ok",
+              team: teamView,
+              scope: "team",
+              players: [],
+              coverage: [],
+              failures: [],
+              page,
+              budget,
+            }),
+          ),
+        ),
+      ),
+    getTransactions: () =>
+      trackOverlap(
+        Effect.succeed(
+          Effect.runSync(
+            Schema.decodeEffect(TransactionsData)({
+              status: "ok",
+              team: teamView,
+              transactions: [],
+              window: { fetched: 0, truncated: false },
+              coverage: [],
+              failures: [],
+              page,
+              budget,
+            }),
+          ),
+        ),
+      ),
+    searchPlayers: () =>
+      trackOverlap(
+        Effect.succeed(
+          Effect.runSync(
+            Schema.decodeEffect(SearchPlayersData)({
+              status: "ok",
+              team: teamView,
+              players: [],
+              coverage: [],
+              failures: [],
+              page,
+              budget,
+            }),
+          ),
+        ),
+      ),
+  };
+  const plans = {
+    ...unavailablePlans,
+    plan: () =>
+      Effect.promise(() => offersEntered.promise).pipe(
+        Effect.andThen(Effect.die(new Error("plan"))),
+      ),
+  };
+  const offers = {
+    readPendingOffers: () => {
+      offersEntered.resolve();
+      return Effect.fail(TransactionOffersPersistenceFailed.make({ cause: new Error("offers") }));
+    },
+  };
+  const services = Layer.mergeAll(
+    authentication,
+    permissiveQuota,
+    Layer.succeed(Connections)(unavailableConnections),
+    Layer.succeed(FantasyQueries)(queries),
+    Layer.succeed(TransactionOffers)(offers),
+    Layer.succeed(TransactionPlanService)(plans),
+    Layer.succeed(LineupRuns)(unavailableLineups),
+    Layer.succeed(Teams)(unavailableTeams),
+    Layer.succeed(Feedback)(unavailableFeedback),
+  );
+  const response = await handleMcpRequest(
+    request("tools/call", { name: "get_team_snapshot", arguments: { team: teamId } }, "fantasy"),
+    (_request, _operation, program) =>
+      Effect.runPromise(layerTools.provideLayer(program, services)),
+  );
+  const content = Effect.runSync(
+    Schema.decodeUnknownEffect(
+      Schema.Struct({
+        result: Schema.Struct({
+          structuredContent: Schema.Struct({
+            failures: Schema.Array(Schema.Struct({ section: Schema.String })),
+          }),
+        }),
+      }),
+    )(await json(response)),
+  );
+
+  expect(response.status).toBe(200);
+  expect(maxInFlight).toBeGreaterThanOrEqual(2);
   expect(
     EffectArray.map(content.result.structuredContent.failures, (failure) => failure.section),
   ).toEqual(["plan", "offers"]);

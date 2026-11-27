@@ -28,5 +28,5 @@ export function TransactionsNavLink(props: TransactionsNavLinkProps): JSX.Elemen
 }
 
 type TransactionsNavLinkProps = {
-  readonly remote: Pick<TransactionRemote, "list">;
+  readonly remote: Pick<TransactionRemote, "counts">;
 };

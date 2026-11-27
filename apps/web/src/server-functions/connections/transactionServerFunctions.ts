@@ -17,6 +17,7 @@ import { Effect, Schema } from "effect";
 import type {
   TransactionMoveActionData,
   TransactionMoveConfirmationData,
+  TransactionMoveCountsData,
   TransactionMoveListData,
   TransactionMoveRetryData,
   TransactionPlanData,
@@ -31,6 +32,21 @@ import {
   toTransactionMoveListView,
   toTransactionPlanData,
 } from "#server/connections/transactionPresentation.ts";
+
+export const readTransactionCountsServerFn = createServerFn({ method: "GET" }).handler(() => {
+  const request = getRequest();
+  return runUseCase(
+    request,
+    "transactions.counts",
+    (userId) =>
+      Effect.gen(function* () {
+        const plans = yield* TransactionPlanService;
+        const counts = yield* plans.counts(userId, {});
+        return counts.totals satisfies TransactionMoveCountsData;
+      }),
+    mapTransactionError,
+  );
+});
 
 export const listTransactionMovesServerFn = createServerFn({ method: "POST" })
   .validator((raw: typeof ListTransactionMovesInput.Encoded) =>

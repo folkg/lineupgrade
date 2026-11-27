@@ -26,6 +26,8 @@ export class AuthDatabase extends Context.Service<
       const client = yield* Effect.acquireRelease(
         Effect.sync(() =>
           postgres(Redacted.value(connection.url), {
+            prepare: connection.prepareStatements,
+            max: connection.authMaxConnections,
             idle_timeout: Duration.toSeconds(connection.idleTimeout),
           }),
         ),

@@ -1,4 +1,3 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import type { UserId } from "@lineupkeep/backend/auth/User";
 import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
 import {
@@ -17,7 +16,7 @@ import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -43,6 +42,8 @@ export const lineupTools = Toolkit.make(
     parameters: SetLineupInput,
     success: Schema.toCodecJson(SetLineupResult),
     failure: ToolFailure,
+    dependencies: [LineupRuns],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, lineupScopes.write)
     .annotate(Tool.Title, "Set lineup")
@@ -56,6 +57,8 @@ export const lineupTools = Toolkit.make(
     parameters: GetLineupRunsInput,
     success: Schema.toCodecJson(LineupRunsData),
     failure: ToolFailure,
+    dependencies: [LineupRuns],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get lineup runs")
@@ -65,41 +68,38 @@ export const lineupTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function lineupToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof lineupTools>>, never, LineupRuns> {
-  return lineupTools.toLayer(
-    Effect.gen(function* () {
-      const runs = yield* LineupRuns;
-      return lineupTools.of({
-        set_lineup: (input) =>
-          Effect.gen(function* () {
-            const submitted = yield* runs
-              .submit(agent.userId, { requestId: input.requestId, teams: input.teams })
-              .pipe(mapOutcome);
-            const timeoutMs = input.waitMs ?? 0;
-            const settledBeforeWait = EffectArray.every(submitted.runs, (run) =>
-              isSettled(run.status),
-            );
-            const waited =
-              timeoutMs === 0 || settledBeforeWait
-                ? submitted
-                : yield* waitBounded(agent.userId, runs, submitted, timeoutMs);
-            return {
-              request: waited.request,
-              delivery: waited.delivery,
-              runs: waited.runs,
-              wait: {
-                timeoutMs,
-                settled: EffectArray.every(waited.runs, (run) => isSettled(run.status)),
-              },
-            } satisfies SetLineupResult;
-          }),
-        get_lineup_runs: (input) => runs.get(agent.userId, input).pipe(mapOutcome),
-      });
-    }),
-  );
-}
+export const lineupToolHandlers: Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof lineupTools>>> =
+  lineupTools.toLayer({
+    set_lineup: (input) =>
+      Effect.gen(function* () {
+        const agent = yield* requireMcpAgent;
+        const runs = yield* LineupRuns;
+        const submitted = yield* runs
+          .submit(agent.userId, { requestId: input.requestId, teams: input.teams })
+          .pipe(mapOutcome);
+        const timeoutMs = input.waitMs ?? 0;
+        const settledBeforeWait = EffectArray.every(submitted.runs, (run) => isSettled(run.status));
+        const waited =
+          timeoutMs === 0 || settledBeforeWait
+            ? submitted
+            : yield* waitBounded(agent.userId, runs, submitted, timeoutMs);
+        return {
+          request: waited.request,
+          delivery: waited.delivery,
+          runs: waited.runs,
+          wait: {
+            timeoutMs,
+            settled: EffectArray.every(waited.runs, (run) => isSettled(run.status)),
+          },
+        } satisfies SetLineupResult;
+      }),
+    get_lineup_runs: (input) =>
+      Effect.gen(function* () {
+        const agent = yield* requireMcpAgent;
+        const runs = yield* LineupRuns;
+        return yield* runs.get(agent.userId, input).pipe(mapOutcome);
+      }),
+  });
 
 function waitBounded(
   userId: UserId,

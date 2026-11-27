@@ -1,5 +1,3 @@
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
 import { TeamId } from "@lineupkeep/backend/connections/FantasyTeam";
 import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
@@ -29,7 +27,7 @@ import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -132,6 +130,8 @@ export const proposalTools = Toolkit.make(
     parameters: ProposeAgentTransactionsInput,
     success: Schema.toCodecJson(ProposedTransactions),
     failure: ToolFailure,
+    dependencies: [TransactionPlanService],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.reviewTransactions)
     .annotate(Tool.Title, "Propose transactions")
@@ -145,6 +145,8 @@ export const proposalTools = Toolkit.make(
     parameters: PendingTradeOffersInput,
     success: Schema.toCodecJson(PendingTradeOffersResult),
     failure: ToolFailure,
+    dependencies: [TransactionOffers],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Read pending trade offers")
@@ -158,6 +160,8 @@ export const proposalTools = Toolkit.make(
     parameters: ListTransactionMovesInput,
     success: Schema.toCodecJson(TransactionMoveList),
     failure: ToolFailure,
+    dependencies: [TransactionPlanService],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "List transaction moves")
@@ -171,6 +175,8 @@ export const proposalTools = Toolkit.make(
     parameters: TransactionPlanInput,
     success: Schema.toCodecJson(TransactionPlanRead),
     failure: ToolFailure,
+    dependencies: [TransactionPlanService],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Read a team's transaction plan")
@@ -184,6 +190,8 @@ export const proposalTools = Toolkit.make(
     parameters: DiscardTransactionMoveToolInput,
     success: Schema.toCodecJson(DiscardedTransactionPlan),
     failure: ToolFailure,
+    dependencies: [TransactionPlanService],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.reviewTransactions)
     .annotate(Tool.Title, "Discard a transaction move")
@@ -193,78 +201,86 @@ export const proposalTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function proposalToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<
-  Tool.HandlersFor<Toolkit.Tools<typeof proposalTools>>,
-  never,
-  TransactionPlanService | TransactionOffers | AuthService
-> {
-  return proposalTools.toLayer(
-    Effect.gen(function* () {
-      const plans = yield* TransactionPlanService;
-      const offers = yield* TransactionOffers;
-      const proposer = { kind: "agent", reference: "mcp", surface: "mcp" } as const;
+const transactionProposer = { kind: "agent", reference: "mcp", surface: "mcp" } as const;
 
-      return proposalTools.of({
-        propose_transactions: (input) =>
-          plans
-            .proposeRefs(agent.userId, {
-              team: input.team,
-              decision: { decidedBy: "agent", surface: "propose_transactions" },
-              proposedBy: {
-                ...proposer,
-                ...(input.client === undefined || input.client === null
-                  ? {}
-                  : { client: input.client }),
-              },
-              moves: EffectArray.map(input.moves, (move) => ({
-                ...(move.move === undefined ? {} : { move: move.move }),
-                ...(move.group === undefined ? {} : { group: move.group }),
-                kind: move.kind,
-                adds: move.adds,
-                ...(move.fallbacks === undefined || move.fallbacks === null
-                  ? {}
-                  : { fallbacks: move.fallbacks }),
-                drops: move.drops,
-                ...(move.player === undefined ? {} : { player: move.player }),
-                ...(move.bid === undefined || move.bid === null ? {} : { bid: move.bid }),
-                reason: move.reason,
-                ...(move.window === undefined || move.window === null
-                  ? {}
-                  : { runDay: move.window }),
-              })),
-            })
-            .pipe(
-              Effect.zipWith(plans.plan(agent.userId, { team: input.team }), (result, plan) => ({
-                ...plan,
-                refused: result.refused,
-                confirmationCleared: result.confirmationCleared,
-              })),
-              mapPlanFailure,
-            ),
-        get_pending_trade_offers: (input) =>
-          offers.readPendingOffers(agent.userId, input).pipe(mapOfferFailure),
-        list_transaction_proposals: (input) => plans.list(agent.userId, input).pipe(mapPlanFailure),
-        get_transaction_plan: (input) => plans.plan(agent.userId, input).pipe(mapPlanFailure),
-        discard_transaction_move: (input) =>
-          Effect.zipWith(
-            plans.discard(agent.userId, {
-              team: input.team,
-              move: input.move,
-              decision: { decidedBy: "agent", surface: "discard_transaction_move" },
-            }),
-            plans.plan(agent.userId, { team: input.team }),
-            (result, plan) => ({
-              ...plan,
-              refused: result.refused,
-              ...(input.reason === undefined ? {} : { reason: input.reason }),
-            }),
-          ).pipe(mapPlanFailure),
-      });
+export const proposalToolHandlers: Layer.Layer<
+  Tool.HandlersFor<Toolkit.Tools<typeof proposalTools>>
+> = proposalTools.toLayer({
+  propose_transactions: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const plans = yield* TransactionPlanService;
+      return yield* plans
+        .proposeRefs(agent.userId, {
+          team: input.team,
+          decision: { decidedBy: "agent", surface: "propose_transactions" },
+          proposedBy: {
+            ...transactionProposer,
+            ...(input.client === undefined || input.client === null
+              ? {}
+              : { client: input.client }),
+          },
+          moves: EffectArray.map(input.moves, (move) => ({
+            ...(move.move === undefined ? {} : { move: move.move }),
+            ...(move.group === undefined ? {} : { group: move.group }),
+            kind: move.kind,
+            adds: move.adds,
+            ...(move.fallbacks === undefined || move.fallbacks === null
+              ? {}
+              : { fallbacks: move.fallbacks }),
+            drops: move.drops,
+            ...(move.player === undefined ? {} : { player: move.player }),
+            ...(move.bid === undefined || move.bid === null ? {} : { bid: move.bid }),
+            reason: move.reason,
+            ...(move.window === undefined || move.window === null ? {} : { runDay: move.window }),
+          })),
+        })
+        .pipe(
+          Effect.zipWith(plans.plan(agent.userId, { team: input.team }), (result, plan) => ({
+            ...plan,
+            refused: result.refused,
+            confirmationCleared: result.confirmationCleared,
+          })),
+          mapPlanFailure,
+        );
     }),
-  );
-}
+  get_pending_trade_offers: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const offers = yield* TransactionOffers;
+      return yield* offers.readPendingOffers(agent.userId, input).pipe(mapOfferFailure);
+    }),
+  list_transaction_proposals: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const plans = yield* TransactionPlanService;
+      return yield* plans.list(agent.userId, input).pipe(mapPlanFailure);
+    }),
+  get_transaction_plan: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const plans = yield* TransactionPlanService;
+      return yield* plans.plan(agent.userId, input).pipe(mapPlanFailure);
+    }),
+  discard_transaction_move: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const plans = yield* TransactionPlanService;
+      return yield* Effect.zipWith(
+        plans.discard(agent.userId, {
+          team: input.team,
+          move: input.move,
+          decision: { decidedBy: "agent", surface: "discard_transaction_move" },
+        }),
+        plans.plan(agent.userId, { team: input.team }),
+        (result, plan) => ({
+          ...plan,
+          refused: result.refused,
+          ...(input.reason === undefined ? {} : { reason: input.reason }),
+        }),
+      ).pipe(mapPlanFailure);
+    }),
+});
 
 function mapPlanFailure<A>(
   program: Effect.Effect<A, TransactionPlanServiceError>,

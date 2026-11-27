@@ -1,4 +1,3 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
 import { FantasyQueries } from "@lineupkeep/backend/connections/FantasyQueries";
 import {
@@ -29,7 +28,7 @@ import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -40,6 +39,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetLineupOutlookInput,
     success: Schema.toCodecJson(LineupOutlookResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get lineup outlook")
@@ -53,6 +54,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: ListTeamsInput,
     success: Schema.toCodecJson(ListTeamsResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "List teams")
@@ -66,6 +69,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetCalendarInput,
     success: Schema.toCodecJson(CalendarResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get calendar")
@@ -79,6 +84,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetLeagueInput,
     success: Schema.toCodecJson(LeagueResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get league")
@@ -92,6 +99,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetRostersInput,
     success: Schema.toCodecJson(RosterResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get rosters")
@@ -105,6 +114,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: SearchPlayersInput,
     success: Schema.toCodecJson(SearchPlayersResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Search players")
@@ -118,6 +129,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetPlayersInput,
     success: Schema.toCodecJson(PlayersResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get players")
@@ -131,6 +144,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetMatchupsInput,
     success: Schema.toCodecJson(MatchupsResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get matchups")
@@ -144,6 +159,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetTeamSummaryInput,
     success: Schema.toCodecJson(TeamSummaryResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get team summary")
@@ -157,6 +174,8 @@ export const fantasyQueryTools = Toolkit.make(
     parameters: GetTransactionsInput,
     success: Schema.toCodecJson(TransactionsResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get transactions")
@@ -166,28 +185,70 @@ export const fantasyQueryTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function fantasyQueryToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof fantasyQueryTools>>, never, FantasyQueries> {
-  return fantasyQueryTools.toLayer(
+export const fantasyQueryToolHandlers: Layer.Layer<
+  Tool.HandlersFor<Toolkit.Tools<typeof fantasyQueryTools>>
+> = fantasyQueryTools.toLayer({
+  get_lineup_outlook: (input) =>
     Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
       const queries = yield* FantasyQueries;
-      return fantasyQueryTools.of({
-        get_lineup_outlook: (input) =>
-          queries.getLineupOutlook(agent.userId, input).pipe(mapOutcome),
-        list_teams: (input) => queries.listTeams(agent.userId, input).pipe(mapOutcome),
-        get_calendar: (input) => queries.getCalendar(agent.userId, input).pipe(mapOutcome),
-        get_league: (input) => queries.getLeague(agent.userId, input).pipe(mapOutcome),
-        get_rosters: (input) => queries.getRosters(agent.userId, input).pipe(mapOutcome),
-        search_players: (input) => queries.searchPlayers(agent.userId, input).pipe(mapOutcome),
-        get_players: (input) => queries.getPlayers(agent.userId, input).pipe(mapOutcome),
-        get_matchups: (input) => queries.getMatchups(agent.userId, input).pipe(mapOutcome),
-        get_team_summary: (input) => queries.getTeamSummary(agent.userId, input).pipe(mapOutcome),
-        get_transactions: (input) => queries.getTransactions(agent.userId, input).pipe(mapOutcome),
-      });
+      return yield* queries.getLineupOutlook(agent.userId, input).pipe(mapOutcome);
     }),
-  );
-}
+  list_teams: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.listTeams(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_calendar: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getCalendar(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_league: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getLeague(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_rosters: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getRosters(agent.userId, input).pipe(mapOutcome);
+    }),
+  search_players: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.searchPlayers(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_players: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getPlayers(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_matchups: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getMatchups(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_team_summary: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getTeamSummary(agent.userId, input).pipe(mapOutcome);
+    }),
+  get_transactions: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const queries = yield* FantasyQueries;
+      return yield* queries.getTransactions(agent.userId, input).pipe(mapOutcome);
+    }),
+});
 
 function mapOutcome<A>(
   program: Effect.Effect<A, QueryError>,

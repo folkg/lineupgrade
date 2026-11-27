@@ -1,4 +1,3 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
 import {
   Feedback,
@@ -14,7 +13,7 @@ import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -49,6 +48,8 @@ export const feedbackTools = Toolkit.make(
     parameters: FeedbackSubmission,
     success: Schema.toCodecJson(SubmitFeedbackResult),
     failure: ToolFailure,
+    dependencies: [Feedback],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Submit feedback")
@@ -61,6 +62,8 @@ export const feedbackTools = Toolkit.make(
     parameters: ListFeedbackInput,
     success: Schema.toCodecJson(ListFeedbackResult),
     failure: ToolFailure,
+    dependencies: [Feedback],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "List feedback")
@@ -70,49 +73,50 @@ export const feedbackTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function feedbackToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<Tool.HandlersFor<Toolkit.Tools<typeof feedbackTools>>, never, Feedback> {
-  return feedbackTools.toLayer(
+const feedbackSubmitter = { kind: "agent", reference: "mcp" } as const;
+
+export const feedbackToolHandlers: Layer.Layer<
+  Tool.HandlersFor<Toolkit.Tools<typeof feedbackTools>>
+> = feedbackTools.toLayer({
+  submit_feedback: (submission) =>
     Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
       const feedback = yield* Feedback;
-      const submitter = { kind: "agent", reference: "mcp" } as const;
-      return feedbackTools.of({
-        submit_feedback: (submission) =>
-          feedback.submit(agent.userId, submitter, [submission]).pipe(
-            Effect.map((reports): SubmitFeedbackResult => {
-              const [report] = reports;
-              if (report === undefined) {
-                throw new Error("A submitted feedback report was not returned");
-              }
-              return {
-                feedback: report,
-                detail: `Recorded as ${report.id} with status ${report.status}.`,
-              };
-            }),
-            mapFailure,
-          ),
-        list_feedback: (filter) => {
-          const limit = filter.limit ?? 20;
-          return feedback.list(agent.userId, { ...filter, limit }).pipe(
-            Effect.map((reports): ListFeedbackResult => {
-              const last = reports.at(-1);
-              return {
-                feedback: reports,
-                page: {
-                  returned: reports.length,
-                  limit,
-                  ...(reports.length === limit && last !== undefined ? { next: last.id } : {}),
-                },
-              };
-            }),
-            mapFailure,
-          );
-        },
-      });
+      return yield* feedback.submit(agent.userId, feedbackSubmitter, [submission]).pipe(
+        Effect.map((reports): SubmitFeedbackResult => {
+          const [report] = reports;
+          if (report === undefined) {
+            throw new Error("A submitted feedback report was not returned");
+          }
+          return {
+            feedback: report,
+            detail: `Recorded as ${report.id} with status ${report.status}.`,
+          };
+        }),
+        mapFailure,
+      );
     }),
-  );
-}
+  list_feedback: (filter) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const feedback = yield* Feedback;
+      const limit = filter.limit ?? 20;
+      return yield* feedback.list(agent.userId, { ...filter, limit }).pipe(
+        Effect.map((reports): ListFeedbackResult => {
+          const last = reports.at(-1);
+          return {
+            feedback: reports,
+            page: {
+              returned: reports.length,
+              limit,
+              ...(reports.length === limit && last !== undefined ? { next: last.id } : {}),
+            },
+          };
+        }),
+        mapFailure,
+      );
+    }),
+});
 
 function mapFailure<A>(
   program: Effect.Effect<

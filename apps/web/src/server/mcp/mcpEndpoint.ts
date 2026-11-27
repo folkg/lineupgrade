@@ -1,86 +1,173 @@
 import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AccessTokenResolution, AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
+import type {
+  AccessTokenResolution,
+  AuthenticatedAgent,
+  AuthenticationInvalidResponse,
+  AuthenticationUnavailable,
+} from "@lineupkeep/backend/auth/Auth";
 import type { AuthorizationScope } from "@lineupkeep/backend/auth/AuthorizationScopes";
 import { ToolCallQuota } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
 import type {
   ToolCallDecision,
   ToolCallQuotaUnavailable,
 } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
-import { EffectString } from "@lineupkeep/collections";
 import { optionalStringValue } from "@lineupkeep/collections";
-import { Context, DateTime, Duration, Effect, Layer, Option, Result, Schema } from "effect";
+import type { Cause } from "effect";
+import {
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  Scope,
+  String as EffectString,
+} from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { Record as EffectRecord } from "effect";
-import { McpProtocol, McpServer } from "effect/ai";
 import type { Tool, Toolkit } from "effect/ai";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import type { HttpServerError } from "effect/http";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { RequiredScope, toolCallClass } from "./toolAuthorization";
+import { CurrentMcpAgent, RequiredScope, toolCallClass } from "./toolAuthorization";
 
-export const mcpRequest = Effect.fnUntraced(function* <Tools extends Record<string, Tool.Any>, R>(
-  request: Request,
-  toolkit: Toolkit.Toolkit<Tools>,
-  handlers: (agent: AuthenticatedAgent) => Layer.Layer<Tool.HandlersFor<Tools>, never, R>,
-  application: ApplicationIdentity,
-) {
-  const auth = yield* AuthService;
-  const resource = new URL(auth.oauthResource);
-  const invocation = yield* readInvocation(request, toolkit);
-  const presented = bearerToken(request.headers);
+type CompiledMcpHttp<R> = Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  HttpServerError.HttpServerError,
+  R
+>;
 
-  if (Option.isSome(invocation.rpc) && invocation.rpc.value.method === discoveryMethod) {
-    const grant =
-      presented === undefined ? undefined : yield* auth.resolveAccessToken(presented, []);
-    return yield* discoveryResponse(invocation.rpc.value, application, {
-      accessTokenLifetimeSeconds: Duration.toSeconds(auth.accessTokenLifetime),
-      refreshTokenGrantSupported: true,
-      ...(grant === undefined ? {} : { accessToken: yield* accessTokenReport(grant) }),
-    });
-  }
+export type McpEndpoint<R> = {
+  readonly handle: (
+    request: Request,
+  ) => Effect.Effect<
+    Response,
+    | AuthenticationInvalidResponse
+    | AuthenticationUnavailable
+    | ToolCallQuotaUnavailable
+    | Schema.SchemaError
+    | Cause.IllegalArgumentError
+    | HttpServerError.HttpServerError,
+    AuthService | ToolCallQuota | R
+  >;
+};
 
-  const scopes = requiredScopes(invocation.tool);
-  const identity =
-    presented === undefined
-      ? { status: "invalid" as const }
-      : yield* auth.resolveAccessToken(presented, scopes);
-  if (identity.status !== "authenticated") {
-    return yield* challengeResponse(
-      resource,
-      identity.status,
-      identity.status === "invalid" ? identity.reason : undefined,
-      challengeScope(invocation, auth.onboardingScopes),
-      presented !== undefined,
+export function createMcpEndpoint<Tools extends Record<string, Tool.Any>, R>(options: {
+  readonly toolkit: Toolkit.Toolkit<Tools>;
+  readonly application: ApplicationIdentity;
+  readonly compile: (
+    path: `/${string}`,
+  ) => Effect.Effect<CompiledMcpHttp<R>, Cause.IllegalArgumentError, Scope.Scope>;
+}): McpEndpoint<
+  Exclude<Exclude<Exclude<R, HttpServerRequest.HttpServerRequest>, never>, Scope.Scope>
+> {
+  const compiled = new Map<string, CompiledMcpHttp<R>>();
+
+  const serve = Effect.fnUntraced(function* (
+    request: Request,
+    identity: AuthenticatedAgent,
+    resource: URL,
+  ) {
+    const path = yield* Schema.decodeUnknownEffect(Schema.TemplateLiteral(["/", Schema.String]))(
+      resource.pathname,
     );
-  }
-  yield* Effect.annotateCurrentSpan({
-    "auth.state": "authenticated",
-    "user.id": identity.userId,
-  });
-  const refusal = yield* quotaRefusal(invocation, identity);
-  if (refusal !== undefined) {
-    return refusal;
-  }
-  const invalid = invalidArgumentsResponse(invocation);
-  if (invalid !== undefined) {
+    const cached = compiled.get(path);
+    let http: CompiledMcpHttp<R>;
+    if (cached !== undefined) {
+      http = cached;
+    } else {
+      const endpointScope = yield* Scope.make();
+      http = yield* options.compile(path).pipe(Effect.provideService(Scope.Scope, endpointScope));
+      compiled.set(path, http);
+    }
+    const response = yield* http.pipe(
+      Effect.provideService(
+        HttpServerRequest.HttpServerRequest,
+        HttpServerRequest.fromWeb(request),
+      ),
+      Effect.provideService(CurrentMcpAgent, identity),
+    );
     yield* Effect.annotateCurrentSpan({
-      "app.outcome": "rejected",
-      "http.response.status_code": 400,
+      "http.response.status_code": response.status,
+      ...(response.status >= 400 ? { "app.outcome": "rejected" } : {}),
     });
-    return invalid;
-  }
-  return yield* serveToolkit(request, toolkit, handlers(identity), resource, application);
-}, Effect.scoped);
+    return HttpServerResponse.toWeb(response);
+  });
+
+  return {
+    handle: Effect.fnUntraced(function* (request: Request) {
+      const auth = yield* AuthService;
+      const resource = new URL(auth.oauthResource);
+      const invocation = yield* readInvocation(request, options.toolkit);
+      const presented = bearerToken(request.headers);
+
+      if (Option.isSome(invocation.rpc) && invocation.rpc.value.method === discoveryMethod) {
+        const grant =
+          presented === undefined ? undefined : yield* auth.resolveAccessToken(presented, []);
+        return yield* discoveryResponse(invocation.rpc.value, options.application, {
+          accessTokenLifetimeSeconds: Duration.toSeconds(auth.accessTokenLifetime),
+          refreshTokenGrantSupported: true,
+          ...(grant === undefined ? {} : { accessToken: yield* accessTokenReport(grant) }),
+        });
+      }
+
+      const scopes = requiredScopes(invocation.tool);
+      const identity =
+        presented === undefined
+          ? { status: "invalid" as const }
+          : yield* auth.resolveAccessToken(presented, scopes);
+      if (identity.status !== "authenticated") {
+        return yield* challengeResponse(
+          resource,
+          identity.status,
+          identity.status === "invalid" ? identity.reason : undefined,
+          challengeScope(invocation, auth.onboardingScopes),
+          presented !== undefined,
+        );
+      }
+      yield* Effect.annotateCurrentSpan({
+        "auth.state": "authenticated",
+        "user.id": identity.userId,
+      });
+      const refusal = yield* quotaRefusal(invocation, identity);
+      if (refusal !== undefined) {
+        return refusal;
+      }
+      const invalid = invalidArgumentsResponse(invocation);
+      if (invalid !== undefined) {
+        yield* Effect.annotateCurrentSpan({
+          "app.outcome": "rejected",
+          "http.response.status_code": 400,
+        });
+        return invalid;
+      }
+      return yield* serve(invocation.forwardRequest, identity, resource);
+    }, Effect.scoped),
+  };
+}
 
 function readInvocation<Tools extends Record<string, Tool.Any>>(
   request: Request,
   toolkit: Toolkit.Toolkit<Tools>,
 ): Effect.Effect<Invocation, never, never> {
+  if (request.method !== "POST") {
+    return Effect.succeed({
+      rpc: Option.none(),
+      call: Option.none(),
+      tool: undefined,
+      forwardRequest: request,
+    });
+  }
   return Effect.gen(function* () {
-    const input = yield* Effect.tryPromise({
-      try: () => request.clone().json(),
-      catch: () => "invalid_json" as const,
+    const rawBody = yield* Effect.tryPromise({
+      try: () => request.text(),
+      catch: () => "unreadable" as const,
     }).pipe(Effect.option);
+    const input = Option.isSome(rawBody)
+      ? Schema.decodeOption(Schema.fromJsonString(Schema.Unknown))(rawBody.value)
+      : Option.none();
     const rpc = Option.isSome(input)
       ? Schema.decodeUnknownOption(RpcRequest)(input.value)
       : Option.none();
@@ -95,7 +182,15 @@ function readInvocation<Tools extends Record<string, Tool.Any>>(
           ),
         )
       : undefined;
-    return { rpc, call, tool };
+    const forwardRequest = Option.isSome(rawBody)
+      ? new Request(request.url, {
+          method: request.method,
+          headers: request.headers,
+          ...(rawBody.value.length > 0 ? { body: rawBody.value } : {}),
+          signal: request.signal,
+        })
+      : request;
+    return { rpc, call, tool, forwardRequest };
   });
 }
 
@@ -353,86 +448,17 @@ function invalidArgumentsDetail(message: string): {
   readonly message: string;
   readonly field: string | undefined;
 } {
-  const [reason = message, location] = EffectString.split(message, "\n  at ");
+  const separator = "\n  at ";
+  const index = EffectString.indexOf(separator)(message);
+  const reason = Option.isSome(index) ? EffectString.slice(0, index.value)(message) : message;
+  const location = Option.isSome(index)
+    ? EffectString.slice(index.value + separator.length)(message)
+    : undefined;
   const field = optionalStringValue(location, (value) => EffectString.trim(value));
   return {
     message: field === undefined ? reason : `${reason} at ${field}`,
     field,
   };
-}
-
-const serveToolkit = Effect.fnUntraced(function* <Tools extends Record<string, Tool.Any>, R>(
-  request: Request,
-  toolkit: Toolkit.Toolkit<Tools>,
-  handlers: Layer.Layer<Tool.HandlersFor<Tools>, never, R>,
-  resource: URL,
-  application: ApplicationIdentity,
-) {
-  const path = yield* Schema.decodeUnknownEffect(Schema.TemplateLiteral(["/", Schema.String]))(
-    resource.pathname,
-  );
-  const server = McpServer.layerHttp({
-    ...application,
-    path,
-    protocols: [McpProtocol.v2026_07_28],
-  });
-  const app = McpServer.toolkit(toolkit).pipe(Layer.provide(handlers), Layer.provideMerge(server));
-  const http = yield* HttpRouter.toHttpEffect(app);
-  const response = yield* http.pipe(
-    Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-  );
-  yield* Effect.annotateCurrentSpan({
-    "http.response.status_code": response.status,
-    ...(response.status >= 400 ? { "app.outcome": "rejected" } : {}),
-  });
-  return yield* dropDuplicateToolText(HttpServerResponse.toWeb(response));
-});
-
-function dropDuplicateToolText(response: Response): Effect.Effect<Response, never, never> {
-  return Effect.gen(function* () {
-    if (!EffectString.includes(response.headers.get("content-type") ?? "", "application/json")) {
-      return response;
-    }
-    const decoded = yield* Effect.tryPromise({
-      try: () => response.clone().text(),
-      catch: () => undefined,
-    }).pipe(
-      Effect.flatMap((text) => Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(text)),
-      Effect.option,
-    );
-    if (Option.isNone(decoded) || !clearStructuredCopy(decoded.value)) {
-      return response;
-    }
-    const encoded = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(
-      decoded.value,
-    ).pipe(Effect.option);
-    if (Option.isNone(encoded)) {
-      return response;
-    }
-    const headers = new Headers(response.headers);
-    headers.delete("content-length");
-    return new Response(encoded.value, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  });
-}
-
-function clearStructuredCopy(body: unknown): boolean {
-  if (typeof body !== "object" || body === null) {
-    return false;
-  }
-  const result = (body as { readonly result?: unknown }).result;
-  if (typeof result !== "object" || result === null) {
-    return false;
-  }
-  const entry = result as { structuredContent?: unknown; content?: unknown };
-  if (entry.structuredContent === undefined || !EffectArray.isArray(entry.content)) {
-    return false;
-  }
-  entry.content = [];
-  return true;
 }
 
 const discoveryMethod = "server/discover";
@@ -465,6 +491,7 @@ type Invocation = {
   readonly rpc: Option.Option<RpcRequest>;
   readonly call: Option.Option<typeof ToolCall.Type>;
   readonly tool: Tool.Any | undefined;
+  readonly forwardRequest: Request;
 };
 
 type ApplicationIdentity = { readonly name: string; readonly version: string };

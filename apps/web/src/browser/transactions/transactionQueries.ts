@@ -60,10 +60,9 @@ export const transactionQueries = {
     });
   },
   openCountKey: ["transactions", "open-count"] as const,
-  openCount: (remote: Pick<TransactionRemote, "list">) =>
+  openCount: (remote: Pick<TransactionRemote, "counts">) =>
     queryOptions({
       queryKey: transactionQueries.openCountKey,
-      queryFn: ({ signal }) =>
-        remote.list({ state: "today", limit: 1 }, { signal }).then((data) => data.counts.open),
+      queryFn: ({ signal }) => remote.counts({ signal }).then((counts) => counts.open),
     }),
 };

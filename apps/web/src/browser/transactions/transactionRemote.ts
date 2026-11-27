@@ -6,6 +6,7 @@ import type {
   TransactionListRequest,
   TransactionMoveActionData,
   TransactionMoveConfirmationData,
+  TransactionMoveCountsData,
   TransactionMoveListData,
   TransactionMoveRetryData,
   TransactionPlanData,
@@ -20,6 +21,7 @@ import {
   discardTransactionMoveServerFn,
   fixTransactionMoveServerFn,
   listTransactionMovesServerFn,
+  readTransactionCountsServerFn,
   readTransactionPlanServerFn,
   readTransactionTimelineServerFn,
   retryTransactionMoveServerFn,
@@ -29,6 +31,10 @@ import {
 import { requireTransactionSuccess } from "./transactionFailure";
 
 export const transactionRemote: TransactionRemote = {
+  counts: (options) =>
+    readTransactionCountsServerFn({ signal: options?.signal }).then((result) =>
+      requireTransactionSuccess(result),
+    ),
   timeline: (input, options) =>
     readTransactionTimelineServerFn({ data: input, signal: options?.signal }).then((result) =>
       requireTransactionSuccess(result),
@@ -68,6 +74,9 @@ export const transactionRemote: TransactionRemote = {
 };
 
 export type TransactionRemote = {
+  readonly counts: (options?: {
+    readonly signal?: AbortSignal;
+  }) => Promise<TransactionMoveCountsData>;
   readonly timeline: (
     input: TransactionTimelineRequest,
     options?: { readonly signal?: AbortSignal },

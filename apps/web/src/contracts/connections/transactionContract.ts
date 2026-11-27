@@ -181,6 +181,13 @@ export type TransactionPlanGroupView = {
   readonly cure?: string;
 };
 
+export type TransactionMoveCountsData = {
+  readonly open: number;
+  readonly today: number;
+  readonly saved: number;
+  readonly ended: number;
+};
+
 export type TransactionMoveListData = {
   readonly status: "ok";
   readonly team?: TransactionMoveTeamView;
@@ -188,12 +195,7 @@ export type TransactionMoveListData = {
   readonly moves: ReadonlyArray<TransactionMoveView>;
   readonly days: ReadonlyArray<TransactionMoveDayView>;
   readonly teamFacts: ReadonlyArray<TransactionTeamFactsView>;
-  readonly counts: {
-    readonly open: number;
-    readonly today: number;
-    readonly saved: number;
-    readonly ended: number;
-  };
+  readonly counts: TransactionMoveCountsData;
   readonly teamCount: number;
   readonly groups: ReadonlyArray<TransactionPlanGroupView>;
   readonly page: {

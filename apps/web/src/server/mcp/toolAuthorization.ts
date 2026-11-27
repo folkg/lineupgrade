@@ -1,11 +1,27 @@
+import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
 import type { AuthorizationScope } from "@lineupkeep/backend/auth/AuthorizationScopes";
 import type { ToolCallClass } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
-import { Context } from "effect";
+import { Context, Effect } from "effect";
 import { Tool } from "effect/ai";
 
 export class RequiredScope extends Context.Service<RequiredScope, AuthorizationScope>()(
   "@lineupkeep/web/server/mcp/toolAuthorization/RequiredScope",
 ) {}
+
+export const CurrentMcpAgent = Context.Reference<AuthenticatedAgent | undefined>(
+  "@lineupkeep/web/server/mcp/toolAuthorization/CurrentMcpAgent",
+  { defaultValue: () => undefined },
+);
+
+export const requireMcpAgent: Effect.Effect<AuthenticatedAgent> = Effect.gen(function* () {
+  const agent = yield* CurrentMcpAgent;
+  if (agent === undefined) {
+    return yield* Effect.die(
+      new Error("Authenticated MCP agent is missing from the request context"),
+    );
+  }
+  return agent;
+});
 
 export function toolCallClass(tool: Tool.Any | undefined): ToolCallClass {
   if (tool === undefined) {

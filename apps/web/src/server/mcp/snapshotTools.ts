@@ -11,12 +11,12 @@ import type { PlayerRef } from "@lineupkeep/backend/connections/QueryValues";
 import { TransactionOffers } from "@lineupkeep/backend/connections/TransactionOffers";
 import { TransactionPlanService } from "@lineupkeep/backend/connections/TransactionPlans";
 import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
-import { Cause, Effect, Option, Result, Schema } from "effect";
+import { Cause, DateTime, Effect, Option, Record as EffectRecord, Result, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
-import { RequiredScope } from "./toolAuthorization";
+import { RequiredScope, requireMcpAgent } from "./toolAuthorization";
 
 const ToolFailure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
@@ -55,6 +55,8 @@ export const snapshotTools = Toolkit.make(
     parameters: SnapshotInput,
     success: Schema.toCodecJson(SnapshotResult),
     failure: ToolFailure,
+    dependencies: [FantasyQueries, TransactionPlanService, TransactionOffers],
+    toModelOutput: () => [],
   })
     .annotate(RequiredScope, fantasyQueryScopes.read)
     .annotate(Tool.Title, "Get team snapshot")
@@ -64,39 +66,31 @@ export const snapshotTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
 );
 
-export function snapshotToolHandlers(
-  agent: AuthenticatedAgent,
-): Layer.Layer<
-  Tool.HandlersFor<Toolkit.Tools<typeof snapshotTools>>,
-  never,
-  FantasyQueries | TransactionPlanService | TransactionOffers
-> {
-  return snapshotTools.toLayer(
+export const snapshotToolHandlers: Layer.Layer<
+  Tool.HandlersFor<Toolkit.Tools<typeof snapshotTools>>
+> = snapshotTools.toLayer({
+  get_team_snapshot: (input) =>
     Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
       const queries = yield* FantasyQueries;
       const plans = yield* TransactionPlanService;
       const offers = yield* TransactionOffers;
-
-      return snapshotTools.of({
-        get_team_snapshot: (input) =>
-          readSnapshot(agent.userId, input, queries, plans, offers).pipe(
-            Effect.provideService(ProviderReadCache, makeProviderReadCache()),
-            Effect.filterOrFail(
-              (snapshot) =>
-                !EffectArray.some(
-                  snapshot.failures,
-                  (failure) => failure.code === "query.connection_not_ready",
-                ),
-              () => ({
-                code: "connection_not_ready",
-                message: providerSessionRefusal("reconnect-required"),
-              }),
+      return yield* readSnapshot(agent.userId, input, queries, plans, offers).pipe(
+        Effect.provideService(ProviderReadCache, makeProviderReadCache()),
+        Effect.filterOrFail(
+          (snapshot) =>
+            !EffectArray.some(
+              snapshot.failures,
+              (failure) => failure.code === "query.connection_not_ready",
             ),
-          ),
-      });
+          () => ({
+            code: "connection_not_ready",
+            message: providerSessionRefusal("reconnect-required"),
+          }),
+        ),
+      );
     }),
-  );
-}
+});
 
 function readSnapshot(
   userId: AuthenticatedAgent["userId"],
@@ -106,93 +100,213 @@ function readSnapshot(
   offers: TransactionOffers["Service"],
 ): Effect.Effect<typeof SnapshotResult.Type, never, never> {
   return Effect.gen(function* () {
-    const failures: Array<typeof SnapshotFailure.Type> = [];
-    const summary = yield* capture("summary", failures, () =>
-      queries.getTeamSummary(userId, {
-        team: input.team,
-        groups: ["league", "standings", "categories", "matchup", "schedule", "roster"],
-      }),
-    );
-    const league = yield* capture("league", failures, () =>
-      queries.getLeague(userId, { team: input.team }),
-    );
-    const roster = yield* capture("roster", failures, () =>
-      queries.getRosters(userId, { team: input.team, detail: "full" }),
-    );
-    const plan = yield* capture("plan", failures, () => plans.plan(userId, { team: input.team }));
-    const transactions = yield* capture("transactions", failures, () =>
-      queries.getTransactions(userId, { team: input.team, scope: "team", limit: 20 }),
-    );
-    const pendingOffers = yield* capture("offers", failures, () =>
-      offers.readPendingOffers(userId, { team: input.team }),
-    );
-    const pool = yield* capture("pool", failures, () =>
-      queries.searchPlayers(userId, {
-        team: input.team,
-        availability: "free_agent",
-        sort: "ownership",
-        limit: 25,
-      }),
-    );
-    const playerStats = yield* captureRosterStats(userId, input.team, roster, queries, failures);
+    const { summary, league, rosterWithStats, plan, transactions, pendingOffers, pool } =
+      yield* Effect.all(
+        {
+          summary: capture("summary", () =>
+            queries.getTeamSummary(userId, {
+              team: input.team,
+              groups: ["league", "standings", "categories", "matchup", "schedule", "roster"],
+            }),
+          ),
+          league: capture("league", () => queries.getLeague(userId, { team: input.team })),
+          rosterWithStats: capture("roster", () =>
+            queries.getRosters(userId, { team: input.team, detail: "full" }),
+          ).pipe(
+            Effect.flatMap((rosterResult) =>
+              captureRosterStats(userId, input.team, rosterResult.value, queries).pipe(
+                Effect.map((playerStatsResult) => ({
+                  roster: rosterResult,
+                  playerStats: playerStatsResult,
+                })),
+              ),
+            ),
+          ),
+          plan: capture("plan", () => plans.plan(userId, { team: input.team })),
+          transactions: capture("transactions", () =>
+            queries.getTransactions(userId, { team: input.team, scope: "team", limit: 20 }),
+          ),
+          pendingOffers: capture("offers", () =>
+            offers.readPendingOffers(userId, { team: input.team }),
+          ),
+          pool: capture("pool", () =>
+            queries.searchPlayers(userId, {
+              team: input.team,
+              availability: "free_agent",
+              sort: "ownership",
+              limit: 25,
+            }),
+          ),
+        },
+        { concurrency: 4 },
+      );
+
+    const failures: ReadonlyArray<typeof SnapshotFailure.Type> = [
+      ...summary.failures,
+      ...league.failures,
+      ...rosterWithStats.roster.failures,
+      ...plan.failures,
+      ...transactions.failures,
+      ...pendingOffers.failures,
+      ...pool.failures,
+      ...rosterWithStats.playerStats.failures,
+    ];
 
     return {
       status: "ok" as const,
       team: input.team,
-      ...(summary === undefined ? {} : { summary }),
-      ...(league === undefined ? {} : { league }),
-      ...(roster === undefined ? {} : { roster }),
-      ...(plan === undefined ? {} : { plan }),
-      ...(transactions === undefined ? {} : { transactions }),
-      ...(pendingOffers === undefined ? {} : { offers: pendingOffers }),
-      ...(pool === undefined ? {} : { pool }),
-      ...(playerStats === undefined ? {} : { playerStats }),
+      ...(summary.value === undefined ? {} : { summary: summary.value }),
+      ...(league.value === undefined ? {} : { league: league.value }),
+      ...(rosterWithStats.roster.value === undefined
+        ? {}
+        : { roster: rosterWithStats.roster.value }),
+      ...(plan.value === undefined ? {} : { plan: plan.value }),
+      ...(transactions.value === undefined ? {} : { transactions: transactions.value }),
+      ...(pendingOffers.value === undefined ? {} : { offers: pendingOffers.value }),
+      ...(pool.value === undefined ? {} : { pool: pool.value }),
+      ...(rosterWithStats.playerStats.value === undefined
+        ? {}
+        : { playerStats: rosterWithStats.playerStats.value }),
       failures,
     };
   });
 }
 
+type SectionCapture = {
+  readonly value: unknown;
+  readonly failures: ReadonlyArray<typeof SnapshotFailure.Type>;
+};
+
+const emptyCapture: SectionCapture = { value: undefined, failures: [] };
+
+class SnapshotSerializationError extends Schema.TaggedError<
+  SnapshotSerializationError,
+  { readonly brand: unique symbol }
+>()("SnapshotSerializationError", {
+  detail: Schema.String,
+}) {}
+
 function capture(
   section: string,
-  failures: Array<typeof SnapshotFailure.Type>,
   read: () => Effect.Effect<unknown, SectionError>,
-): Effect.Effect<unknown, never, never> {
+): Effect.Effect<SectionCapture, never, never> {
   return read().pipe(
-    Effect.flatMap(jsonValue),
+    Effect.flatMap(normalizeJsonValue),
+    Effect.map((value): SectionCapture => ({ value, failures: [] })),
     Effect.catchCause((cause) =>
       Effect.gen(function* () {
         const failure = Cause.findFail(cause);
         if (Result.isSuccess(failure)) {
-          failures.push(snapshotFailure(section, failure.success.error));
-        } else {
-          const context = yield* Effect.serviceOption(RequestContext);
-          yield* Effect.logError("Snapshot section failed unexpectedly", {
-            section,
-            cause: Cause.pretty(cause),
-          });
-          failures.push({
-            section,
-            code: "internal_error",
-            message: Option.isSome(context)
-              ? `An internal error occurred while reading this section (ref ${context.value.requestId}).`
-              : "An internal error occurred while reading this section.",
-          });
+          return {
+            value: undefined,
+            failures: [snapshotFailure(section, failure.success.error)],
+          };
         }
-        return undefined;
+        const context = yield* Effect.serviceOption(RequestContext);
+        yield* Effect.logError("Snapshot section failed unexpectedly", {
+          section,
+          cause: Cause.pretty(cause),
+        });
+        return {
+          value: undefined,
+          failures: [
+            {
+              section,
+              code: "internal_error",
+              message: Option.isSome(context)
+                ? `An internal error occurred while reading this section (ref ${context.value.requestId}).`
+                : "An internal error occurred while reading this section.",
+            },
+          ],
+        };
       }),
     ),
   );
 }
 
-function jsonValue(value: unknown): Effect.Effect<unknown, Schema.SchemaError> {
+function normalizeJsonValue(value: unknown): Effect.Effect<unknown, SnapshotSerializationError> {
   if (value === undefined) {
     return Effect.undefined;
   }
-  const json = Schema.fromJsonString(Schema.Unknown);
-  return Effect.gen(function* () {
-    const text = yield* Schema.encodeEffect(json)(value);
-    return yield* Schema.decodeEffect(json)(text);
-  });
+  return Effect.fromResult(normalizeJsonNode(value, new Set<object>()));
+}
+
+function normalizeJsonNode(
+  value: unknown,
+  seen: Set<object>,
+): Result.Result<unknown, SnapshotSerializationError> {
+  if (value === null || typeof value === "boolean" || typeof value === "string") {
+    return Result.succeed(value);
+  }
+  if (typeof value === "number") {
+    return Result.succeed(Number.isFinite(value) ? value : null);
+  }
+  if (typeof value !== "object") {
+    return Result.fail(
+      SnapshotSerializationError.make({
+        detail: `Unsupported ${typeof value} value in snapshot section.`,
+      }),
+    );
+  }
+  if (DateTime.isDateTime(value)) {
+    return Result.succeed(DateTime.formatIso(value));
+  }
+  if (seen.has(value)) {
+    return Result.fail(
+      SnapshotSerializationError.make({
+        detail: "Cyclic object in snapshot section.",
+      }),
+    );
+  }
+  seen.add(value);
+  if (hasToJsonMethod(value)) {
+    const converted = value.toJSON();
+    if (converted === undefined) {
+      seen.delete(value);
+      return Result.succeed(undefined);
+    }
+    const normalized = normalizeJsonNode(converted, seen);
+    seen.delete(value);
+    return normalized;
+  }
+  if (EffectArray.isArray(value)) {
+    const out: Array<unknown> = [];
+    for (const entry of value) {
+      if (entry === undefined || typeof entry === "function" || typeof entry === "symbol") {
+        out.push(null);
+        continue;
+      }
+      const normalized = normalizeJsonNode(entry, seen);
+      if (Result.isFailure(normalized)) {
+        seen.delete(value);
+        return normalized;
+      }
+      out.push(normalized.success === undefined ? null : normalized.success);
+    }
+    seen.delete(value);
+    return Result.succeed(out);
+  }
+  const out: Record<string, unknown> = {};
+  const record: Readonly<Record<string, unknown>> = { ...value };
+  for (const [key, entry] of EffectRecord.toEntries(record)) {
+    if (entry === undefined || typeof entry === "function" || typeof entry === "symbol") {
+      continue;
+    }
+    const normalized = normalizeJsonNode(entry, seen);
+    if (Result.isFailure(normalized)) {
+      seen.delete(value);
+      return normalized;
+    }
+    if (normalized.success !== undefined) {
+      out[key] = normalized.success;
+    }
+  }
+  seen.delete(value);
+  return Result.succeed(out);
+}
+
+function hasToJsonMethod(value: object): value is { readonly toJSON: () => unknown } {
+  return "toJSON" in value && typeof value.toJSON === "function";
 }
 
 function captureRosterStats(
@@ -200,28 +314,35 @@ function captureRosterStats(
   team: TeamId,
   roster: unknown,
   queries: FantasyQueries["Service"],
-  failures: Array<typeof SnapshotFailure.Type>,
-): Effect.Effect<unknown, never, never> {
+): Effect.Effect<SectionCapture, never, never> {
   if (!isRoster(roster)) {
-    return Effect.undefined;
+    return Effect.succeed(emptyCapture);
   }
   const players = EffectArray.map(roster.players, (player) => player.player);
   if (players.length === 0) {
-    return Effect.undefined;
+    return Effect.succeed(emptyCapture);
   }
-  if (players.length > 25) {
-    failures.push({
-      section: "playerStats",
-      code: "truncated",
-      message: "Only the first 25 roster players were included in playerStats.",
-    });
-  }
-  return capture("playerStats", failures, () =>
+  const truncationFailure: ReadonlyArray<typeof SnapshotFailure.Type> =
+    players.length > 25
+      ? [
+          {
+            section: "playerStats",
+            code: "truncated",
+            message: "Only the first 25 roster players were included in playerStats.",
+          },
+        ]
+      : [];
+  return capture("playerStats", () =>
     queries.getPlayers(userId, {
       team,
       players: players.slice(0, 25),
       groups: ["identity", "availability", "actual_stats", "scoring_context"],
     }),
+  ).pipe(
+    Effect.map((result) => ({
+      value: result.value,
+      failures: [...truncationFailure, ...result.failures],
+    })),
   );
 }
 

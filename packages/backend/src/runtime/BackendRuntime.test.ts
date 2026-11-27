@@ -2,6 +2,7 @@ import { rejects } from "node:assert/strict";
 
 import { assert, it } from "@effect/vitest";
 import { Array as EffectArray, Effect, Option, Schema, Tracer } from "effect";
+import { expect, it as vitestIt } from "vitest";
 
 import { BackendRuntime } from "./BackendRuntime.ts";
 import { RequestContext } from "./RequestContext.ts";
@@ -231,6 +232,109 @@ it.effect("owns a failed background report without rejecting platform work", () 
     assert.strictEqual(extended.length, 1);
   }),
 );
+
+vitestIt("interrupts an in-flight program when the request signal aborts", async () => {
+  const runtime = BackendRuntime.makeTest();
+  try {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    let interrupted = false;
+    const request = new Request("http://localhost/connections", {
+      headers: { "x-request-id": "abort-1" },
+      signal: controller.signal,
+    });
+
+    const execution = runtime.run(
+      Effect.sync(() => started.resolve()).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            interrupted = true;
+          }),
+        ),
+      ),
+      request,
+      "connections.list",
+    );
+    const rejection = rejects(execution);
+
+    await started.promise;
+    controller.abort();
+    await rejection;
+
+    expect(interrupted).toBe(true);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+vitestIt(
+  "rejects without entering the program when the request signal is already aborted",
+  async () => {
+    const runtime = BackendRuntime.makeTest();
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      let entered = false;
+      const request = new Request("http://localhost/connections", {
+        headers: { "x-request-id": "abort-2" },
+        signal: controller.signal,
+      });
+
+      await rejects(
+        runtime.run(
+          Effect.sync(() => {
+            entered = true;
+            return "done";
+          }),
+          request,
+          "connections.list",
+        ),
+      );
+
+      expect(entered).toBe(false);
+    } finally {
+      await runtime.dispose();
+    }
+  },
+);
+
+vitestIt("keeps background work running when the request signal aborts", async () => {
+  const extended: Array<Promise<unknown>> = [];
+  const finish = Promise.withResolvers<void>();
+  const runtime = BackendRuntime.makeTest({ waitUntil: (work) => extended.push(work) });
+  try {
+    const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
+    let completed = false;
+    const request = new Request("https://example.test/", {
+      headers: { "x-request-id": "abort-bg" },
+      signal: controller.signal,
+    });
+
+    runtime.runBackground(
+      Effect.gen(function* () {
+        started.resolve();
+        yield* Effect.promise(() => finish.promise);
+        completed = true;
+      }),
+      request,
+      "telemetry.server_error",
+    );
+
+    await started.promise;
+    controller.abort();
+    finish.resolve();
+    await runtime.dispose();
+    await Promise.all(extended);
+
+    expect(completed).toBe(true);
+  } finally {
+    finish.resolve();
+    await runtime.dispose();
+    await Promise.allSettled(extended);
+  }
+});
 
 function awaitPromises<A>(promises: ReadonlyArray<Promise<A>>): Effect.Effect<ReadonlyArray<A>> {
   return Effect.all(

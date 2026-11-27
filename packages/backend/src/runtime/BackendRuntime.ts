@@ -32,7 +32,12 @@ export class BackendRuntime<Services = BackendServices> {
 
     const runtime = ManagedRuntime.make(Layer.provideMerge(applicationLayer, processLayer));
     return new BackendRuntime({
-      run: (effect) => runtime.runPromise(effect),
+      run: (effect, signal) =>
+        signal === undefined
+          ? runtime.runPromise(effect)
+          : signal.aborted
+            ? runtime.runPromise(Effect.interrupt)
+            : runtime.runPromise(effect, { signal }),
       runPlatform: (effect) => runtime.runPromise(effect),
       dispose: () => runtime.dispose(),
       afterResponse: platform.afterResponse,
@@ -49,7 +54,12 @@ export class BackendRuntime<Services = BackendServices> {
       ),
     );
     return new BackendRuntime({
-      run: (effect) => runtime.runPromise(effect),
+      run: (effect, signal) =>
+        signal === undefined
+          ? runtime.runPromise(effect)
+          : signal.aborted
+            ? runtime.runPromise(Effect.interrupt)
+            : runtime.runPromise(effect, { signal }),
       runPlatform: (effect) => runtime.runPromise(effect),
       dispose: () => runtime.dispose(),
       afterResponse: options.afterResponse ?? Effect.void,
@@ -111,6 +121,47 @@ export class BackendRuntime<Services = BackendServices> {
     request: Request,
     operation: BackendOperation,
   ): Promise<A> {
+    return this.runEffect(program, request, operation, request.signal);
+  }
+
+  runBackground<E, R extends RuntimeServices<Services>>(
+    program: Effect.Effect<unknown, E, R>,
+    request: Request,
+    operation: BackendOperation,
+  ): void {
+    void this.track(
+      this.execution.runPlatform(
+        Effect.flatMap(BackgroundWork, (background) =>
+          Effect.sync(() => {
+            const work = this.track(
+              this.runEffect(
+                program.pipe(
+                  Effect.catchCause(() =>
+                    Effect.annotateCurrentSpan({
+                      "app.outcome": "failure",
+                      "error.type": "background.operation_failed",
+                    }).pipe(Effect.andThen(Effect.logError("Background operation failed"))),
+                  ),
+                  Effect.asVoid,
+                ),
+                request,
+                operation,
+                undefined,
+              ).then(() => this.execution.runPlatform(this.execution.afterResponse)),
+            );
+            background.extend(work);
+          }),
+        ),
+      ),
+    );
+  }
+
+  private runEffect<A, E, R extends RuntimeServices<Services>>(
+    program: Effect.Effect<A, E, R>,
+    request: Request,
+    operation: BackendOperation,
+    signal: AbortSignal | undefined,
+  ): Promise<A> {
     return this.execution.run(
       Effect.gen(function* () {
         const correlated = yield* correlateRequestEffect(request).pipe(Effect.orDie);
@@ -128,37 +179,7 @@ export class BackendRuntime<Services = BackendServices> {
           layerTools.provide(requestContextLayer(requestContext)),
         );
       }),
-    );
-  }
-
-  runBackground<E, R extends RuntimeServices<Services>>(
-    program: Effect.Effect<unknown, E, R>,
-    request: Request,
-    operation: BackendOperation,
-  ): void {
-    void this.track(
-      this.execution.runPlatform(
-        Effect.flatMap(BackgroundWork, (background) =>
-          Effect.sync(() => {
-            const work = this.track(
-              this.run(
-                program.pipe(
-                  Effect.catchCause(() =>
-                    Effect.annotateCurrentSpan({
-                      "app.outcome": "failure",
-                      "error.type": "background.operation_failed",
-                    }).pipe(Effect.andThen(Effect.logError("Background operation failed"))),
-                  ),
-                  Effect.asVoid,
-                ),
-                request,
-                operation,
-              ).then(() => this.execution.runPlatform(this.execution.afterResponse)),
-            );
-            background.extend(work);
-          }),
-        ),
-      ),
+      signal,
     );
   }
 
@@ -231,7 +252,10 @@ const annotateOperationSuccess = Effect.flatMap(Effect.currentSpan, (span) =>
 );
 
 type Execution<Services> = {
-  readonly run: <A, E>(effect: Effect.Effect<A, E, Services | PlatformServices>) => Promise<A>;
+  readonly run: <A, E>(
+    effect: Effect.Effect<A, E, Services | PlatformServices>,
+    signal?: AbortSignal,
+  ) => Promise<A>;
   readonly runPlatform: <A, E>(effect: Effect.Effect<A, E, PlatformServices>) => Promise<A>;
   readonly dispose: () => Promise<void>;
   readonly afterResponse: Effect.Effect<void, never, PlatformServices>;
