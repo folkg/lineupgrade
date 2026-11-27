@@ -10,8 +10,8 @@ import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes"
 import type { PlayerRef } from "@lineupkeep/backend/connections/QueryValues";
 import { TransactionOffers } from "@lineupkeep/backend/connections/TransactionOffers";
 import { TransactionPlanService } from "@lineupkeep/backend/connections/TransactionPlans";
-import { EffectString } from "@lineupkeep/collections";
-import { Cause, Effect, Result, Schema } from "effect";
+import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { Cause, Effect, Option, Result, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
@@ -160,15 +160,22 @@ function capture(
   return read().pipe(
     Effect.flatMap(jsonValue),
     Effect.catchCause((cause) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
         const failure = Cause.findFail(cause);
         if (Result.isSuccess(failure)) {
           failures.push(snapshotFailure(section, failure.success.error));
         } else {
+          const context = yield* Effect.serviceOption(RequestContext);
+          yield* Effect.logError("Snapshot section failed unexpectedly", {
+            section,
+            cause: Cause.pretty(cause),
+          });
           failures.push({
             section,
-            code: "defect",
-            message: EffectString.slice(Cause.pretty(cause), 0, 1000),
+            code: "internal_error",
+            message: Option.isSome(context)
+              ? `An internal error occurred while reading this section (ref ${context.value.requestId}).`
+              : "An internal error occurred while reading this section.",
           });
         }
         return undefined;

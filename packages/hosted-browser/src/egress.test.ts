@@ -255,6 +255,24 @@ describe("address-based egress proxy", () => {
     expect(response.status).toBe(200);
     expect(response.body).toBe("fixture /login");
   });
+
+  it("refuses public non-HTTP/HTTPS ports while keeping fixture origins reachable", async () => {
+    const refusals: EgressRefusal[] = [];
+    const proxy = await trackedProxy({
+      resolve: () => Promise.resolve(["93.184.216.34"]),
+      dial: () => Promise.reject(new Error("A refused port must not be dialed")),
+      onRefused: (refusal) => refusals.push(refusal),
+    });
+
+    const sshTunnel = await connectRequest(proxy.url, "identity.example.test:22");
+    expect(sshTunnel.status).toBe(403);
+    sshTunnel.socket.destroy();
+
+    const postgresHttp = await plainRequest(proxy.url, "http://identity.example.test:5432/query");
+    expect(postgresHttp.status).toBe(403);
+
+    expect(refusals).toEqual([{ host: "identity.example.test", reason: "invalid_destination" }]);
+  });
 });
 
 async function trackedProxy(

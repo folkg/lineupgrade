@@ -12,6 +12,11 @@ const settings: Readonly<Record<string, ApplicationSetting>> = {
     production: "required",
     development: true,
   },
+  QUERY_TOKEN_SECRET: {
+    config: Config.Redacted("QUERY_TOKEN_SECRET"),
+    production: "required",
+    development: true,
+  },
   EMAIL_FROM: { config: Config.String("EMAIL_FROM"), production: "required", development: true },
   CONNECTION_ENCRYPTION_KEY: {
     config: Config.Redacted("CONNECTION_ENCRYPTION_KEY"),

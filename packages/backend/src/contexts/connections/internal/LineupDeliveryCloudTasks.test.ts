@@ -8,6 +8,7 @@ import { TestClock } from "effect/testing";
 import { LineupRunId, LineupId } from "#contexts/connections/LineupRun.ts";
 import { LineupDelivery } from "#contexts/connections/LineupWork.ts";
 import layerTools from "#runtime/ProvideLayer.ts";
+import { requestContextLayer } from "#runtime/RequestContext.ts";
 
 import { LineupDeliveryCloudTasks } from "./LineupDeliveryCloudTasks.ts";
 
@@ -336,3 +337,80 @@ it.effect("reports per-delivery outcomes without failing healthy deliveries in t
     ),
   );
 });
+
+it.effect(
+  "derives the worker audience and URL from RequestContext when LINEUP_WORKER_URL is unset",
+  () => {
+    const captured: Array<{ readonly url: string; readonly body: unknown }> = [];
+    const client = HttpClient.make((request) => {
+      captured.push({ url: request.url, body: request.body });
+      if (EffectString.includes(request.url, "metadata.google.internal")) {
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response('{"access_token":"metadata-token"}', {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          ),
+        );
+      }
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })),
+      );
+    });
+
+    return Effect.gen(function* () {
+      const delivery = yield* LineupDelivery;
+      const runId = yield* Schema.decodeEffect(LineupRunId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164a2");
+      const deliveryId = yield* Schema.decodeEffect(LineupId)(
+        "018f79ea-7d86-7c18-9b4a-8b4d0c9164a3",
+      );
+
+      const outcomes = yield* delivery.enqueueMany([{ delivery: deliveryId, runs: [runId] }]);
+      assert.deepStrictEqual(outcomes, [{ delivery: deliveryId, status: "enqueued" }]);
+      const taskRequest = EffectArray.findFirst(captured, (entry) =>
+        EffectString.endsWith(entry.url, "/tasks"),
+      );
+      if (taskRequest._tag !== "Some") {
+        assert.fail("Expected Cloud Tasks creation request");
+        return;
+      }
+      const body = someBody(taskRequest.value);
+      const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(TaskRequest))(body);
+      assert.strictEqual(
+        decoded.task.httpRequest.url,
+        "https://worker.example.run.app/api/internal/lineup-worker",
+      );
+      assert.strictEqual(
+        decoded.task.httpRequest.oidcToken.audience,
+        "https://worker.example.run.app",
+      );
+    }).pipe(
+      layerTools.provide(
+        Layer.mergeAll(
+          LineupDeliveryCloudTasks.pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient)(client)),
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  LINEUP_CLOUD_TASKS_QUEUE: "projects/p/locations/us-central1/queues/lineup",
+                  LINEUP_QUEUE_SERVICE_ACCOUNT: "queue@example.test",
+                }),
+              ),
+            ),
+          ),
+          requestContextLayer({
+            request: new Request("http://127.0.0.1:8080/api/internal/lineup-worker", {
+              headers: {
+                "x-forwarded-proto": "https",
+                "x-forwarded-host": "worker.example.run.app",
+              },
+            }),
+            requestId: "worker-origin-test",
+          }),
+        ),
+      ),
+    );
+  },
+);

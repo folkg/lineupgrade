@@ -57,8 +57,9 @@ import type {
   ProviderTeam,
   ProviderTeamScore,
 } from "./Provider.ts";
+import { RetentionSweep } from "./Retention.ts";
 import { Teams } from "./Teams.ts";
-import { TransactionPlanService } from "./TransactionPlans.ts";
+import { TransactionPlanPersistenceFailed, TransactionPlanService } from "./TransactionPlans.ts";
 
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
@@ -1365,3 +1366,58 @@ const AutomationTestLayer = Layer.mergeAll(
   Layer.provide(NodeCrypto.layer),
   Layer.orDie,
 );
+
+it.effect("isolates failed automation stages so retention and key census still run", () => {
+  let retentionRan = false;
+  const SpyRetentionLayer = Layer.effect(
+    RetentionSweep,
+    Effect.gen(function* () {
+      const inner = yield* RetentionSweep;
+      return {
+        run: (limit, at) =>
+          Effect.sync(() => {
+            retentionRan = true;
+          }).pipe(Effect.andThen(inner.run(limit, at))),
+      };
+    }),
+  ).pipe(Layer.provide(RetentionTest));
+
+  const FailingPlansLayer = Layer.effect(
+    TransactionPlanService,
+    Effect.gen(function* () {
+      const inner = yield* TransactionPlanService;
+      return {
+        ...inner,
+        runDue: () =>
+          Effect.fail(
+            TransactionPlanPersistenceFailed.make({
+              cause: new Error("Simulated due plan outage"),
+            }),
+          ),
+      };
+    }),
+  ).pipe(Layer.provide(PlansTest));
+
+  const IsolatedAutomationTest = AutomationLive.pipe(
+    Layer.provide(TeamRepositoryTest),
+    Layer.provide(LineupRepositoryTest),
+    Layer.provide(DispatcherTest),
+    Layer.provide(SpyRetentionLayer),
+    Layer.provide(CredentialCensusTest),
+    Layer.provide(FailingPlansLayer),
+    Layer.provideMerge(DatabaseLayer),
+    Layer.provideMerge(ProviderFakeTest),
+    Layer.provide(EncryptionTestLayer),
+    Layer.provide(NodeCrypto.layer),
+    Layer.orDie,
+  );
+
+  return Effect.gen(function* () {
+    const automation = yield* Automation;
+    const summary = yield* automation.run(10);
+
+    assert.isTrue(retentionRan);
+    assert.deepStrictEqual(summary.failedStages, ["plans"]);
+    assert.strictEqual(summary.credentialKeys.currentKeyVersion, 1);
+  }).pipe(layerTools.provide(IsolatedAutomationTest));
+});

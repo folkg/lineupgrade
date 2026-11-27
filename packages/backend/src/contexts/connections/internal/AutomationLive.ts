@@ -26,44 +26,135 @@ export const AutomationLive = Layer.effect(
 
     const run = Effect.fn("Automation.run")(function* (limit: number) {
       const now = yield* DateTime.now;
-      const pausesExpired = yield* teams.expirePauses(limit, now);
-      const eligible = yield* teams.eligible(limit);
-      const busy = yield* runs.scheduledTeamIds(
-        EffectArray.map(eligible, (entry) => entry.team.id),
+      const failedStages: Array<string> = [];
+
+      const scheduleResult = yield* Effect.result(
+        Effect.gen(function* () {
+          const pausesExpired = yield* teams.expirePauses(limit, now);
+          const eligible = yield* teams.eligible(limit);
+          const busy = yield* runs.scheduledTeamIds(
+            EffectArray.map(eligible, (entry) => entry.team.id),
+          );
+          const available = EffectArray.filter(eligible, (entry) => !busy.has(entry.team.id));
+          const grouped = groupByOwner(available);
+          const scheduled = yield* runs.createScheduledRunsForOwners(
+            EffectArray.map(grouped, (entries, index) => ({
+              userId: ownerOf(entries, index),
+              at: now,
+              runs: EffectArray.map(entries, ({ team }): NewScheduledLineupRun => ({
+                team: team.id,
+                connectionId: team.connectionId,
+              })),
+            })),
+          );
+          const scheduledRuns = EffectArray.reduce(
+            scheduled,
+            0,
+            (total, result) => total + result.runs.length,
+          );
+          return {
+            pausesExpired: pausesExpired.length,
+            eligibleTeams: eligible.length,
+            scheduledRuns,
+          };
+        }),
       );
-      const available = EffectArray.filter(eligible, (entry) => !busy.has(entry.team.id));
-      const grouped = groupByOwner(available);
-      const scheduled = yield* runs.createScheduledRunsForOwners(
-        EffectArray.map(grouped, (entries, index) => ({
-          userId: ownerOf(entries, index),
-          at: now,
-          runs: EffectArray.map(entries, ({ team }): NewScheduledLineupRun => ({
-            team: team.id,
-            connectionId: team.connectionId,
-          })),
-        })),
-      );
-      const scheduledRuns = EffectArray.reduce(
-        scheduled,
-        0,
-        (total, result) => total + result.runs.length,
-      );
-      const repaired = yield* dispatcher.repair(limit);
-      const due = yield* plans.runDue(limit, now);
-      const retained = yield* retention.run(limit, now);
-      const credentialKeyReport = yield* credentialKeys.report;
+      if (scheduleResult._tag === "Failure") {
+        failedStages.push("schedule");
+        yield* Effect.logError("Automation stage failed", {
+          stage: "schedule",
+          cause: scheduleResult.failure,
+        });
+      }
+      const schedule =
+        scheduleResult._tag === "Success"
+          ? scheduleResult.success
+          : { pausesExpired: 0, eligibleTeams: 0, scheduledRuns: 0 };
+
+      const repairResult = yield* Effect.result(dispatcher.repair(limit));
+      if (repairResult._tag === "Failure") {
+        failedStages.push("repair");
+        yield* Effect.logError("Automation stage failed", {
+          stage: "repair",
+          cause: repairResult.failure,
+        });
+      }
+      const repaired =
+        repairResult._tag === "Success" ? repairResult.success : { delivered: 0, pending: 0 };
+
+      const plansResult = yield* Effect.result(plans.runDue(limit, now));
+      if (plansResult._tag === "Failure") {
+        failedStages.push("plans");
+        yield* Effect.logError("Automation stage failed", {
+          stage: "plans",
+          cause: plansResult.failure,
+        });
+      }
+      const dueCounts =
+        plansResult._tag === "Success"
+          ? plansResult.success.counts
+          : { executed: 0, pending: 0, failed: 0, skipped: 0, moves: 0, busy: 0 };
+
+      const retentionResult = yield* Effect.result(retention.run(limit, now));
+      if (retentionResult._tag === "Failure") {
+        failedStages.push("retention");
+        yield* Effect.logError("Automation stage failed", {
+          stage: "retention",
+          cause: retentionResult.failure,
+        });
+      }
+      const retained =
+        retentionResult._tag === "Success"
+          ? retentionResult.success
+          : {
+              diagnostics: 0,
+              attempts: 0,
+              writeIntents: 0,
+              runs: 0,
+              requests: 0,
+              deliveries: 0,
+              scheduleObservations: 0,
+              hostedLinkingSessions: 0,
+              moves: 0,
+              plans: 0,
+              sessions: 0,
+              verifications: 0,
+              consents: 0,
+              registrations: 0,
+            };
+
+      const credentialResult = yield* Effect.result(credentialKeys.report);
+      if (credentialResult._tag === "Failure") {
+        failedStages.push("credentialKeys");
+        yield* Effect.logError("Automation stage failed", {
+          stage: "credentialKeys",
+          cause: credentialResult.failure,
+        });
+      }
+      const credentialKeyReport =
+        credentialResult._tag === "Success"
+          ? credentialResult.success
+          : {
+              currentKeyVersion: 1,
+              retainedKeyVersions: [],
+              usage: [],
+              olderEnvelopes: 0,
+              unreadableEnvelopes: 0,
+            };
+
       const summary: AutomationSummary = {
-        pausesExpired: pausesExpired.length,
-        eligibleTeams: eligible.length,
-        scheduledRuns,
+        pausesExpired: schedule.pausesExpired,
+        eligibleTeams: schedule.eligibleTeams,
+        scheduledRuns: schedule.scheduledRuns,
         delivered: repaired.delivered,
         pending: repaired.pending,
-        dueMoves: due.counts.moves,
-        dueIncluded: due.counts.executed + due.counts.pending,
-        dueRefused: due.counts.failed + due.counts.skipped,
-        dueInProgress: due.counts.busy,
+        dueMoves: dueCounts.moves,
+        dueIncluded: dueCounts.executed + dueCounts.pending,
+        dueRefused: dueCounts.failed + dueCounts.skipped,
+        dueInProgress: dueCounts.busy,
         retention: retained,
         credentialKeys: credentialKeyReport,
+        ...(failedStages.length === 0 ? {} : { failedStages }),
       };
       yield* Effect.annotateCurrentSpan({
         "automation.eligible_teams": summary.eligibleTeams,
@@ -73,6 +164,9 @@ export const AutomationLive = Layer.effect(
         "automation.due_included": summary.dueIncluded,
         "automation.due_refused": summary.dueRefused,
         "automation.due_in_progress": summary.dueInProgress,
+        ...(failedStages.length === 0
+          ? {}
+          : { "automation.failed_stages": EffectArray.join(failedStages, ",") }),
       });
       return summary;
     });

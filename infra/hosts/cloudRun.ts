@@ -173,6 +173,8 @@ export function cloudRunHost(
                 ...runtimeEnv,
                 ...telemetryEnvironment,
                 { name: "LINEUP_WORKER_ENABLED", value: "true" },
+                { name: "LINEUP_CLOUD_TASKS_QUEUE", value: queue.name },
+                { name: "LINEUP_QUEUE_SERVICE_ACCOUNT", value: queueEnqueuer.email },
               ],
             },
           ],
@@ -228,6 +230,18 @@ export function cloudRunHost(
         name: queueEnqueuer.name,
         role: "roles/iam.serviceAccountUser",
         member: Output.map(account.email, (email) => `serviceAccount:${email}`),
+      });
+      yield* GCP.IAM.Member("WorkerQueueEnqueuer", {
+        kind: "cloudtasks.queue",
+        name: queue.name,
+        role: "roles/cloudtasks.enqueuer",
+        member: Output.map(workerAccount.email, (email) => `serviceAccount:${email}`),
+      });
+      yield* GCP.IAM.Member("WorkerQueueActAs", {
+        kind: "iam.serviceAccount",
+        name: queueEnqueuer.name,
+        role: "roles/iam.serviceAccountUser",
+        member: Output.map(workerAccount.email, (email) => `serviceAccount:${email}`),
       });
       yield* GCP.CloudScheduler.Job("LineupTick", {
         location: region,
@@ -347,7 +361,7 @@ export function partitionEnvironment(environment: HostEnvironment): {
   return { plain, secrets };
 }
 
-function cloudRunTemplate(): {
+export function cloudRunTemplate(): {
   timeout: string;
   maxInstanceRequestConcurrency: number;
   scaling: {
@@ -356,7 +370,7 @@ function cloudRunTemplate(): {
   };
 } {
   return {
-    timeout: "300s",
+    timeout: "780s",
     maxInstanceRequestConcurrency: 20,
     scaling: { minInstanceCount: 0, maxInstanceCount: 3 },
   };

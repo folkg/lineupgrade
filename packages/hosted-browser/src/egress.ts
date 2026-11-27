@@ -1,8 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { createServer, request as sendRequest } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { BlockList, connect as openSocket, isIP } from "node:net";
-import type { Socket } from "node:net";
+import { BlockList, Socket, connect as openSocket, isIP } from "node:net";
 import type { Duplex } from "node:stream";
 
 import { EffectArray } from "@lineupkeep/collections";
@@ -17,6 +16,8 @@ export type EgressRefusal = {
 };
 
 export const maximumReportedRefusals = 20;
+const maximumActiveSockets = 128;
+const socketIdleTimeoutMillis = 30_000;
 
 export type EgressProxyOptions = {
   readonly fixtureOrigins?: ReadonlyArray<string>;
@@ -111,7 +112,33 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
         ? { _tag: "Refused", refusal: refuse(host, "unresolvable") }
         : { _tag: "Allowed", address };
     }
-    const addresses = literalAddress(host) ?? (await addressesOf(host, resolve));
+    const literal = literalAddress(host);
+    if (literal !== undefined) {
+      const chosen = choosePublicAddress(literal);
+      if (chosen._tag === "Refused") {
+        return { _tag: "Refused", refusal: refuse(host, chosen.reason) };
+      }
+      if (port !== 80 && port !== 443) {
+        return {
+          _tag: "Refused",
+          refusal: refuse(host, "invalid_destination"),
+        };
+      }
+      return chosen;
+    }
+    if (isLoopbackHostname(host)) {
+      return {
+        _tag: "Refused",
+        refusal: refuse(host, "non_public_address"),
+      };
+    }
+    if (port !== 80 && port !== 443) {
+      return {
+        _tag: "Refused",
+        refusal: refuse(host, "invalid_destination"),
+      };
+    }
+    const addresses = await addressesOf(host, resolve);
     if (addresses === undefined) {
       return { _tag: "Refused", refusal: refuse(host, "unresolvable") };
     }
@@ -124,6 +151,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
   server.on("connection", (socket) => {
     sockets.add(socket);
+    socket.setTimeout(socketIdleTimeoutMillis, () => socket.destroy());
     socket.once("close", () => sockets.delete(socket));
   });
 
@@ -133,12 +161,18 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
   server.on("connect", (request, clientSocket, head) => {
     sockets.add(clientSocket);
+    if (clientSocket instanceof Socket) {
+      clientSocket.setTimeout(socketIdleTimeoutMillis, () => clientSocket.destroy());
+    }
     clientSocket.once("close", () => sockets.delete(clientSocket));
     void tunnel(request, clientSocket, head);
   });
 
   server.on("upgrade", (request, clientSocket, head) => {
     sockets.add(clientSocket);
+    if (clientSocket instanceof Socket) {
+      clientSocket.setTimeout(socketIdleTimeoutMillis, () => clientSocket.destroy());
+    }
     clientSocket.once("close", () => sockets.delete(clientSocket));
     void forwardUpgrade(request, clientSocket, head);
   });
@@ -166,6 +200,11 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       response.end(refusalPage(allowed.refusal));
       return;
     }
+    if (sockets.size >= maximumActiveSockets) {
+      response.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
+      response.end("The secure browser is busy.");
+      return;
+    }
     const headers = { ...request.headers };
     delete headers["proxy-connection"];
     const upstream = sendRequest({
@@ -174,7 +213,9 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       method: request.method,
       path: `${target.pathname}${target.search}`,
       headers,
+      timeout: socketIdleTimeoutMillis,
     });
+    upstream.once("timeout", () => upstream.destroy());
     upstream.once("response", (upstreamResponse) => {
       response.writeHead(
         upstreamResponse.statusCode ?? 502,
@@ -213,6 +254,10 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       );
       return;
     }
+    if (sockets.size >= maximumActiveSockets) {
+      clientSocket.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
     const headers = { ...request.headers };
     delete headers["proxy-connection"];
     const upstream = sendRequest({
@@ -221,9 +266,12 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       method: request.method,
       path: `${target.pathname}${target.search}`,
       headers,
+      timeout: socketIdleTimeoutMillis,
     });
+    upstream.once("timeout", () => upstream.destroy());
     upstream.once("upgrade", (response, upstreamSocket, upstreamHead) => {
       sockets.add(upstreamSocket);
+      upstreamSocket.setTimeout(socketIdleTimeoutMillis, () => upstreamSocket.destroy());
       upstreamSocket.once("close", () => sockets.delete(upstreamSocket));
       clientSocket.write(
         `HTTP/1.1 ${response.statusCode ?? 101} ${response.statusMessage ?? "Switching Protocols"}\r\n`,
@@ -279,7 +327,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       );
       return;
     }
-    if (closing) {
+    if (closing || sockets.size >= maximumActiveSockets) {
       clientSocket.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
       return;
     }
@@ -291,6 +339,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       return;
     }
     sockets.add(upstream);
+    upstream.setTimeout(socketIdleTimeoutMillis, () => upstream.destroy());
     upstream.once("close", () => sockets.delete(upstream));
     clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     if (head.length > 0) {
@@ -435,6 +484,7 @@ async function resolveHostname(hostname: string): Promise<ReadonlyArray<string>>
 function dialAddress(address: string, port: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = openSocket({ host: address, port });
+    socket.setTimeout(socketIdleTimeoutMillis, () => socket.destroy());
     socket.once("connect", () => resolve(socket));
     socket.once("error", reject);
   });

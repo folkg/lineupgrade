@@ -16,6 +16,7 @@ export const AutomationSummary = Schema.Struct({
   dueInProgress: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   retention: RetentionSummary,
   credentialKeys: CredentialKeyReport,
+  failedStages: Schema.optional(Schema.Array(Schema.NonEmptyString)),
 });
 export type AutomationSummary = typeof AutomationSummary.Type;
 

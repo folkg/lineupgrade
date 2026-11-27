@@ -9,6 +9,7 @@ import { applicationConfig, developmentApplicationConfig } from "./config.ts";
 import { externalDatabase } from "./database/external.ts";
 import {
   cloudRunContainer,
+  cloudRunTemplate,
   hostedBrowserContainer,
   hostedBrowserTemplate,
   partitionEnvironment,
@@ -92,6 +93,10 @@ it("probes the web service every second so readiness is not delayed by a probe c
   expect(cloudRunContainer().startupProbe.periodSeconds).toBe(5);
 });
 
+it("aligns the web Cloud Run timeout with the hosted browser ceiling", () => {
+  expect(cloudRunTemplate().timeout).toBe("780s");
+});
+
 it("runs one hosted browser per instance inside Cloud Run IAM", () => {
   const template = hostedBrowserTemplate();
 
@@ -143,6 +148,7 @@ it.effect(
           ConfigProvider.fromUnknown({
             BETTER_AUTH_URL: "https://app.example.com",
             BETTER_AUTH_SECRET: "private-auth-secret",
+            QUERY_TOKEN_SECRET: "private-query-token-secret-32chars",
             CONNECTION_ENCRYPTION_KEY: "private-connection-encryption-key",
             CONNECTION_ENCRYPTION_RETAINED_KEYS: "1:private-retained-connection-key",
             RESEND_API_KEY: "private-email-secret",
@@ -156,6 +162,7 @@ it.effect(
 
       Effect.map((config) => {
         expect(Redacted.isRedacted(config["BETTER_AUTH_SECRET"])).toBe(true);
+        expect(Redacted.isRedacted(config["QUERY_TOKEN_SECRET"])).toBe(true);
         expect(Redacted.isRedacted(config["RESEND_API_KEY"])).toBe(true);
         expect(Redacted.isRedacted(config["EMAIL_SMTP_PASSWORD"])).toBe(true);
         expect(Redacted.isRedacted(config["CONNECTION_ENCRYPTION_KEY"])).toBe(true);
@@ -173,6 +180,7 @@ it.effect("exports traces using the forwarded production configuration", () =>
           ConfigProvider.fromUnknown({
             BETTER_AUTH_URL: "https://app.example.com",
             BETTER_AUTH_SECRET: "private-auth-secret",
+            QUERY_TOKEN_SECRET: "private-query-token-secret-32chars",
             CONNECTION_ENCRYPTION_KEY: "private-connection-encryption-key",
             RESEND_API_KEY: "private-email-secret",
             EMAIL_FROM: "Lineupkeep <lineupkeep@example.com>",
@@ -276,6 +284,7 @@ it.effect("forwards SMTP relay settings with the password redacted", () =>
         ConfigProvider.fromUnknown({
           BETTER_AUTH_URL: "https://app.example.com",
           BETTER_AUTH_SECRET: "private-auth-secret",
+          QUERY_TOKEN_SECRET: "private-query-token-secret-32chars",
           CONNECTION_ENCRYPTION_KEY: "private-connection-encryption-key",
           EMAIL_FROM: "Lineupkeep <lineupkeep@example.com>",
           AUTH_CLIENT_IP_HEADERS: "cf-connecting-ip",

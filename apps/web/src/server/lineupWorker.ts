@@ -1,12 +1,30 @@
-import type { AutomationFailed } from "@lineupkeep/backend/connections/Automation";
 import { Automation } from "@lineupkeep/backend/connections/Automation";
 import { LineupRunId } from "@lineupkeep/backend/connections/LineupRun";
 import { LineupDispatcher, LineupWorker } from "@lineupkeep/backend/connections/LineupWork";
 import { Notifications } from "@lineupkeep/backend/connections/Notifications";
 import { FeedbackRetention } from "@lineupkeep/backend/feedback/FeedbackRetention";
-import { DateTime, Config, Effect, Option, Schema } from "effect";
+import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { Cause, Config, DateTime, Effect, Exit, Option, Schema } from "effect";
+import { String as EffectString } from "effect";
 
 import { runBackend } from "./backendEntry.ts";
+import {
+  createGoogleOidcVerifier,
+  type GoogleOidcJwksError,
+  type LoadedGoogleJwks,
+} from "./googleOidc.ts";
+
+type LineupWorkerServices =
+  | LineupWorker
+  | LineupDispatcher
+  | Automation
+  | Notifications
+  | FeedbackRetention;
+
+type LineupWorkerRunner = <A, E>(
+  request: Request,
+  program: Effect.Effect<A, E, LineupWorkerServices | RequestContext>,
+) => Promise<A>;
 
 const LineupWorkerRequest = Schema.Union([
   Schema.Struct({
@@ -37,51 +55,83 @@ class LineupWorkerRequestUnreadable extends Schema.TaggedError<
   cause: Schema.Unknown,
 }) {}
 
-export function handleLineupWorkerRequest(request: Request): Promise<Response> {
-  return runBackend(
-    request,
-    "lineup.worker",
-    Effect.gen(function* () {
-      const enabled = yield* Config.option(Config.String("LINEUP_WORKER_ENABLED"));
-      if (Option.isNone(enabled) || enabled.value !== "true") {
-        return new Response("Not found", { status: 404 });
-      }
-      const decoded = yield* Effect.tryPromise({
-        try: () => request.text(),
-        catch: (cause) => LineupWorkerRequestUnreadable.make({ cause }),
-      }).pipe(
-        Effect.flatMap((body) => Schema.decodeEffect(LineupWorkerRequestJson)(body)),
-        Effect.option,
-      );
-      if (Option.isNone(decoded)) {
-        return new Response("Invalid worker request", { status: 400 });
-      }
-      return yield* execute(decoded.value).pipe(
-        Effect.catchTags({
-          "lineup.persistence_failed": () =>
-            Effect.succeed(
-              new Response("The worker could not persist its result", { status: 503 }),
-            ),
-          "automation.failed": () =>
-            Effect.succeed(new Response("The automation tick could not finish", { status: 503 })),
-          "notifications.failed": () =>
-            Effect.succeed(new Response("Notifications could not be delivered", { status: 503 })),
-          "feedback.persistence_failed": () =>
-            Effect.succeed(new Response("Feedback retention could not finish", { status: 503 })),
-        }),
-      );
-    }),
+export function makeLineupWorkerHandler(options?: {
+  readonly loadJwks?: () => Effect.Effect<LoadedGoogleJwks, GoogleOidcJwksError>;
+  readonly run?: LineupWorkerRunner;
+}): (request: Request) => Promise<Response> {
+  const verifyOidc = createGoogleOidcVerifier(
+    options?.loadJwks === undefined ? undefined : { loadJwks: options.loadJwks },
   );
+  const executeBackend: LineupWorkerRunner =
+    options?.run ?? ((request, program) => runBackend(request, "lineup.worker", program));
+  return (request: Request): Promise<Response> =>
+    executeBackend(
+      request,
+      Effect.gen(function* () {
+        const enabled = yield* Config.option(Config.String("LINEUP_WORKER_ENABLED"));
+        if (Option.isNone(enabled) || enabled.value !== "true") {
+          return new Response("Not found", { status: 404 });
+        }
+        const appEnv = yield* Config.option(Config.String("APP_ENV"));
+        const serviceAccount = yield* Config.option(Config.String("LINEUP_QUEUE_SERVICE_ACCOUNT"));
+        const configuredWorkerUrl = yield* Config.option(Config.String("LINEUP_WORKER_URL"));
+        if (
+          Option.isSome(serviceAccount) ||
+          (Option.isSome(appEnv) && appEnv.value === "production")
+        ) {
+          if (Option.isNone(serviceAccount)) {
+            yield* Effect.logError("Lineup worker service account missing in production");
+            return new Response("Worker auth is misconfigured", { status: 503 });
+          }
+          const expectedAudience = Option.isSome(configuredWorkerUrl)
+            ? trimTrailingSlashes(configuredWorkerUrl.value)
+            : requestOrigin(request);
+          if (expectedAudience === undefined) {
+            return new Response("Unauthorized", { status: 403 });
+          }
+          const auth = yield* verifyOidc({
+            authorizationHeader: request.headers.get("authorization"),
+            expectedAudience,
+            expectedEmail: serviceAccount.value,
+          });
+          if (!auth.ok) {
+            yield* Effect.annotateCurrentSpan({
+              "app.outcome": "rejected",
+              "lineup.auth_failure": auth.reason,
+            });
+            return new Response("Unauthorized", { status: auth.status });
+          }
+        }
+        const decoded = yield* Effect.tryPromise({
+          try: () => request.text(),
+          catch: (cause) => LineupWorkerRequestUnreadable.make({ cause }),
+        }).pipe(
+          Effect.flatMap((body) => Schema.decodeEffect(LineupWorkerRequestJson)(body)),
+          Effect.option,
+        );
+        if (Option.isNone(decoded)) {
+          return new Response("Invalid worker request", { status: 400 });
+        }
+        return yield* execute(decoded.value).pipe(
+          Effect.catchTags({
+            "lineup.persistence_failed": () =>
+              Effect.succeed(
+                new Response("The worker could not persist its result", { status: 503 }),
+              ),
+          }),
+        );
+      }),
+    );
 }
+
+export const handleLineupWorkerRequest: (request: Request) => Promise<Response> =
+  makeLineupWorkerHandler();
 
 function execute(
   request: typeof LineupWorkerRequest.Type,
 ): Effect.Effect<
   Response,
-  | import("@lineupkeep/backend/connections/LineupRun").LineupPersistenceFailed
-  | import("@lineupkeep/backend/connections/Notifications").NotificationsFailed
-  | import("@lineupkeep/backend/feedback/Feedback").FeedbackPersistenceFailed
-  | AutomationFailed,
+  import("@lineupkeep/backend/connections/LineupRun").LineupPersistenceFailed,
   LineupWorker | LineupDispatcher | Automation | Notifications | FeedbackRetention
 > {
   return Effect.gen(function* () {
@@ -114,21 +164,99 @@ function execute(
         const notifications = yield* Notifications;
         const feedbackRetention = yield* FeedbackRetention;
         const at = yield* DateTime.now;
-        const summary = yield* automation.run(request.limit ?? 50);
-        const delivered = yield* notifications.run(request.limit ?? 50, at);
-        const feedback = yield* feedbackRetention.run(request.limit ?? 50, at);
-        return json({
-          status: "ok",
-          action: request.action,
-          ...summary,
-          notifications: delivered,
-          feedback,
-        });
+        const limit = request.limit ?? 50;
+        const automationExit = yield* runTickStage(automation.run(limit));
+        const notificationsExit = yield* runTickStage(notifications.run(limit, at));
+        const feedbackExit = yield* runTickStage(feedbackRetention.run(limit, at));
+        const failedStages: Array<string> = [];
+        if (Exit.isFailure(automationExit)) {
+          failedStages.push("automation");
+          yield* Effect.logError(
+            "Lineup worker automation stage failed",
+            Cause.pretty(automationExit.cause),
+          );
+        } else if (automationExit.value.failedStages !== undefined) {
+          for (const stage of automationExit.value.failedStages) {
+            failedStages.push(stage);
+          }
+        }
+        if (Exit.isFailure(notificationsExit)) {
+          failedStages.push("notifications");
+          yield* Effect.logError(
+            "Lineup worker notifications stage failed",
+            Cause.pretty(notificationsExit.cause),
+          );
+        }
+        if (Exit.isFailure(feedbackExit)) {
+          failedStages.push("feedback");
+          yield* Effect.logError(
+            "Lineup worker feedback stage failed",
+            Cause.pretty(feedbackExit.cause),
+          );
+        }
+        return json(
+          {
+            status: failedStages.length === 0 ? "ok" : "partial_failure",
+            action: request.action,
+            ...(Exit.isSuccess(automationExit) ? automationExit.value : {}),
+            ...(Exit.isSuccess(notificationsExit)
+              ? { notifications: notificationsExit.value }
+              : {}),
+            ...(Exit.isSuccess(feedbackExit) ? { feedback: feedbackExit.value } : {}),
+            ...(failedStages.length === 0 ? {} : { failedStages }),
+          },
+          failedStages.length === 0 ? 200 : 503,
+        );
       }
     }
   });
 }
 
-function json(value: unknown): Response {
-  return Response.json(value, { headers: { "cache-control": "no-store" } });
+function runTickStage<A, E>(effect: Effect.Effect<A, E>): Effect.Effect<Exit.Exit<A, E>> {
+  return Effect.exit(effect).pipe(
+    Effect.filterOrElse(
+      (exit) => !(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)),
+      () => Effect.interrupt,
+    ),
+  );
+}
+
+function json(value: unknown, status = 200): Response {
+  return Response.json(value, { status, headers: { "cache-control": "no-store" } });
+}
+
+function trimTrailingSlashes(url: string): string {
+  return EffectString.replace(/\/+$/u, "")(url);
+}
+
+function headerFirstValue(raw: string | null): string | undefined {
+  if (raw === null) {
+    return undefined;
+  }
+  const trimmed = EffectString.trim(EffectString.split(raw, ",")[0]);
+  return trimmed === "" ? undefined : trimmed;
+}
+
+function fallbackProtocol(url: string): string {
+  try {
+    return EffectString.replace(/:$/u, "")(new URL(url).protocol);
+  } catch {
+    return "https";
+  }
+}
+
+function requestOrigin(request: Request): string | undefined {
+  const host =
+    headerFirstValue(request.headers.get("x-forwarded-host")) ??
+    headerFirstValue(request.headers.get("host"));
+  if (host !== undefined) {
+    const proto =
+      headerFirstValue(request.headers.get("x-forwarded-proto")) ?? fallbackProtocol(request.url);
+    return trimTrailingSlashes(`${proto}://${host}`);
+  }
+  try {
+    return trimTrailingSlashes(new URL(request.url).origin);
+  } catch {
+    return undefined;
+  }
 }

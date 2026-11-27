@@ -1,6 +1,14 @@
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { Array as EffectArray, DateTime, Effect, Schema } from "effect";
+import {
+  Array as EffectArray,
+  ConfigProvider,
+  DateTime,
+  Effect,
+  Exit,
+  Layer,
+  Schema,
+} from "effect";
 
 import { PlayerRef } from "#contexts/connections/QueryValues.ts";
 
@@ -149,3 +157,67 @@ it.effect("derives one stable statistic reference for a league and stat", () =>
 function playerRef(value: string): Effect.Effect<PlayerRef> {
   return Schema.decodeEffect(PlayerRef)(value).pipe(Effect.orDie);
 }
+
+it.effect(
+  "uses QUERY_TOKEN_SECRET independently of BETTER_AUTH_SECRET and requires it in production",
+  () =>
+    Effect.gen(function* () {
+      const querySecret = "query-token-dedicated-secret-at-least-32-chars";
+      const authSecret = "better-auth-separate-secret-at-least-32-chars";
+      const program = Effect.gen(function* () {
+        const tokens = yield* QueryTokens;
+        return yield* tokens.sealCursor({
+          userId: owner,
+          fingerprint: "request",
+          offset: 5,
+          now: at,
+        });
+      });
+
+      const cursor = yield* program.pipe(
+        Effect.provide(
+          QueryTokens.layer.pipe(
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  APP_ENV: "production",
+                  QUERY_TOKEN_SECRET: querySecret,
+                  BETTER_AUTH_SECRET: authSecret,
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      const openedWithQuerySecret = yield* Effect.gen(function* () {
+        const tokens = yield* QueryTokens;
+        return yield* tokens.openCursor({ userId: owner, fingerprint: "request", now: at, cursor });
+      }).pipe(Effect.provide(QueryTokens.fromSecret(querySecret)));
+      assert.strictEqual(openedWithQuerySecret, 5);
+
+      const authFailure = yield* Effect.gen(function* () {
+        const tokens = yield* QueryTokens;
+        return yield* tokens.openCursor({ userId: owner, fingerprint: "request", now: at, cursor });
+      }).pipe(Effect.flip, Effect.provide(QueryTokens.fromSecret(authSecret)));
+      assert.strictEqual(authFailure.reason, "invalid");
+
+      const missingInProd = yield* Effect.exit(
+        Effect.scoped(
+          Layer.build(
+            QueryTokens.layer.pipe(
+              Layer.provide(
+                ConfigProvider.layer(
+                  ConfigProvider.fromUnknown({
+                    APP_ENV: "production",
+                    BETTER_AUTH_SECRET: authSecret,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      assert.isTrue(Exit.isFailure(missingInProd));
+    }),
+);

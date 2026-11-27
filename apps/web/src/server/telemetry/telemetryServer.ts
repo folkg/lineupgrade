@@ -1,6 +1,6 @@
 import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
 import { getRequestEvent, configureServerErrors } from "@solidjs/web";
-import { Effect, Schema, Clock, Ref } from "effect";
+import { Effect, Option, Schema, Clock, Ref } from "effect";
 import { Array as EffectArray } from "effect";
 import { dual } from "effect/Function";
 import { OBSERVE } from "solid-js";
@@ -24,18 +24,101 @@ function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
   return value === undefined || value === null ? undefined : f(value);
 }
 
-export function handleTelemetryRequest(request: Request): Promise<Response> {
-  return request
-    .json()
-    .then(
-      (input: unknown) => input,
+class TelemetryBodyUnreadable extends Schema.TaggedError<
+  TelemetryBodyUnreadable,
+  { readonly brand: unique symbol }
+>()("TelemetryBodyUnreadable", {
+  cause: Schema.Unknown,
+}) {}
 
-      () => undefined,
-    )
-    .then((input) =>
-      runBackend(request, "telemetry.client_report", recordClientReport(input, clientReportBudget)),
-    )
-    .then((accepted) => Response.json(accepted, { status: 202 }), returnExpectedHttpOutcome);
+const maximumTelemetryBodyBytes = 16_384;
+
+export function handleTelemetryRequest(request: Request): Promise<Response> {
+  return Effect.runPromise(readBoundedTelemetryText(request)).then((read) =>
+    read.status === "too_large"
+      ? new Response("Payload Too Large", { status: 413 })
+      : runBackend(
+          request,
+          "telemetry.client_report",
+          decodeTelemetryText(read.text).pipe(
+            Effect.flatMap((input) => recordClientReport(input, clientReportBudget)),
+          ),
+        ).then((accepted) => Response.json(accepted, { status: 202 }), returnExpectedHttpOutcome),
+  );
+}
+
+function readBoundedTelemetryText(
+  request: Request,
+): Effect.Effect<
+  { readonly status: "too_large" } | { readonly status: "ok"; readonly text: string }
+> {
+  return Effect.gen(function* () {
+    const headerLength = request.headers.get("content-length");
+    if (headerLength !== null) {
+      const parsedLength = Number(headerLength);
+      if (Number.isFinite(parsedLength) && parsedLength > maximumTelemetryBodyBytes) {
+        if (request.body !== null) {
+          const headerBody = request.body;
+          yield* Effect.tryPromise({
+            try: () => headerBody.cancel(),
+            catch: (cause) => TelemetryBodyUnreadable.make({ cause }),
+          }).pipe(Effect.ignore);
+        }
+        return { status: "too_large" } as const;
+      }
+    }
+    const body = request.body;
+    if (body === null) {
+      const buffer = yield* Effect.tryPromise({
+        try: () => request.arrayBuffer(),
+        catch: (cause) => TelemetryBodyUnreadable.make({ cause }),
+      }).pipe(Effect.option);
+      if (Option.isNone(buffer)) {
+        return { status: "ok", text: "" } as const;
+      }
+      if (buffer.value.byteLength > maximumTelemetryBodyBytes) {
+        return { status: "too_large" } as const;
+      }
+      return { status: "ok", text: new TextDecoder().decode(buffer.value) } as const;
+    }
+    const reader = body.getReader();
+    const chunks: Array<Uint8Array> = [];
+    let totalBytes = 0;
+    for (;;) {
+      const step = yield* Effect.tryPromise({
+        try: () => reader.read(),
+        catch: (cause) => TelemetryBodyUnreadable.make({ cause }),
+      }).pipe(Effect.option);
+      if (Option.isNone(step)) {
+        return { status: "ok", text: "" } as const;
+      }
+      if (step.value.done) {
+        break;
+      }
+      totalBytes += step.value.value.byteLength;
+      if (totalBytes > maximumTelemetryBodyBytes) {
+        yield* Effect.tryPromise({
+          try: () => reader.cancel(),
+          catch: (cause) => TelemetryBodyUnreadable.make({ cause }),
+        }).pipe(Effect.ignore);
+        return { status: "too_large" } as const;
+      }
+      chunks.push(step.value.value);
+    }
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { status: "ok", text: new TextDecoder().decode(combined) } as const;
+  });
+}
+
+function decodeTelemetryText(text: string): Effect.Effect<unknown> {
+  return Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(text).pipe(
+    Effect.catch(() => Effect.undefined),
+  );
 }
 
 function reportServerError(request: Request, site: ServerErrorSite): void {
@@ -48,7 +131,7 @@ function reportServerError(request: Request, site: ServerErrorSite): void {
 
 function reportSlowBoundary(request: Request, boundary: SlowBoundary): void {
   deploymentTarget.backend.runBackground(
-    recordSlowBoundary(boundary),
+    recordSlowBoundary(boundary, slowBoundaryBudget),
     request,
     "telemetry.slow_boundary",
   );
@@ -127,21 +210,40 @@ export const recordServerFailure: {
     }),
 );
 
-export function recordSlowBoundary(
-  boundary: SlowBoundary,
-): Effect.Effect<TelemetryAccepted, never, RequestContext> {
-  return Effect.gen(function* () {
-    const { requestId } = yield* RequestContext;
-    yield* Effect.annotateCurrentSpan({
-      "app.outcome": "success",
-      "ui.wait_ms": Math.round(boundary.durationMs),
-      "ui.boundary_outcome": boundary.outcome,
-      "ui.render_passes": boundary.passes,
-      ...(boundary.ownerPath === undefined ? {} : { "ui.thrown_in": boundary.ownerPath }),
-    });
-    return { ref: requestId };
-  });
-}
+export const recordSlowBoundary: {
+  (
+    budget: ReportBudget,
+  ): (boundary: SlowBoundary) => Effect.Effect<TelemetryAccepted, never, RequestContext>;
+  (
+    boundary: SlowBoundary,
+    budget: ReportBudget,
+  ): Effect.Effect<TelemetryAccepted, never, RequestContext>;
+} = dual(
+  2,
+  (
+    boundary: SlowBoundary,
+    budget: ReportBudget,
+  ): Effect.Effect<TelemetryAccepted, never, RequestContext> =>
+    Effect.gen(function* () {
+      const { requestId } = yield* RequestContext;
+      const allowed = yield* budget.check;
+      if (!allowed) {
+        yield* Effect.annotateCurrentSpan({
+          "app.outcome": "dropped",
+          "telemetry.report": "dropped",
+        });
+        return { ref: requestId };
+      }
+      yield* Effect.annotateCurrentSpan({
+        "app.outcome": "success",
+        "ui.wait_ms": Math.round(boundary.durationMs),
+        "ui.boundary_outcome": boundary.outcome,
+        "ui.render_passes": boundary.passes,
+        ...(boundary.ownerPath === undefined ? {} : { "ui.thrown_in": boundary.ownerPath }),
+      });
+      return { ref: requestId };
+    }),
+);
 
 function reportAttributes(report: TelemetryReportData): Record<string, string | number> {
   switch (report.kind) {
@@ -197,7 +299,7 @@ const TelemetryReportSchema = Schema.Union([
         holdMs: Schema.Finite,
         acknowledged: Schema.Boolean,
       }),
-    ),
+    ).pipe(Schema.check(Schema.isMaxLength(20))),
   }),
   Schema.Struct({
     kind: Schema.Literal("slow_call"),
@@ -214,11 +316,12 @@ class TelemetryInputInvalid extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("TelemetryInputInvalid", { cause: Schema.Defect() }) {}
 
-const { clientReportBudget, serverErrorBudget } = Effect.runSync(
+const { clientReportBudget, serverErrorBudget, slowBoundaryBudget } = Effect.runSync(
   Effect.all(
     {
       clientReportBudget: makeReportBudget({ limit: 100, windowMs: 60_000 }),
       serverErrorBudget: makeReportBudget({ limit: 200, windowMs: 60_000 }),
+      slowBoundaryBudget: makeReportBudget({ limit: 200, windowMs: 60_000 }),
     },
     { concurrency: 1 },
   ),
@@ -281,16 +384,15 @@ export function makeReportBudget(options: ReportBudgetOptions): Effect.Effect<Re
     Effect.map((state) => ({
       check: Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
-        const current = yield* Ref.get(state);
-        if (now - current.windowStart >= options.windowMs) {
-          yield* Ref.set(state, { count: 1, windowStart: now });
-          return true;
-        }
-        if (current.count >= options.limit) {
-          return false;
-        }
-        yield* Ref.set(state, { count: current.count + 1, windowStart: current.windowStart });
-        return true;
+        return yield* Ref.modify(state, (current) => {
+          if (now - current.windowStart >= options.windowMs) {
+            return [true, { count: 1, windowStart: now }] as const;
+          }
+          if (current.count >= options.limit) {
+            return [false, current] as const;
+          }
+          return [true, { count: current.count + 1, windowStart: current.windowStart }] as const;
+        });
       }),
     })),
   );

@@ -23,6 +23,7 @@ const descriptorTimeoutMillis = 5_000;
 const shutdownTimeoutMillis = 4_000;
 const maximumInputMessages = 2_000;
 const maximumPendingInputs = 64;
+const maximumSeenSessions = 10_000;
 const sessionPath = "/session";
 export type HostedBrowserServiceOptions = {
   readonly descriptorKey: string;
@@ -77,7 +78,7 @@ export function createHostedBrowserService(
     trustedDeviceProbe: options.trustedDeviceProbe,
   });
   const log = options.log ?? writeLog;
-  const seenSessions = new Set<string>();
+  const seenSessions = new Map<string, number>();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1_024 });
   let live: LiveSession | undefined;
   const pendingCloses = new Set<Promise<void>>();
@@ -91,7 +92,13 @@ export function createHostedBrowserService(
     respond(response, 404, { status: "not_found" });
   });
   server.on("upgrade", (request, socket, head) => {
-    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    let pathname: string;
+    try {
+      pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    } catch {
+      socket.destroy();
+      return;
+    }
     if (pathname !== sessionPath || shuttingDown) {
       socket.destroy();
       return;
@@ -112,14 +119,26 @@ export function createHostedBrowserService(
     const descriptorTimer = setTimeout(() => {
       reject("rejected", 1008, "Session descriptor required");
     }, descriptorTimeoutMillis);
-    peer.once("close", () => clearTimeout(descriptorTimer));
+    const onPendingError = (): void => {
+      clearTimeout(descriptorTimer);
+    };
+    const onPendingClose = (): void => {
+      clearTimeout(descriptorTimer);
+      peer.off("error", onPendingError);
+    };
+    peer.on("error", onPendingError);
+    peer.once("close", onPendingClose);
     peer.once("message", (data: RawData, isBinary: boolean) => {
       clearTimeout(descriptorTimer);
+      peer.off("close", onPendingClose);
+      peer.off("error", onPendingError);
+      const now = Date.now();
+      pruneSeenSessions(seenSessions, now);
       const text = isBinary ? undefined : textOf(data);
       const descriptor =
         text === undefined
           ? undefined
-          : verifyHostedBrowserDescriptor(options.descriptorKey, text, Date.now());
+          : verifyHostedBrowserDescriptor(options.descriptorKey, text, now);
       if (descriptor === undefined) {
         reject("rejected", 1008, "Invalid session descriptor");
         return;
@@ -139,7 +158,7 @@ export function createHostedBrowserService(
         peer.close(1013, "The hosted browser is busy");
         return;
       }
-      seenSessions.add(descriptor.sessionId);
+      seenSessions.set(descriptor.sessionId, descriptor.expiresAt);
       const session = runSession(peer, descriptor, startedAt);
       pendingSessions.add(session);
       void session.finally(() => pendingSessions.delete(session));
@@ -370,3 +389,18 @@ type LiveSession = {
   readonly stop: () => void;
   readonly close: () => Promise<void>;
 };
+
+function pruneSeenSessions(seenSessions: Map<string, number>, now: number): void {
+  for (const [id, expiresAt] of seenSessions) {
+    if (expiresAt <= now) {
+      seenSessions.delete(id);
+    }
+  }
+  while (seenSessions.size >= maximumSeenSessions) {
+    const oldest = seenSessions.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    seenSessions.delete(oldest);
+  }
+}

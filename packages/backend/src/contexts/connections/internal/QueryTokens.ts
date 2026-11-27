@@ -140,13 +140,19 @@ export class QueryTokens extends Context.Service<QueryTokens, QueryTokensShape>(
   static readonly layer: Layer.Layer<QueryTokens, Config.ConfigError> = Layer.effect(
     QueryTokens,
     Effect.gen(function* () {
-      const configured = yield* Config.Redacted("BETTER_AUTH_SECRET");
+      const appEnv = yield* Config.option(Config.String("APP_ENV"));
+      const configuredPrimary = yield* Config.option(Config.Redacted("QUERY_TOKEN_SECRET"));
+      const configured = Option.isSome(configuredPrimary)
+        ? configuredPrimary.value
+        : Option.isSome(appEnv) && appEnv.value === "production"
+          ? yield* Config.Redacted("QUERY_TOKEN_SECRET")
+          : yield* Config.Redacted("BETTER_AUTH_SECRET");
       const secret = Redacted.value(configured);
       if (secret.length < 32) {
         return yield* Effect.fail(
           new Config.ConfigError(
             new ConfigProvider.SourceError({
-              message: "BETTER_AUTH_SECRET must contain at least 32 characters for query tokens",
+              message: "QUERY_TOKEN_SECRET must contain at least 32 characters for query tokens",
             }),
           ),
         );

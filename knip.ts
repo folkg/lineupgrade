@@ -126,6 +126,9 @@ const productionTestSeams: Record<string, Array<"exports" | "types">> = {
   "apps/web/src/server/telemetry/telemetryServer.ts": ["exports"],
   "apps/web/src/server/backendEntry.ts": ["exports"],
   "apps/hosted-browser/src/server.ts": ["types"],
+  "infra/hosts/cloudRun.ts": ["exports"],
+  "apps/web/src/server/lineupWorker.ts": ["exports"],
+  "apps/web/src/server/googleOidc.ts": ["exports", "types"],
   "packages/backend/src/runtime/public-internet/transport/node/PublicInternetProcess.ts": [
     "exports",
   ],

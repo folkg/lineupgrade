@@ -753,6 +753,38 @@ it("fails the whole snapshot when the provider session is dead", async () => {
   expect(jsonTools.jsonString(body)).toContain('\\"code\\":\\"connection_not_ready\\"');
 });
 
+it("redacts unexpected section defects in get_team_snapshot responses", async () => {
+  const teamId = Effect.runSync(
+    Schema.decodeEffect(TeamId)("00000000-0000-7000-8000-000000000001"),
+  );
+  const failingPlans: TransactionPlanServiceShape = {
+    ...unavailablePlans,
+    plan: () => Effect.die(new Error("secret SQL error /internal/db/path.ts:42")),
+  };
+  const services = Layer.mergeAll(
+    authentication,
+    permissiveQuota,
+    Layer.succeed(Connections)(unavailableConnections),
+    Layer.succeed(FantasyQueries)(unavailableQueries),
+    Layer.succeed(TransactionOffers)(unavailableOffers),
+    Layer.succeed(TransactionPlanService)(failingPlans),
+    Layer.succeed(LineupRuns)(unavailableLineups),
+    Layer.succeed(Teams)(unavailableTeams),
+    Layer.succeed(Feedback)(unavailableFeedback),
+  );
+  const response = await handleMcpRequest(
+    request("tools/call", { name: "get_team_snapshot", arguments: { team: teamId } }, "fantasy"),
+    (_request, _operation, program) =>
+      Effect.runPromise(layerTools.provideLayer(program, services)),
+  );
+  const serialized = jsonTools.jsonString(await json(response));
+
+  expect(response.status).toBe(200);
+  expect(serialized).toContain("internal_error");
+  expect(serialized).not.toContain("secret SQL error");
+  expect(serialized).not.toContain("/internal/db/path.ts");
+});
+
 it("rejects unexpected connection arguments as JSON-RPC invalid-params and names the field", async () => {
   const response = await handle(
     request("tools/call", { name: "list_connections", arguments: { limit: 1 } }, "read"),

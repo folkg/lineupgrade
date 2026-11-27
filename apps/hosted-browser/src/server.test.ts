@@ -1,6 +1,7 @@
 import { readdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { connect as connectSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -338,6 +339,111 @@ it("destroys the browser and profile when the service stops", async () => {
     expect(await clientClosed).toBe(1001);
     await waitForEmptyDirectory(profileRoot);
     expect(events.at(-1)).toMatchObject({ outcome: "shutdown" });
+  } finally {
+    await service.close();
+    await closeServer(provider.server);
+    await rm(profileRoot, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it("survives malformed upgrade URLs and pre-descriptor socket errors without crashing", async () => {
+  const provider = await startServer(providerHandler);
+  const profileRoot = await mkdtemp(join(tmpdir(), "lineupkeep-service-test-"));
+  const service = createHostedBrowserService({
+    descriptorKey,
+    fixtureOrigin: provider.url.origin,
+    profileRoot,
+    log: () => undefined,
+  });
+  const port = await service.listen(0);
+  try {
+    await new Promise<void>((resolve) => {
+      const raw = connectSocket({ host: "127.0.0.1", port });
+      raw.on("connect", () => {
+        raw.write(
+          "GET http://[invalid HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+        );
+      });
+      raw.on("close", () => resolve());
+      raw.on("error", () => resolve());
+    });
+
+    const resetClient = new WebSocket(`ws://127.0.0.1:${port}/session`);
+    const resetClosed = closed(resetClient);
+    await opened(resetClient);
+    resetClient.terminate();
+    await resetClosed;
+
+    const health = await fetch(`http://127.0.0.1:${port}/healthz`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ status: "ready" });
+  } finally {
+    await service.close();
+    await closeServer(provider.server);
+    await rm(profileRoot, { recursive: true, force: true });
+  }
+}, 60_000);
+
+it("prunes expired session IDs after descriptor TTL elapses", async () => {
+  const provider = await startServer(providerHandler);
+  const profileRoot = await mkdtemp(join(tmpdir(), "lineupkeep-service-test-"));
+  const service = createHostedBrowserService({
+    descriptorKey,
+    fixtureOrigin: provider.url.origin,
+    profileRoot,
+    log: () => undefined,
+  });
+  const port = await service.listen(0);
+  try {
+    const sharedSessionId = "018f79ea-7d86-7c18-9b4a-8b4d0c9164b9";
+    const firstExpiresAt = Date.now() + 120;
+    const first = new WebSocket(`ws://127.0.0.1:${port}/session`);
+    const firstClosed = closed(first);
+    await opened(first);
+    first.send(
+      signHostedBrowserDescriptor(descriptorKey, {
+        sessionId: sharedSessionId,
+        provider: "yahoo",
+        expiresAt: firstExpiresAt,
+        loginUrl: provider.url.href,
+        viewport: "desktop" as const,
+      }),
+    );
+    expect(await firstClosed).toBe(1000);
+
+    const remainingTtl = firstExpiresAt + 50 - Date.now();
+    if (remainingTtl > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remainingTtl));
+    }
+
+    const second = new WebSocket(`ws://127.0.0.1:${port}/session`);
+    const secondClosed = closed(second);
+    const waiting = Promise.withResolvers<void>();
+    second.once("close", (code, reason) =>
+      waiting.reject(new Error(`Unexpected close ${String(code)}: ${reason.toString("utf8")}`)),
+    );
+    second.on("message", (data, isBinary) => {
+      if (isBinary) {
+        return;
+      }
+      const message = parseTransportMessage(rawDataText(data) ?? "");
+      if (message?._tag === "Status" && message.status === "waiting") {
+        waiting.resolve();
+      }
+    });
+    await opened(second);
+    second.send(
+      signHostedBrowserDescriptor(descriptorKey, {
+        sessionId: sharedSessionId,
+        provider: "yahoo",
+        expiresAt: Date.now() + 60_000,
+        loginUrl: provider.url.href,
+        viewport: "desktop" as const,
+      }),
+    );
+    await waiting.promise;
+    second.close(1000, "Pruned test done");
+    expect(await secondClosed).toBe(1000);
   } finally {
     await service.close();
     await closeServer(provider.server);

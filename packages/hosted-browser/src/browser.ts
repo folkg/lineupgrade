@@ -211,8 +211,11 @@ async function openBrowser(
         return;
       }
       settled = true;
-      events.onExpired();
-      void close().catch(() => undefined);
+      void close()
+        .catch(() => undefined)
+        .finally(() => {
+          events.onExpired();
+        });
     },
     Math.max(remaining, 0),
   );

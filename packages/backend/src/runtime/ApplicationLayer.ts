@@ -1,5 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
-import { Config, Effect, Layer, Option } from "effect";
+import { Config, ConfigProvider, Effect, Layer, Option } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import type { AuthService } from "#contexts/auth/Auth.ts";
@@ -185,13 +185,28 @@ const LineupWorkerLayer = LineupWorkerLive.pipe(
   Layer.provide(ScheduleGateLayer),
 );
 const LineupDeliveryLayer = Layer.unwrap(
-  Config.option(Config.String("LINEUP_CLOUD_TASKS_QUEUE")).pipe(
-    Effect.map(
-      Option.match({
-        onNone: () => LineupDeliveryLocal.pipe(Layer.provide(LineupWorkerLayer)),
-        onSome: () => LineupDeliveryCloudTasks.pipe(Layer.provide(FetchHttpClient.layer)),
-      }),
-    ),
+  Effect.all(
+    {
+      queue: Config.option(Config.String("LINEUP_CLOUD_TASKS_QUEUE")),
+      appEnv: Config.option(Config.String("APP_ENV")),
+    },
+    { concurrency: 1 },
+  ).pipe(
+    Effect.flatMap(({ queue, appEnv }) => {
+      if (Option.isSome(queue)) {
+        return Effect.succeed(LineupDeliveryCloudTasks.pipe(Layer.provide(FetchHttpClient.layer)));
+      }
+      if (Option.isSome(appEnv) && appEnv.value === "production") {
+        return Effect.fail(
+          new Config.ConfigError(
+            new ConfigProvider.SourceError({
+              message: "LINEUP_CLOUD_TASKS_QUEUE is required in production",
+            }),
+          ),
+        );
+      }
+      return Effect.succeed(LineupDeliveryLocal.pipe(Layer.provide(LineupWorkerLayer)));
+    }),
   ),
 );
 const LineupDispatcherLayer = LineupDispatcherLive.pipe(

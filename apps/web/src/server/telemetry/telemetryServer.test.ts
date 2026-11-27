@@ -6,10 +6,11 @@ import {
   requestContextLayer,
 } from "@lineupkeep/backend/runtime/RequestContext";
 import { Effect, Exit, Layer, Tracer, Logger } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array as EffectArray, String as EffectString } from "effect";
 import { TestClock } from "effect/testing";
 
 import {
+  handleTelemetryRequest,
   recordClientReport,
   recordServerFailure,
   recordSlowBoundary,
@@ -107,12 +108,16 @@ it.effect("records server errors with site and paths", () =>
 
 it.effect("records slow SSR boundaries with wait facts", () =>
   Effect.gen(function* () {
-    const { result, span } = yield* recordSlowBoundary({
-      ownerPath: "<App> › <AccountPage> › <Loading>",
-      durationMs: 640.4,
-      outcome: "settled",
-      passes: 2,
-    }).pipe(
+    const budget = yield* makeReportBudget({ limit: 10, windowMs: 60_000 });
+    const { result, span } = yield* recordSlowBoundary(
+      {
+        ownerPath: "<App> › <AccountPage> › <Loading>",
+        durationMs: 640.4,
+        outcome: "settled",
+        passes: 2,
+      },
+      budget,
+    ).pipe(
       Effect.zipWith(Effect.currentSpan, (result, span) => ({ result, span })),
       provideTestContext,
     );
@@ -222,5 +227,84 @@ it.effect("resets the allowance after the window passes", () =>
     const afterWindow = yield* budget.check;
 
     assert.isTrue(afterWindow);
+  }),
+);
+
+it.effect("rejects oversized telemetry payloads with 413 before JSON parsing", () =>
+  Effect.promise(async () => {
+    const oversizedBody = new Request("https://app.test/api/telemetry", {
+      method: "POST",
+      body: EffectString.repeat(16_385)("x"),
+    });
+    const headerOversized = new Request("https://app.test/api/telemetry", {
+      method: "POST",
+      headers: { "content-length": "20000" },
+      body: "{}",
+    });
+
+    assert.strictEqual((await handleTelemetryRequest(oversizedBody)).status, 413);
+    assert.strictEqual((await handleTelemetryRequest(headerOversized)).status, 413);
+  }),
+);
+
+it.effect("rejects slow_interaction reports with more than 20 holds", () =>
+  Effect.gen(function* () {
+    const budget = yield* makeReportBudget({ limit: 10, windowMs: 60_000 });
+    const tooManyHolds = EffectArray.makeBy(21, () => ({
+      blockers: "pending-read",
+      holdMs: 10,
+      acknowledged: false,
+    }));
+
+    const exit = yield* Effect.exit(
+      recordClientReport(
+        {
+          kind: "slow_interaction",
+          name: "save",
+          settledMs: 500,
+          holds: tooManyHolds,
+        },
+        budget,
+      ).pipe(provideTestContext),
+    );
+
+    assert.isTrue(Exit.isFailure(exit));
+  }),
+);
+
+it.effect("enforces the budget on recordSlowBoundary", () =>
+  Effect.gen(function* () {
+    const budget = yield* makeReportBudget({ limit: 1, windowMs: 60_000 });
+    const first = yield* recordSlowBoundary(
+      { durationMs: 400, outcome: "settled", passes: 1 },
+      budget,
+    ).pipe(
+      Effect.zipWith(Effect.currentSpan, (result, span) => ({ result, span })),
+      provideTestContext,
+    );
+    const second = yield* recordSlowBoundary(
+      { durationMs: 400, outcome: "settled", passes: 1 },
+      budget,
+    ).pipe(
+      Effect.zipWith(Effect.currentSpan, (result, span) => ({ result, span })),
+      provideTestContext,
+    );
+
+    assert.strictEqual(readAttribute(first.span, "app.outcome"), "success");
+    assert.strictEqual(readAttribute(second.span, "app.outcome"), "dropped");
+    assert.strictEqual(readAttribute(second.span, "telemetry.report"), "dropped");
+  }),
+);
+
+it.effect("enforces report budget atomically under concurrent requests", () =>
+  Effect.gen(function* () {
+    const budget = yield* makeReportBudget({ limit: 5, windowMs: 60_000 });
+    const results = yield* Effect.all(
+      EffectArray.makeBy(25, () => budget.check),
+      { concurrency: "unbounded" },
+    );
+
+    const granted = EffectArray.filter(results, (allowed) => allowed).length;
+    assert.strictEqual(granted, 5);
   }),
 );

@@ -1,4 +1,5 @@
-import { Clock, Config, Effect, Layer, Ref, Schema, Semaphore } from "effect";
+import { Clock, Config, Effect, Layer, Option, Ref, Schema, Semaphore } from "effect";
+import { String as EffectString } from "effect";
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";
 
 import { LineupDelivery, LineupDeliveryFailed } from "#contexts/connections/LineupWork.ts";
@@ -7,6 +8,7 @@ import type {
   LineupDeliveryOutcome,
   LineupDeliveryShape,
 } from "#contexts/connections/LineupWork.ts";
+import { RequestContext } from "#runtime/RequestContext.ts";
 
 const metadataTokenUrl =
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
@@ -47,7 +49,7 @@ export const LineupDeliveryCloudTasks = Layer.effect(
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
     const queue = yield* Config.String("LINEUP_CLOUD_TASKS_QUEUE");
-    const workerUrl = yield* Config.String("LINEUP_WORKER_URL");
+    const configuredWorkerUrl = yield* Config.option(Config.String("LINEUP_WORKER_URL"));
     const serviceAccount = yield* Config.String("LINEUP_QUEUE_SERVICE_ACCOUNT");
     const tokenCache = yield* Ref.make<CachedMetadataToken | undefined>(undefined);
     const tokenLock = Semaphore.makeUnsafe(1);
@@ -74,6 +76,14 @@ export const LineupDeliveryCloudTasks = Layer.effect(
 
     const createTask = (input: LineupDeliveryInput): Effect.Effect<void, LineupDeliveryFailed> =>
       Effect.gen(function* () {
+        const workerUrl = Option.isSome(configuredWorkerUrl)
+          ? trimTrailingSlashes(configuredWorkerUrl.value)
+          : yield* Effect.map(Effect.serviceOption(RequestContext), (context) =>
+              Option.isSome(context) ? requestOrigin(context.value.request) : undefined,
+            );
+        if (workerUrl === undefined) {
+          return yield* LineupDeliveryFailed.make({ reason: "rejected" });
+        }
         const accessToken = yield* tokenLock.withPermit(cachedAccessToken(http, tokenCache));
         const suffix = input.dedupeKey ?? `a${String(input.attempt ?? 1)}`;
         const taskName = `${queue}/tasks/deliveries-${input.delivery}-${suffix}`;
@@ -160,4 +170,40 @@ function metadataAccessToken(
       Effect.mapError(() => LineupDeliveryFailed.make({ reason: "unavailable" })),
     );
   }).pipe(Effect.withSpan("LineupDeliveryCloudTasks.accessToken"));
+}
+
+function trimTrailingSlashes(url: string): string {
+  return EffectString.replace(/\/+$/u, "")(url);
+}
+
+function headerFirstValue(raw: string | null): string | undefined {
+  if (raw === null) {
+    return undefined;
+  }
+  const trimmed = EffectString.trim(EffectString.split(raw, ",")[0]);
+  return trimmed === "" ? undefined : trimmed;
+}
+
+function fallbackProtocol(url: string): string {
+  try {
+    return EffectString.replace(/:$/u, "")(new URL(url).protocol);
+  } catch {
+    return "https";
+  }
+}
+
+function requestOrigin(request: Request): string | undefined {
+  const host =
+    headerFirstValue(request.headers.get("x-forwarded-host")) ??
+    headerFirstValue(request.headers.get("host"));
+  if (host !== undefined) {
+    const proto =
+      headerFirstValue(request.headers.get("x-forwarded-proto")) ?? fallbackProtocol(request.url);
+    return trimTrailingSlashes(`${proto}://${host}`);
+  }
+  try {
+    return trimTrailingSlashes(new URL(request.url).origin);
+  } catch {
+    return undefined;
+  }
 }
