@@ -254,7 +254,14 @@ export const proposalToolHandlers: Layer.Layer<
     Effect.gen(function* () {
       const agent = yield* requireMcpAgent;
       const plans = yield* TransactionPlanService;
-      return yield* plans.list(agent.userId, input).pipe(mapPlanFailure);
+      return yield* plans
+        .list(agent.userId, {
+          ...(input.team === undefined ? {} : { team: input.team }),
+          ...(input.state === undefined ? {} : { state: input.state }),
+          ...(input.after === undefined ? {} : { after: input.after }),
+          ...(input.limit === undefined ? {} : { limit: input.limit }),
+        })
+        .pipe(mapPlanFailure);
     }),
   get_transaction_plan: (input) =>
     Effect.gen(function* () {

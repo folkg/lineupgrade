@@ -55,7 +55,7 @@
     "targets:verify": "bun run build:node && bun --filter @lineupkeep/web verify:node"
   },
   "dependencies": {
-    "effect": "4.1.5"
+    "effect": "4.1.6"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
@@ -106,11 +106,11 @@
   "catalog": {
     "msw": "3.0.7",
     "h3": "2.0.8",
-    "@effect/platform-node-shared": "4.1.5",
-    "@effect/sql-pg": "4.1.5",
-    "@effect/sql-pglite": "4.1.5",
+    "@effect/platform-node-shared": "4.1.6",
+    "@effect/sql-pg": "4.1.6",
+    "@effect/sql-pglite": "4.1.6",
     "@effect/tsgo": "0.73.2",
-    "@effect/vitest": "4.1.5",
+    "@effect/vitest": "4.1.6",
     "@better-auth/drizzle-adapter": "1.7.27",
     "@better-auth/core": "1.7.27",
     "@better-auth/mcp": "1.7.27",
@@ -129,7 +129,7 @@
     "better-auth": "1.7.27",
     "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
-    "effect": "4.1.5",
+    "effect": "4.1.6",
     "playwright": "1.65.1",
     "postgres": "4.1.1",
     "solid-js": "2.0.3",
@@ -141,7 +141,7 @@
     "vitest": "5.1.1",
     "xstate": "6.0.0-beta.4",
     "nitro": "3.0.261103-rc",
-    "@effect/platform-node": "4.1.5",
+    "@effect/platform-node": "4.1.6",
     "@alchemy.run/docker": "2.0.0-beta.87",
     "@alchemy.run/gcp": "2.0.0-beta.87",
     "@alchemy.run/neon": "2.0.0-beta.87",

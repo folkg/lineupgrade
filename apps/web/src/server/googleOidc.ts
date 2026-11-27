@@ -279,12 +279,23 @@ function verifyRs256Signature(
   signingInput: string,
   signature: Uint8Array<ArrayBuffer>,
 ): Effect.Effect<boolean, GoogleOidcCryptoError> {
+  const keyData: JsonWebKey = {
+    kty: jwk.kty,
+    ...(jwk.n === undefined ? {} : { n: jwk.n }),
+    ...(jwk.e === undefined ? {} : { e: jwk.e }),
+    ...(jwk.alg === undefined ? {} : { alg: jwk.alg }),
+    ...(jwk.use === undefined ? {} : { use: jwk.use }),
+  };
   return Effect.gen(function* () {
     const publicKey = yield* Effect.tryPromise({
       try: () =>
-        crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, [
-          "verify",
-        ]),
+        crypto.subtle.importKey(
+          "jwk",
+          keyData,
+          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+          false,
+          ["verify"],
+        ),
       catch: (cause) => GoogleOidcCryptoError.make({ cause }),
     });
     const data = new Uint8Array(new TextEncoder().encode(signingInput));

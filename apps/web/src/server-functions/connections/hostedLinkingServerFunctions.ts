@@ -1,5 +1,4 @@
-import { HostedLinking } from "@lineupkeep/backend/connections/HostedLinking";
-import { HostedLinkingSessionInput } from "@lineupkeep/backend/connections/HostedLinking";
+import type { HostedLinkingSessionInput } from "@lineupkeep/backend/connections/HostedLinking";
 import { createServerFn } from "@tanstack/solid-start";
 import {
   deleteCookie,
@@ -7,100 +6,41 @@ import {
   setCookie,
   setResponseHeader,
 } from "@tanstack/solid-start/server";
-import { Array, DateTime, Effect, Redacted, Schema } from "effect";
+import { Redacted } from "effect";
 
-import type {
-  CancelHostedLinkingView,
-  StartHostedLinkingView,
-} from "#contracts/connections/connectionContract.ts";
-import { deploymentTarget } from "#deployment-target";
-import { runUseCase } from "#server/backendEntry.ts";
-import {
-  HostedBrowserUnsupported,
-  HostedLinkingInputInvalid,
-  mapHostedLinkingError,
-  StartHostedLinkingRequest,
-  toHostedLinkingSessionView,
-} from "#server/connections/hostedLinkingPresentation.ts";
-
-const hostedLinkingCookieName = "lineupkeep_hosted_link";
+import { cancelHostedLinking, startHostedLinking } from "#server/appUseCases.ts";
+import type { StartHostedLinkingRequest } from "#server/connections/hostedLinkingPresentation.ts";
 
 export const startHostedLinkingServerFn = createServerFn({ method: "POST" })
-  .validator((raw: typeof StartHostedLinkingRequest.Encoded) =>
-    Schema.decodeResult(StartHostedLinkingRequest)(raw),
-  )
-  .handler(({ data }) => {
-    const request = getRequest();
-    return runUseCase(
-      request,
-      "hosted_linking.start",
-      (userId) =>
-        Effect.gen(function* () {
-          const input = yield* Effect.fromResult(data).pipe(
-            Effect.mapError(() => HostedLinkingInputInvalid.make({})),
-          );
-          if (deploymentTarget.hostedBrowser === undefined) {
-            return yield* HostedBrowserUnsupported.make({});
-          }
-          const started = yield* HostedLinking.use((service) =>
-            service.start(userId, {
-              provider: input.provider,
-              ...(input.connectionId === undefined ? {} : { connectionId: input.connectionId }),
-            }),
-          );
-          setResponseHeader("cache-control", "no-store");
-          const session = toHostedLinkingSessionView(started.session);
-          const streamPath = `/api/linking/session/${session.id}/stream`;
-          const secure =
-            request.url.startsWith("https://") ||
-            request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https";
-          const yielded1 = yield* DateTime.now;
-          const now = DateTime.toEpochMillis(yielded1);
-          setCookie(hostedLinkingCookieName, Redacted.value(started.ticket), {
+  .validator((raw: typeof StartHostedLinkingRequest.Encoded) => raw)
+  .handler(({ data }) =>
+    startHostedLinking({ request: getRequest(), data }).then((outcome) => {
+      if (outcome.cookie !== undefined) {
+        setResponseHeader("cache-control", "no-store");
+        if (outcome.cookie.kind === "set") {
+          setCookie(outcome.cookie.name, Redacted.value(outcome.cookie.value), {
             httpOnly: true,
-            maxAge: Math.max(
-              1,
-              Math.ceil((DateTime.toEpochMillis(started.session.expiresAt) - now) / 1_000),
-            ),
-            path: streamPath,
+            maxAge: outcome.cookie.maxAge,
+            path: outcome.cookie.path,
             sameSite: "strict",
-            secure,
+            secure: outcome.cookie.secure,
           });
-          return {
-            session,
-            streamPath: `${streamPath}?viewport=${input.viewport}`,
-            viewport: input.viewport,
-          } satisfies StartHostedLinkingView;
-        }),
-      mapHostedLinkingError,
-    );
-  });
+        }
+      }
+      return outcome.result;
+    }),
+  );
 
 export const cancelHostedLinkingServerFn = createServerFn({ method: "POST" })
-  .validator((raw: typeof HostedLinkingSessionInput.Encoded) =>
-    Schema.decodeResult(HostedLinkingSessionInput)(raw),
-  )
-  .handler(({ data }) => {
-    const request = getRequest();
-    return runUseCase(
-      request,
-      "hosted_linking.cancel",
-      (userId) =>
-        Effect.gen(function* () {
-          const input = yield* Effect.fromResult(data).pipe(
-            Effect.mapError(() => HostedLinkingInputInvalid.make({})),
-          );
-          const sessions = yield* HostedLinking.use((service) =>
-            service.cancel(userId, [{ id: input.id }]),
-          );
-          setResponseHeader("cache-control", "no-store");
-          deleteCookie(hostedLinkingCookieName, {
-            path: `/api/linking/session/${input.id}/stream`,
-          });
-          return {
-            session: toHostedLinkingSessionView(Array.getUnsafe(sessions, 0)),
-          } satisfies CancelHostedLinkingView;
-        }),
-      mapHostedLinkingError,
-    );
-  });
+  .validator((raw: typeof HostedLinkingSessionInput.Encoded) => raw)
+  .handler(({ data }) =>
+    cancelHostedLinking({ request: getRequest(), data }).then((outcome) => {
+      if (outcome.cookie !== undefined) {
+        setResponseHeader("cache-control", "no-store");
+        if (outcome.cookie.kind === "delete") {
+          deleteCookie(outcome.cookie.name, { path: outcome.cookie.path });
+        }
+      }
+      return outcome.result;
+    }),
+  );

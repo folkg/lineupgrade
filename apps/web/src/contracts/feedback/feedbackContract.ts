@@ -9,10 +9,10 @@ import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { UseCaseResult } from "#contracts/useCaseContract.ts";
 
 export type FeedbackContextView = {
-  readonly tool?: string;
-  readonly team?: string;
-  readonly client?: string;
-  readonly surface?: FeedbackSurface;
+  readonly tool?: string | undefined;
+  readonly team?: string | undefined;
+  readonly client?: string | undefined;
+  readonly surface?: FeedbackSurface | undefined;
 };
 
 export type FeedbackReportView = {

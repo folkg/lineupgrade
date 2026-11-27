@@ -7,7 +7,6 @@ import {
 } from "@lineupkeep/backend/connections/HostedLinking";
 import { Config, Effect, Option, Schema } from "effect";
 import { dual } from "effect/Function";
-import type { WebSocketHooks } from "h3";
 
 import {
   encodeHostedBrowserMessage,
@@ -34,10 +33,28 @@ const maximumPendingInputs = 64;
 const maximumStreamMessages = 500;
 const maximumStreamMessageBytes = 4_096;
 
-export const hostedLinkingHooks: {
-  (sessionId: string): (request: Request) => Promise<Partial<WebSocketHooks>>;
-  (request: Request, sessionId: string): Promise<Partial<WebSocketHooks>>;
-} = dual(2, (request: Request, sessionId: string): Promise<Partial<WebSocketHooks>> => {
+export type HostedLinkingStreamPeer = {
+  readonly send: (data: string | Uint8Array) => void;
+  readonly close: (code?: number, reason?: string) => void;
+};
+
+export type PreparedHostedLinkingStream =
+  | {
+      readonly _tag: "Rejected";
+      readonly status: number;
+      readonly message: string;
+    }
+  | {
+      readonly _tag: "Ready";
+      readonly open: (peer: HostedLinkingStreamPeer) => void;
+      readonly message: (peer: HostedLinkingStreamPeer, text: string) => void;
+      readonly close: () => void;
+    };
+
+export const prepareHostedLinkingStream: {
+  (sessionId: string): (request: Request) => Promise<PreparedHostedLinkingStream>;
+  (request: Request, sessionId: string): Promise<PreparedHostedLinkingStream>;
+} = dual(2, (request: Request, sessionId: string): Promise<PreparedHostedLinkingStream> => {
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return Promise.resolve(rejectUpgrade(426, "WebSocket upgrade is required."));
   }
@@ -52,13 +69,13 @@ export const hostedLinkingHooks: {
   return authorizeStream(request, sessionId, ticket, viewport);
 });
 
-async function authorizeStream(
+function authorizeStream(
   request: Request,
   sessionId: string,
   ticket: string,
   viewport: HostedBrowserViewportProfile,
-): Promise<Partial<WebSocketHooks>> {
-  const authorized = await runBackend(
+): Promise<PreparedHostedLinkingStream> {
+  return runBackend(
     request,
     "hosted_linking.stream",
     Effect.gen(function* () {
@@ -83,207 +100,217 @@ async function authorizeStream(
       const fixtureOrigin = yield* Config.option(Config.String("HOSTED_BROWSER_FIXTURE_ORIGIN"));
       return { userId, linking, environment, fixtureOrigin };
     }).pipe(Effect.option),
-  );
-  if (authorized._tag === "None") {
-    return rejectUpgrade(401, "Unauthorized");
-  }
-  const { userId, linking, environment, fixtureOrigin } = authorized.value;
-  const factory = deploymentTarget.hostedBrowser;
-  if (factory === undefined) {
-    return rejectUpgrade(501, "Hosted browser linking is unavailable");
-  }
-  const fixtureOriginOverride = Option.getOrUndefined(fixtureOrigin);
-  const providerLogin = providerLoginConfig({
-    environment,
-    requestUrl: request.url,
-    providerKey: linking.provider,
-    ...(fixtureOriginOverride === undefined ? {} : { fixtureOriginOverride }),
-  });
-  const browserSession: HostedBrowserSession = {
-    id: linking.id,
-    userId,
-    provider: linking.provider,
-    expiresAt: linking.expiresAt,
-    loginUrl: providerLogin.loginUrl,
-    viewport,
-    ...(providerLogin.fixtureOrigin === undefined
-      ? {}
-      : { fixtureOrigin: providerLogin.fixtureOrigin }),
-  };
-
-  let browser: HostedBrowserHandle | undefined;
-  const pendingInputs: HostedBrowserInput[] = [];
-  let peerForHooks: StreamPeer | undefined;
-  let settled = false;
-  let closed = false;
-  let messageCount = 0;
-
-  const send = (peer: StreamPeer, message: HostedBrowserMessage): void => {
-    try {
-      peer.send(encodeHostedBrowserMessage(message));
-    } catch {
-      closed = true;
+  ).then((authorized) => {
+    if (authorized._tag === "None") {
+      return rejectUpgrade(401, "Unauthorized");
     }
-  };
-  const sendInput = (input: HostedBrowserInput): void => {
-    if (browser === undefined) {
-      if (pendingInputs.length < maximumPendingInputs) {
-        pendingInputs.push(input);
-      }
-      return;
+    const { userId, linking, environment, fixtureOrigin } = authorized.value;
+    const factory = deploymentTarget.hostedBrowser;
+    if (factory === undefined) {
+      return rejectUpgrade(501, "Hosted browser linking is unavailable");
     }
-    browser.input(input);
-  };
-  const settle = (): void => {
-    settled = true;
-  };
-  const closeBrowser = async (): Promise<void> => {
-    await browser?.close().catch(() => undefined);
-    browser = undefined;
-  };
-  const failStream = async (peer: StreamPeer, reason: HostedBrowserFailure): Promise<void> => {
-    settle();
-    send(peer, { _tag: "Failed", reason });
-    await closeBrowser();
-    await runBackend(
-      request,
-      "hosted_linking.fail",
-      Effect.gen(function* () {
-        const hosted = yield* HostedLinking;
-        return yield* hosted.fail(userId, { id: linking.id }, providerFailureReason(reason));
-      }).pipe(Effect.ignore),
-    ).catch(() => undefined);
-  };
+    const fixtureOriginOverride = Option.getOrUndefined(fixtureOrigin);
+    const providerLogin = providerLoginConfig({
+      environment,
+      requestUrl: request.url,
+      providerKey: linking.provider,
+      ...(fixtureOriginOverride === undefined ? {} : { fixtureOriginOverride }),
+    });
+    const browserSession: HostedBrowserSession = {
+      id: linking.id,
+      userId,
+      provider: linking.provider,
+      expiresAt: linking.expiresAt,
+      loginUrl: providerLogin.loginUrl,
+      viewport,
+      ...(providerLogin.fixtureOrigin === undefined
+        ? {}
+        : { fixtureOrigin: providerLogin.fixtureOrigin }),
+    };
 
-  const callbacks: HostedBrowserCallbacks = {
-    onFrame: (frame) => {
-      if (!closed) {
-        try {
-          peerForHooks?.send(frame);
-        } catch {
-          closed = true;
-        }
-      }
-    },
-    onMessage: (message) => {
-      if (closed) {
-        return;
-      }
-      const peer = peerForHooks;
-      if (peer === undefined) {
-        return;
-      }
-      if (message._tag === "Ready" || message._tag === "Failed" || message._tag === "Expired") {
-        settle();
-      }
-      send(peer, message);
-    },
-    complete: async (session) => {
-      settle();
-      const completed = await runBackend(
-        request,
-        "hosted_linking.complete",
-        Effect.gen(function* () {
-          const hosted = yield* HostedLinking;
-          return yield* hosted.complete(userId, {
-            id: linking.id,
-            ticket,
-            provider: linking.provider,
-            session,
-          });
-        }).pipe(Effect.result),
-      ).catch(() => undefined);
-      if (completed === undefined || completed._tag === "Failure") {
-        return {
-          status: "failed",
-          reason:
-            completed === undefined ? "completion_failed" : completionFailure(completed.failure),
-        };
-      }
-      return {
-        status: "ready",
-        connectionId: completed.success.connection.id,
-        teamsDiscovered: completed.success.teamsDiscovered,
-      };
-    },
-    fault: async (reason) => {
-      await runBackend(
-        request,
-        "hosted_linking.fail",
-        Effect.gen(function* () {
-          const hosted = yield* HostedLinking;
-          return yield* hosted.fail(userId, { id: linking.id }, providerFailureReason(reason));
-        }).pipe(Effect.ignore),
-      ).catch(() => undefined);
-    },
-    expire: async () => {
-      await runBackend(
-        request,
-        "hosted_linking.expire",
-        Effect.gen(function* () {
-          const hosted = yield* HostedLinking;
-          return yield* hosted.expire(userId, [{ id: linking.id }]);
-        }).pipe(Effect.ignore),
-      ).catch(() => undefined);
-    },
-  };
+    let browser: HostedBrowserHandle | undefined;
+    const pendingInputs: HostedBrowserInput[] = [];
+    let peerForHooks: HostedLinkingStreamPeer | undefined;
+    let settled = false;
+    let closed = false;
+    let messageCount = 0;
 
-  const hooks = {
-    open: (peer: StreamPeer) => {
-      peerForHooks = peer;
-      void (async () => {
-        try {
-          const opened = await factory.open(browserSession, callbacks);
-          if (closed) {
-            await opened.close();
-            return;
-          }
-          browser = opened;
-          for (const input of pendingInputs) {
-            browser.input(input);
-          }
-          pendingInputs.length = 0;
-        } catch {
-          await failStream(peer, "browser_unavailable");
+    const send = (peer: HostedLinkingStreamPeer, message: HostedBrowserMessage): void => {
+      try {
+        peer.send(encodeHostedBrowserMessage(message));
+      } catch {
+        closed = true;
+      }
+    };
+    const sendInput = (input: HostedBrowserInput): void => {
+      if (browser === undefined) {
+        if (pendingInputs.length < maximumPendingInputs) {
+          pendingInputs.push(input);
         }
-      })();
-    },
-    message: (peer: StreamPeer, message: StreamMessage) => {
-      messageCount++;
-      if (messageCount > maximumStreamMessages) {
-        peer.close(1008, "Too many control messages");
         return;
       }
-      const text = message.text();
-      if (text.length > maximumStreamMessageBytes) {
-        peer.close(1008, "Control message is too large");
-        return;
-      }
-      const parsed = parseHostedBrowserInput(text);
-      if (parsed !== undefined) {
-        sendInput(parsed);
-      }
-    },
-    close: () => {
-      closed = true;
-      const wasSettled = settled;
+      browser.input(input);
+    };
+    const settle = (): void => {
       settled = true;
-      void closeBrowser().then(async () => {
-        if (!wasSettled) {
-          await runBackend(
-            request,
-            "hosted_linking.cancel",
-            Effect.gen(function* () {
-              const hosted = yield* HostedLinking;
-              return yield* hosted.cancel(userId, [{ id: linking.id }]);
-            }).pipe(Effect.ignore),
-          ).catch(() => undefined);
-        }
-      });
-    },
-  };
+    };
+    const closeBrowser = (): Promise<void> => {
+      const closing = browser?.close().catch(() => undefined) ?? Promise.resolve();
+      browser = undefined;
+      return closing;
+    };
+    const failStream = (
+      peer: HostedLinkingStreamPeer,
+      reason: HostedBrowserFailure,
+    ): Promise<void> => {
+      settle();
+      send(peer, { _tag: "Failed", reason });
+      return closeBrowser().then(() =>
+        runBackend(
+          request,
+          "hosted_linking.fail",
+          Effect.gen(function* () {
+            const hosted = yield* HostedLinking;
+            return yield* hosted.fail(userId, { id: linking.id }, providerFailureReason(reason));
+          }).pipe(Effect.ignore),
+        ).catch(() => undefined),
+      );
+    };
 
-  return hooks;
+    const callbacks: HostedBrowserCallbacks = {
+      onFrame: (frame) => {
+        if (!closed) {
+          try {
+            peerForHooks?.send(frame);
+          } catch {
+            closed = true;
+          }
+        }
+      },
+      onMessage: (message) => {
+        if (closed) {
+          return;
+        }
+        const peer = peerForHooks;
+        if (peer === undefined) {
+          return;
+        }
+        if (message._tag === "Ready" || message._tag === "Failed" || message._tag === "Expired") {
+          settle();
+        }
+        send(peer, message);
+      },
+      complete: (session) => {
+        settle();
+        return runBackend(
+          request,
+          "hosted_linking.complete",
+          Effect.gen(function* () {
+            const hosted = yield* HostedLinking;
+            return yield* hosted.complete(userId, {
+              id: linking.id,
+              ticket,
+              provider: linking.provider,
+              session,
+            });
+          }).pipe(Effect.result),
+        )
+          .catch(() => undefined)
+          .then((completed) => {
+            if (completed === undefined || completed._tag === "Failure") {
+              return {
+                status: "failed" as const,
+                reason:
+                  completed === undefined
+                    ? "completion_failed"
+                    : completionFailure(completed.failure),
+              };
+            }
+            return {
+              status: "ready" as const,
+              connectionId: completed.success.connection.id,
+              teamsDiscovered: completed.success.teamsDiscovered,
+            };
+          });
+      },
+      fault: (reason) =>
+        runBackend(
+          request,
+          "hosted_linking.fail",
+          Effect.gen(function* () {
+            const hosted = yield* HostedLinking;
+            return yield* hosted.fail(userId, { id: linking.id }, providerFailureReason(reason));
+          }).pipe(Effect.ignore),
+        )
+          .catch(() => undefined)
+          .then(() => undefined),
+      expire: () =>
+        runBackend(
+          request,
+          "hosted_linking.expire",
+          Effect.gen(function* () {
+            const hosted = yield* HostedLinking;
+            return yield* hosted.expire(userId, [{ id: linking.id }]);
+          }).pipe(Effect.ignore),
+        )
+          .catch(() => undefined)
+          .then(() => undefined),
+    };
+
+    return {
+      _tag: "Ready",
+      open: (peer) => {
+        peerForHooks = peer;
+        void factory
+          .open(browserSession, callbacks)
+          .then((opened) => {
+            if (closed) {
+              return opened.close();
+            }
+            browser = opened;
+            for (const input of pendingInputs) {
+              browser.input(input);
+            }
+            pendingInputs.length = 0;
+            return undefined;
+          })
+          .catch(() => failStream(peer, "browser_unavailable"));
+      },
+      message: (peer, text) => {
+        messageCount++;
+        if (messageCount > maximumStreamMessages) {
+          peer.close(1008, "Too many control messages");
+          return;
+        }
+        if (text.length > maximumStreamMessageBytes) {
+          peer.close(1008, "Control message is too large");
+          return;
+        }
+        const parsed = parseHostedBrowserInput(text);
+        if (parsed !== undefined) {
+          sendInput(parsed);
+        }
+      },
+      close: () => {
+        closed = true;
+        const wasSettled = settled;
+        settled = true;
+        void closeBrowser().then(() => {
+          if (!wasSettled) {
+            return runBackend(
+              request,
+              "hosted_linking.cancel",
+              Effect.gen(function* () {
+                const hosted = yield* HostedLinking;
+                return yield* hosted.cancel(userId, [{ id: linking.id }]);
+              }).pipe(Effect.ignore),
+            ).catch(() => undefined);
+          }
+          return undefined;
+        });
+      },
+    };
+  });
 }
 
 function hostedLinkingTicket(cookieHeader: string | null): string | undefined {
@@ -299,15 +326,8 @@ function hostedLinkingTicket(cookieHeader: string | null): string | undefined {
   return undefined;
 }
 
-function rejectUpgrade(status: number, message: string): Partial<WebSocketHooks> {
-  return {
-    upgrade: () => {
-      throw new Response(message, {
-        status,
-        headers: { "cache-control": "no-store" },
-      });
-    },
-  };
+function rejectUpgrade(status: number, message: string): PreparedHostedLinkingStream {
+  return { _tag: "Rejected", status, message };
 }
 
 function providerFailureReason(
@@ -344,12 +364,3 @@ function completionFailure(error: unknown): HostedBrowserFailure {
   }
   return "completion_failed";
 }
-
-type StreamPeer = {
-  readonly send: (data: string | Uint8Array) => void;
-  readonly close: (code?: number, reason?: string) => void;
-};
-
-type StreamMessage = {
-  readonly text: () => string;
-};

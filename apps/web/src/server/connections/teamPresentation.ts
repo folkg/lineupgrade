@@ -228,9 +228,10 @@ export function toLineupRunView(run: LineupRun): LineupRunView {
 }
 
 function toLineupOutcomeView(outcome: LineupRunOutcome): NonNullable<LineupRunView["outcome"]> {
-  const { nextGameAt, nextTickAt, ...rest } = outcome;
+  const { nextGameAt, nextTickAt, differences, ...rest } = outcome;
   return {
     ...rest,
+    ...(differences === undefined ? {} : { differences }),
     observedAt: DateTime.formatIso(outcome.observedAt),
     ...(nextGameAt === undefined ? {} : { nextGameAt: DateTime.formatIso(nextGameAt) }),
     ...(nextTickAt === undefined ? {} : { nextTickAt: DateTime.formatIso(nextTickAt) }),

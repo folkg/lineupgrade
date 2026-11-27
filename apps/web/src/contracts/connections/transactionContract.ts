@@ -16,10 +16,10 @@ type TransactionMoveTeamView = {
 };
 
 export type TransactionMovePlayerView = {
-  readonly name?: string;
-  readonly position?: string;
-  readonly proTeam?: string;
-  readonly availability?: string;
+  readonly name?: string | undefined;
+  readonly position?: string | undefined;
+  readonly proTeam?: string | undefined;
+  readonly availability?: string | undefined;
 };
 
 type TransactionMoveAttemptView = {
@@ -52,42 +52,48 @@ type TransactionMoveValidationReasonView = {
 
 type TransactionMoveValidationView = {
   readonly status: "unchecked" | "current" | "stale" | "illegal";
-  readonly checkedAt?: string;
+  readonly checkedAt?: string | undefined;
   readonly reasons: ReadonlyArray<TransactionMoveValidationReasonView>;
 };
 
 type TransactionMoveCheckView = {
   readonly status: "checked" | "stored" | "last_checked";
-  readonly note?: string;
+  readonly note?: string | undefined;
 };
 
 export type TransactionMoveView = {
   readonly move: string;
   readonly team: TransactionMoveTeamView;
-  readonly group?: string;
+  readonly group?: string | undefined;
   readonly kind: TransactionMoveKind;
   readonly position: number;
   readonly decision: "undecided" | "saved" | "now" | "confirmed" | "discarded";
   readonly status: TransactionMoveStatus;
-  readonly phase?: "with_league" | "won" | "lost";
+  readonly phase?: "with_league" | "won" | "lost" | undefined;
   readonly attempts: ReadonlyArray<TransactionMoveAttemptView>;
   readonly reason: string;
   readonly adds: ReadonlyArray<TransactionMovePlayerView>;
   readonly fallbacks: ReadonlyArray<TransactionMovePlayerView>;
   readonly drops: ReadonlyArray<TransactionMovePlayerView>;
   readonly picks: ReadonlyArray<TransactionMovePickView>;
-  readonly slotMove?: { readonly playerName?: string; readonly toSlot: string };
-  readonly intent?: {
-    readonly kind: "add" | "activate" | "stash";
-    readonly player?: TransactionMovePlayerView;
-    readonly to?: "active" | "reserve";
-  };
-  readonly placement?: {
-    readonly playerName?: string;
-    readonly fromSlot?: string;
-    readonly toSlot: string;
-    readonly detail: string;
-  };
+  readonly slotMove?:
+    | { readonly playerName?: string | undefined; readonly toSlot: string }
+    | undefined;
+  readonly intent?:
+    | {
+        readonly kind: "add" | "activate" | "stash";
+        readonly player?: TransactionMovePlayerView | undefined;
+        readonly to?: "active" | "reserve" | undefined;
+      }
+    | undefined;
+  readonly placement?:
+    | {
+        readonly playerName?: string | undefined;
+        readonly fromSlot?: string | undefined;
+        readonly toSlot: string;
+        readonly detail: string;
+      }
+    | undefined;
   readonly bid?: number;
   readonly runDay?: string;
   readonly effectiveDate?: string;
@@ -141,13 +147,13 @@ export type TransactionTeamFactsView = {
   readonly team: string;
   readonly places: RosterPlacesView;
   readonly reserve: ReadonlyArray<ReserveListView>;
-  readonly waiver?: TransactionWaiverRuleView;
+  readonly waiver?: TransactionWaiverRuleView | undefined;
 };
 
 export type TransactionWaiverRuleView = {
-  readonly rule?: string;
-  readonly type?: string;
-  readonly days?: number;
+  readonly rule?: string | undefined;
+  readonly type?: string | undefined;
+  readonly days?: number | undefined;
 };
 
 export type TransactionPlanDayView = {
@@ -160,11 +166,11 @@ export type TransactionPlanDayView = {
 type TransactionPlanGroupActionView = {
   readonly move: string;
   readonly action: "add" | "drop" | "reserve_move" | "slot_move";
-  readonly player?: string;
-  readonly fromSlot?: string;
-  readonly toSlot?: string;
+  readonly player?: string | undefined;
+  readonly fromSlot?: string | undefined;
+  readonly toSlot?: string | undefined;
   readonly outcome: "executed" | "pending" | "failed" | "skipped" | "unknown";
-  readonly detail?: string;
+  readonly detail?: string | undefined;
 };
 
 export type TransactionPlanGroupView = {

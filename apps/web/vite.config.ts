@@ -1,16 +1,15 @@
-import type { IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
-import nodeAdapter from "crossws/adapters/node";
-import { Array as EffectArray } from "effect";
 import { nitro } from "nitro/vite";
 import Icons from "unplugin-icons/vite";
 import { defineConfig, type PluginOption } from "vite";
 
 import { clientBoundary } from "./deploy/verifyComposition.ts";
+import type { PreparedHostedLinkingStream } from "./src/server/hostedLinking/hostedLinkingStream.ts";
+import { attachHostedLinkingUpgrade } from "./src/server/hostedLinking/wsUpgrade.ts";
 
 export default defineConfig(({ command }) => {
   assertNodeDeploymentTarget();
@@ -82,8 +81,9 @@ function hostedBrowserStreamPlugin(): PluginOption {
         return;
       }
       hostedBrowserUpgradeServers.add(httpServer);
-      const adapter = nodeAdapter({
-        resolve: async (request) => {
+      attachHostedLinkingUpgrade({
+        httpServer,
+        resolveStream: async (request, sessionId) => {
           const runner: unknown = Reflect.get(server.environments.ssr, "runner");
           if (!isRunner(runner)) {
             throw new Error("The SSR environment cannot load the hosted browser route");
@@ -94,33 +94,17 @@ function hostedBrowserStreamPlugin(): PluginOption {
           if (!isHostedLinkingStream(stream)) {
             throw new Error("The SSR environment cannot handle the hosted browser route");
           }
-          const pathname = new URL(request.url).pathname;
-          const sessionId = pathname.split("/")[4];
-          if (sessionId === undefined) {
-            return {};
-          }
-          const hooks: unknown = await stream.hostedLinkingHooks(request, sessionId);
-          return isRecord(hooks) ? hooks : {};
+          return await stream.prepareHostedLinkingStream(request, sessionId);
         },
       });
-      httpServer.on(
-        "upgrade",
-        (request: IncomingMessage, socket: import("node:stream").Duplex, head: Buffer) => {
-          const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-          if (!pathname.startsWith("/api/linking/session/") || !pathname.endsWith("/stream")) {
-            return;
-          }
-          void adapter.handleUpgrade(request, socket, head, upgradeRequest(request));
-        },
-      );
     },
   };
 }
 type HostedLinkingStream = {
-  readonly hostedLinkingHooks: (
+  readonly prepareHostedLinkingStream: (
     request: Request,
     sessionId: string,
-  ) => Promise<Record<string, unknown>>;
+  ) => Promise<PreparedHostedLinkingStream>;
 };
 type Runner = {
   readonly import: (id: string) => Promise<unknown>;
@@ -129,22 +113,10 @@ function isRunner(value: unknown): value is Runner {
   return isRecord(value) && typeof value["import"] === "function";
 }
 function isHostedLinkingStream(value: unknown): value is HostedLinkingStream {
-  return isRecord(value) && typeof value["hostedLinkingHooks"] === "function";
+  return isRecord(value) && typeof value["prepareHostedLinkingStream"] === "function";
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
-}
-function upgradeRequest(request: IncomingMessage): Request {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(request.headers)) {
-    if (value !== undefined) {
-      headers.set(name, EffectArray.isArray(value) ? EffectArray.join(value, ", ") : value);
-    }
-  }
-  return new Request(new URL(request.url ?? "/", `http://${request.headers.host ?? "127.0.0.1"}`), {
-    method: request.method ?? "GET",
-    headers,
-  });
 }
 function assertNodeDeploymentTarget(): void {
   const name = process.env["DEPLOY_TARGET"];

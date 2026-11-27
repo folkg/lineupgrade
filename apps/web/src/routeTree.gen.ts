@@ -16,17 +16,10 @@ import { Route as ConnectionsRouteImport } from './routes/connections'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as ErasedRouteImport } from './routes/erased'
 import { Route as FeedbackRouteImport } from './routes/feedback'
-import { Route as McpRouteImport } from './routes/mcp'
-import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
-import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as RunsRunIdRouteImport } from './routes/runs.$runId'
 import { Route as TeamsIndexRouteImport } from './routes/teams.index'
 import { Route as TeamsTeamIdRouteImport } from './routes/teams.$teamId'
 import { Route as TransactionsIndexRouteImport } from './routes/transactions.index'
-import { Route as ApiAccountExportRouteImport } from './routes/api/account/export'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiDevProviderLoginRouteImport } from './routes/api/dev/provider-login'
-import { Route as ApiInternalLineupWorkerRouteImport } from './routes/api/internal/lineup-worker'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,21 +56,6 @@ const FeedbackRoute = FeedbackRouteImport.update({
   path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const McpRoute = McpRouteImport.update({
-  id: '/mcp',
-  path: '/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DotwellKnownSplatRoute = DotwellKnownSplatRouteImport.update({
-  id: '/.well-known/$',
-  path: '/.well-known/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTelemetryRoute = ApiTelemetryRouteImport.update({
-  id: '/api/telemetry',
-  path: '/api/telemetry',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const RunsRunIdRoute = RunsRunIdRouteImport.update({
   id: '/runs/$runId',
   path: '/runs/$runId',
@@ -98,26 +76,6 @@ const TransactionsIndexRoute = TransactionsIndexRouteImport.update({
   path: '/transactions/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAccountExportRoute = ApiAccountExportRouteImport.update({
-  id: '/api/account/export',
-  path: '/api/account/export',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiDevProviderLoginRoute = ApiDevProviderLoginRouteImport.update({
-  id: '/api/dev/provider-login',
-  path: '/api/dev/provider-login',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiInternalLineupWorkerRoute = ApiInternalLineupWorkerRouteImport.update({
-  id: '/api/internal/lineup-worker',
-  path: '/api/internal/lineup-worker',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -127,17 +85,10 @@ export interface FileRoutesByFullPath {
   '/consent': typeof ConsentRoute
   '/erased': typeof ErasedRoute
   '/feedback': typeof FeedbackRoute
-  '/mcp': typeof McpRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/telemetry': typeof ApiTelemetryRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
   '/teams/': typeof TeamsIndexRoute
   '/transactions/': typeof TransactionsIndexRoute
-  '/api/account/export': typeof ApiAccountExportRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/dev/provider-login': typeof ApiDevProviderLoginRoute
-  '/api/internal/lineup-worker': typeof ApiInternalLineupWorkerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -147,17 +98,10 @@ export interface FileRoutesByTo {
   '/consent': typeof ConsentRoute
   '/erased': typeof ErasedRoute
   '/feedback': typeof FeedbackRoute
-  '/mcp': typeof McpRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/telemetry': typeof ApiTelemetryRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
   '/teams': typeof TeamsIndexRoute
   '/transactions': typeof TransactionsIndexRoute
-  '/api/account/export': typeof ApiAccountExportRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/dev/provider-login': typeof ApiDevProviderLoginRoute
-  '/api/internal/lineup-worker': typeof ApiInternalLineupWorkerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -168,17 +112,10 @@ export interface FileRoutesById {
   '/consent': typeof ConsentRoute
   '/erased': typeof ErasedRoute
   '/feedback': typeof FeedbackRoute
-  '/mcp': typeof McpRoute
-  '/.well-known/$': typeof DotwellKnownSplatRoute
-  '/api/telemetry': typeof ApiTelemetryRoute
   '/runs/$runId': typeof RunsRunIdRoute
   '/teams/$teamId': typeof TeamsTeamIdRoute
   '/teams/': typeof TeamsIndexRoute
   '/transactions/': typeof TransactionsIndexRoute
-  '/api/account/export': typeof ApiAccountExportRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/dev/provider-login': typeof ApiDevProviderLoginRoute
-  '/api/internal/lineup-worker': typeof ApiInternalLineupWorkerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -190,17 +127,10 @@ export interface FileRouteTypes {
     | '/consent'
     | '/erased'
     | '/feedback'
-    | '/mcp'
-    | '/.well-known/$'
-    | '/api/telemetry'
     | '/runs/$runId'
     | '/teams/$teamId'
     | '/teams/'
     | '/transactions/'
-    | '/api/account/export'
-    | '/api/auth/$'
-    | '/api/dev/provider-login'
-    | '/api/internal/lineup-worker'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -210,17 +140,10 @@ export interface FileRouteTypes {
     | '/consent'
     | '/erased'
     | '/feedback'
-    | '/mcp'
-    | '/.well-known/$'
-    | '/api/telemetry'
     | '/runs/$runId'
     | '/teams/$teamId'
     | '/teams'
     | '/transactions'
-    | '/api/account/export'
-    | '/api/auth/$'
-    | '/api/dev/provider-login'
-    | '/api/internal/lineup-worker'
   id:
     | '__root__'
     | '/'
@@ -230,17 +153,10 @@ export interface FileRouteTypes {
     | '/consent'
     | '/erased'
     | '/feedback'
-    | '/mcp'
-    | '/.well-known/$'
-    | '/api/telemetry'
     | '/runs/$runId'
     | '/teams/$teamId'
     | '/teams/'
     | '/transactions/'
-    | '/api/account/export'
-    | '/api/auth/$'
-    | '/api/dev/provider-login'
-    | '/api/internal/lineup-worker'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -251,17 +167,10 @@ export interface RootRouteChildren {
   ConsentRoute: typeof ConsentRoute
   ErasedRoute: typeof ErasedRoute
   FeedbackRoute: typeof FeedbackRoute
-  McpRoute: typeof McpRoute
-  DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
-  ApiTelemetryRoute: typeof ApiTelemetryRoute
   RunsRunIdRoute: typeof RunsRunIdRoute
   TeamsTeamIdRoute: typeof TeamsTeamIdRoute
   TeamsIndexRoute: typeof TeamsIndexRoute
   TransactionsIndexRoute: typeof TransactionsIndexRoute
-  ApiAccountExportRoute: typeof ApiAccountExportRoute
-  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiDevProviderLoginRoute: typeof ApiDevProviderLoginRoute
-  ApiInternalLineupWorkerRoute: typeof ApiInternalLineupWorkerRoute
 }
 
 declare module '@tanstack/solid-router' {
@@ -315,27 +224,6 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/mcp': {
-      id: '/mcp'
-      path: '/mcp'
-      fullPath: '/mcp'
-      preLoaderRoute: typeof McpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.well-known/$': {
-      id: '/.well-known/$'
-      path: '/.well-known/$'
-      fullPath: '/.well-known/$'
-      preLoaderRoute: typeof DotwellKnownSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/telemetry': {
-      id: '/api/telemetry'
-      path: '/api/telemetry'
-      fullPath: '/api/telemetry'
-      preLoaderRoute: typeof ApiTelemetryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/runs/$runId': {
       id: '/runs/$runId'
       path: '/runs/$runId'
@@ -364,34 +252,6 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof TransactionsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/account/export': {
-      id: '/api/account/export'
-      path: '/api/account/export'
-      fullPath: '/api/account/export'
-      preLoaderRoute: typeof ApiAccountExportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/dev/provider-login': {
-      id: '/api/dev/provider-login'
-      path: '/api/dev/provider-login'
-      fullPath: '/api/dev/provider-login'
-      preLoaderRoute: typeof ApiDevProviderLoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/internal/lineup-worker': {
-      id: '/api/internal/lineup-worker'
-      path: '/api/internal/lineup-worker'
-      fullPath: '/api/internal/lineup-worker'
-      preLoaderRoute: typeof ApiInternalLineupWorkerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -403,17 +263,10 @@ const rootRouteChildren: RootRouteChildren = {
   ConsentRoute: ConsentRoute,
   ErasedRoute: ErasedRoute,
   FeedbackRoute: FeedbackRoute,
-  McpRoute: McpRoute,
-  DotwellKnownSplatRoute: DotwellKnownSplatRoute,
-  ApiTelemetryRoute: ApiTelemetryRoute,
   RunsRunIdRoute: RunsRunIdRoute,
   TeamsTeamIdRoute: TeamsTeamIdRoute,
   TeamsIndexRoute: TeamsIndexRoute,
   TransactionsIndexRoute: TransactionsIndexRoute,
-  ApiAccountExportRoute: ApiAccountExportRoute,
-  ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiDevProviderLoginRoute: ApiDevProviderLoginRoute,
-  ApiInternalLineupWorkerRoute: ApiInternalLineupWorkerRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

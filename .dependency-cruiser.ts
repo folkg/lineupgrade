@@ -225,17 +225,11 @@ export default {
     ),
     forbid(
       "mcp-only-used-by-protocol-route",
-      "MCP adapter imports outside its protocol route couple page behavior to MCP; use public backend use cases and reserve server/mcp imports for routes/mcp.ts.",
+      "MCP adapter imports outside its protocol route couple page behavior to MCP; use public backend use cases and reserve server/mcp imports for server/apiRouter.ts.",
       {
-        pathNot: ["^apps/web/src/server/mcp/", "^apps/web/src/routes/mcp(?:\\.test)?\\.ts$"],
+        pathNot: ["^apps/web/src/server/mcp/", "^apps/web/src/server/apiRouter(?:\\.test)?\\.ts$"],
       },
       { path: "^apps/web/src/server/mcp/" },
-    ),
-    forbid(
-      "mcp-route-delegates-to-adapter",
-      "MCP route logic belongs behind the protocol seam; delegate to apps/web/src/server/mcp/ and keep only TanStack routing in routes/mcp.ts.",
-      { path: "^apps/web/src/routes/mcp\\.ts$" },
-      { pathNot: ["^apps/web/src/server/mcp/", "(?:^|/)@tanstack/solid-router/"] },
     ),
     forbid(
       "oauth-packages-only-in-auth-adapter",

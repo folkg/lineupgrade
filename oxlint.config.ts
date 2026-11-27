@@ -541,6 +541,7 @@ const hostedBrowserShell = [
 const hostedBrowserShellTests = [
   "apps/web/src/server/hostedLinking/playwrightHostedBrowser.test.ts",
   "apps/web/src/server/hostedLinking/remoteHostedBrowser.test.ts",
+  "apps/web/src/server/hostedLinking/wsUpgrade.test.ts",
 ];
 const migrationTests = ["packages/backend/src/database/MigrationOrdering.test.ts"];
 const databaseFixtures = ["packages/backend/src/database/internal/DatabaseTest.ts"];

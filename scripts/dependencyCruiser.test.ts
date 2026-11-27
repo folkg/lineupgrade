@@ -426,19 +426,6 @@ it.each(["apps/web/src/routes/api/other.ts"])(
   },
 );
 
-it("rejects backend calls and Effect in the MCP route", async () => {
-  const files = { "apps/web/src/routes/mcp.ts": 'import "effect";' };
-
-  const architecture = await checkArchitecture(files);
-  const lint = await checkLint(files);
-
-  expect(architecture.output).toContain("mcp-route-delegates-to-adapter");
-  expect(architecture.output.replaceAll(/\s+/g, " ")).toContain(
-    "delegate to apps/web/src/server/mcp/ and keep only",
-  );
-  expect(lint.output).toContain("no-restricted-imports");
-});
-
 it.each([
   "@better-auth/mcp",
   "@better-auth/cimd",
@@ -550,10 +537,10 @@ it.each(["@modelcontextprotocol/sdk", "zod"])(
   },
 );
 
-it("permits a thin MCP route and Effect tools delegating to a public backend use case", async () => {
+it("permits apiRouter and Effect tools delegating to a public backend use case", async () => {
   const files = {
-    "apps/web/src/routes/mcp.ts":
-      'import "@tanstack/solid-router"; export { value } from "#server/mcp/tools.ts";',
+    "apps/web/src/server/apiRouter.ts":
+      'import "effect/http"; export { value } from "#server/mcp/tools.ts";',
     "apps/web/src/server/mcp/tools.ts":
       'import "effect/ai"; export { value } from "@lineupkeep/backend/connections/Connections";',
     "packages/backend/src/contexts/connections/Connections.ts": "export const value = 1;",

@@ -4,25 +4,36 @@ import { checkArchitecture, checkLint } from "./architectureFixture.ts";
 
 it("isolates architecture fixtures with the same paths without changing the working directory", async () => {
   const cwd = process.cwd();
-  const path = "apps/web/src/routes/mcp.ts";
+  const rejectedPath = "apps/web/src/server/foreign.ts";
+  const acceptedPath = "apps/web/src/server/apiRouter.ts";
 
   const [rejected, accepted] = await Promise.all([
-    checkArchitecture({ [path]: 'import "effect";' }),
-    checkArchitecture({ [path]: 'import "@tanstack/solid-router";' }),
+    checkArchitecture({
+      [rejectedPath]: 'import "./mcp/tools.ts";',
+      "apps/web/src/server/mcp/tools.ts": "export const value = 1;",
+    }),
+    checkArchitecture({
+      [acceptedPath]: 'import "./mcp/tools.ts";',
+      "apps/web/src/server/mcp/tools.ts": "export const value = 1;",
+    }),
   ]);
-  const repeated = await checkArchitecture({ [path]: 'import "effect";' });
+  const repeated = await checkArchitecture({
+    [rejectedPath]: 'import "./mcp/tools.ts";',
+    "apps/web/src/server/mcp/tools.ts": "export const value = 1;",
+  });
 
   expect(rejected.status).toBeGreaterThan(0);
-  expect(rejected.output).toContain("mcp-route-delegates-to-adapter");
+  expect(rejected.output).toContain("mcp-only-used-by-protocol-route");
   expect(accepted.status, accepted.output).toBe(0);
   expect(repeated.status).toBeGreaterThan(0);
-  expect(repeated.output).toContain("mcp-route-delegates-to-adapter");
+  expect(repeated.output).toContain("mcp-only-used-by-protocol-route");
   expect(process.cwd()).toBe(cwd);
 });
 
 it("checks fixture types as well as architecture rules", async () => {
   const result = await checkLint({
-    "apps/web/src/routes/mcp.ts": 'import "effect"; export const count: number = "invalid";',
+    "apps/web/src/browser/Foreign.ts":
+      'import "@kobalte/core"; export const count: number = "invalid";',
   });
 
   expect(result.status).toBeGreaterThan(0);

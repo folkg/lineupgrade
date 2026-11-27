@@ -401,14 +401,14 @@ export function makeReportBudget(options: ReportBudgetOptions): Effect.Effect<Re
 type ServerErrorSite = {
   readonly kind: "render" | "request" | "server-function";
   readonly handling: string;
-  readonly ownerPath?: string;
-  readonly boundaryPath?: string;
-  readonly functionId?: string;
-  readonly status?: number;
+  readonly ownerPath?: string | undefined;
+  readonly boundaryPath?: string | undefined;
+  readonly functionId?: string | undefined;
+  readonly status?: number | undefined;
 };
 
 type SlowBoundary = {
-  readonly ownerPath?: string;
+  readonly ownerPath?: string | undefined;
   readonly durationMs: number;
   readonly outcome: string;
   readonly passes: number;

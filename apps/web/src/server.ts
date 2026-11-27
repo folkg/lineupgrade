@@ -4,6 +4,7 @@ import { createServerEntry } from "@tanstack/solid-start/server-entry";
 import { Config, Effect, Option } from "effect";
 
 import { deploymentTarget } from "#deployment-target";
+import { handleApiRequest, isApiRouterPath } from "#server/apiRouter.ts";
 import { verificationRoute } from "#verification-route";
 
 import { correlateResponse } from "./server/backendEntry.ts";
@@ -40,7 +41,11 @@ export default createServerEntry({
                 : defaultWakingShellDeadlineMs,
             render: (request) =>
               verificationRoute(request).then(
-                (response) => response ?? startHandler(request, startOptions),
+                (response) =>
+                  response ??
+                  (isApiRouterPath(new URL(request.url).pathname)
+                    ? handleApiRequest(request)
+                    : startHandler(request, startOptions)),
               ),
           }),
         )

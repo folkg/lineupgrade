@@ -81,24 +81,29 @@ export type LineupRunView = {
       readonly from: string;
       readonly to: string;
     }>;
-    readonly differences?: ReadonlyArray<{
-      readonly name: string;
-      readonly expected: string;
-      readonly actual: string;
-    }>;
-    readonly leftInPlace?: ReadonlyArray<{
-      readonly name: string;
-      readonly slot: string;
-      readonly reason: string;
-    }>;
-    readonly implementation?: "provider_native" | "custom_policy";
+    readonly differences?:
+      | ReadonlyArray<{
+          readonly name: string;
+          readonly expected: string;
+          readonly actual: string;
+        }>
+      | undefined;
+    readonly leftInPlace?:
+      | ReadonlyArray<{
+          readonly name: string;
+          readonly slot: string;
+          readonly reason: string;
+        }>
+      | undefined;
+    readonly implementation?: "provider_native" | "custom_policy" | undefined;
     readonly provenance?:
       | { readonly kind: "planned"; readonly label: string }
       | {
           readonly kind: "refused";
           readonly label: string;
           readonly detail: string;
-        };
+        }
+      | undefined;
     readonly lockedPlayers: number;
     readonly editablePlayers: number;
   };

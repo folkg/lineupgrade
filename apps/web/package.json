@@ -50,7 +50,6 @@
     "@lineupkeep/machine-test": "workspace:*",
     "@solidjs/diagnostics": "catalog:",
     "@types/ws": "catalog:",
-    "crossws": "0.4.17",
     "fast-check": "4.11.0",
     "nitro": "catalog:"
   }

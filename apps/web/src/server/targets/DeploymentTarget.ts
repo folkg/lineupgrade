@@ -5,7 +5,7 @@ import type { HostedBrowserFactory } from "#server/hostedLinking/HostedBrowser.t
 export type DeploymentTarget = {
   readonly backend: BackendRuntime;
 
-  readonly hostedBrowser?: HostedBrowserFactory;
+  readonly hostedBrowser?: HostedBrowserFactory | undefined;
 
   readonly install: () => void;
 };
