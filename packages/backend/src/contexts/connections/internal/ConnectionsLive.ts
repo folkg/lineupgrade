@@ -26,7 +26,11 @@ import type {
 import { Connections } from "#contexts/connections/Connections.ts";
 import type { TeamCardRead } from "#contexts/connections/Connections.ts";
 import type { FantasyTeam } from "#contexts/connections/FantasyTeam.ts";
-import type { ProviderFailure, ProviderTeamCard } from "#contexts/connections/Provider.ts";
+import type {
+  ProviderAuthPort,
+  ProviderFailure,
+  ProviderTeamCard,
+} from "#contexts/connections/Provider.ts";
 import { sessionEvidenceOf } from "#contexts/connections/Provider.ts";
 import type { ProviderKey } from "#contexts/connections/ProviderKey.ts";
 import { ProviderRegistry } from "#contexts/connections/ProviderRegistry.ts";
@@ -81,7 +85,7 @@ export const ConnectionsLive = Layer.effect(
     ): Effect.Effect<void, ConnectionError> =>
       registry.requireProvider(input.provider).pipe(
         Effect.mapError(() => ConnectionProviderRejected.make({ id })),
-        Effect.flatMap((provider) =>
+        Effect.flatMap((provider: ProviderAuthPort) =>
           provider
             .validateSession({ provider: input.provider, session: input.session })
             .pipe(Effect.mapError((error) => connectionProviderError(id, error))),

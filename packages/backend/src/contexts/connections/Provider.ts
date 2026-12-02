@@ -268,11 +268,7 @@ export const ProviderReadFailureSchema = Schema.Union([
 
 export type Provider = ProviderShape;
 
-export type ProviderShape = {
-  readonly key: ProviderKey;
-
-  readonly capabilities: ProviderCapabilities;
-
+export type ProviderAuthPort = {
   readonly validateSession: (
     input: ProviderSessionMaterial,
   ) => Effect.Effect<void, ProviderFailure>;
@@ -284,7 +280,9 @@ export type ProviderShape = {
   readonly readTeamCards: (
     input: ProviderSessionMaterial,
   ) => Effect.Effect<ReadonlyArray<ProviderTeamCard>, ProviderFailure>;
+};
 
+export type ProviderQueryPort = {
   readonly readGamesPlayed: (
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
@@ -324,62 +322,10 @@ export type ProviderShape = {
     },
   ) => Effect.Effect<ReadonlyArray<ProviderLeagueGame>, ProviderReadFailure>;
 
-  readonly applyNativeAction: (
-    input: ProviderSessionMaterial & {
-      readonly providerTeamKey: string;
-      readonly target: ProviderNativeTarget;
-    },
-  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
-
-  readonly applyExplicitAssignments: (
-    input: ProviderSessionMaterial & {
-      readonly providerTeamKey: string;
-      readonly target: ProviderNativeTarget;
-      readonly assignments: ReadonlyArray<ProviderLineupAssignment>;
-    },
-  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
-
-  readonly applyTransaction: (
-    input: ProviderSessionMaterial & {
-      readonly providerLeagueKey: string;
-      readonly providerTeamKey: string;
-      readonly adds: ReadonlyArray<string>;
-      readonly drops: ReadonlyArray<string>;
-      readonly faabBid: number | undefined;
-    },
-  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
-
-  readonly proposeTrade: (
-    input: ProviderSessionMaterial & {
-      readonly providerLeagueKey: string;
-      readonly providerTeamKey: string;
-      readonly counterpartyTeamKey: string;
-      readonly send: ReadonlyArray<string>;
-      readonly receive: ReadonlyArray<string>;
-      readonly picks: ReadonlyArray<ProviderTradePick>;
-      readonly note: string | undefined;
-    },
-  ) => Effect.Effect<
-    ProviderTradeProposalResult,
-    ProviderSessionRejected | ProviderResponseInvalid
-  >;
-
-  readonly withdrawTrade: (
-    input: ProviderSessionMaterial & { readonly transactionKey: string },
-  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
-
-  readonly applyReserveMove: (
-    input: ProviderSessionMaterial & {
-      readonly providerTeamKey: string;
-      readonly coverage: ProviderNativeTarget;
-      readonly providerPlayerKey: string;
-      readonly slot: string;
-    },
-  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
-
   readonly readPlayerDetails: (
     input: ProviderSessionMaterial & ProviderPlayerReadInput,
   ) => Effect.Effect<ReadonlyArray<ProviderPlayerDetail>, ProviderReadFailure>;
+
   readonly readPlayerWeeks: (
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
@@ -387,6 +333,7 @@ export type ProviderShape = {
       readonly week: ProviderScoringWeek;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderPlayerWeekFact>, ProviderReadFailure>;
+
   readonly readPlayerWeekOpponents: (
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
@@ -394,6 +341,7 @@ export type ProviderShape = {
       readonly week: ProviderScoringWeek;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderPlayerWeekOpponent>, ProviderReadFailure>;
+
   readonly readPlayerHistory: (
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
@@ -464,11 +412,77 @@ export type ProviderShape = {
   readonly readLeagueTeams: (
     input: ProviderSessionMaterial & { readonly providerLeagueKey: string },
   ) => Effect.Effect<ReadonlyArray<ProviderLeagueTeam>, ProviderReadFailure>;
+};
+
+export type ProviderLineupPort = {
+  readonly applyNativeAction: (
+    input: ProviderSessionMaterial & {
+      readonly providerTeamKey: string;
+      readonly target: ProviderNativeTarget;
+    },
+  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
+
+  readonly applyExplicitAssignments: (
+    input: ProviderSessionMaterial & {
+      readonly providerTeamKey: string;
+      readonly target: ProviderNativeTarget;
+      readonly assignments: ReadonlyArray<ProviderLineupAssignment>;
+    },
+  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
+
+  readonly applyReserveMove: (
+    input: ProviderSessionMaterial & {
+      readonly providerTeamKey: string;
+      readonly coverage: ProviderNativeTarget;
+      readonly providerPlayerKey: string;
+      readonly slot: string;
+    },
+  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
 
   readonly scoreRoster: (
     input: ProviderScoreRequest,
   ) => Effect.Effect<ProviderScoreOutcome, ProviderReadFailure>;
 };
+
+export type ProviderTransactionPort = {
+  readonly applyTransaction: (
+    input: ProviderSessionMaterial & {
+      readonly providerLeagueKey: string;
+      readonly providerTeamKey: string;
+      readonly adds: ReadonlyArray<string>;
+      readonly drops: ReadonlyArray<string>;
+      readonly faabBid: number | undefined;
+    },
+  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
+
+  readonly proposeTrade: (
+    input: ProviderSessionMaterial & {
+      readonly providerLeagueKey: string;
+      readonly providerTeamKey: string;
+      readonly counterpartyTeamKey: string;
+      readonly send: ReadonlyArray<string>;
+      readonly receive: ReadonlyArray<string>;
+      readonly picks: ReadonlyArray<ProviderTradePick>;
+      readonly note: string | undefined;
+    },
+  ) => Effect.Effect<
+    ProviderTradeProposalResult,
+    ProviderSessionRejected | ProviderResponseInvalid
+  >;
+
+  readonly withdrawTrade: (
+    input: ProviderSessionMaterial & { readonly transactionKey: string },
+  ) => Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>;
+};
+
+export type ProviderShape = {
+  readonly key: ProviderKey;
+
+  readonly capabilities: ProviderCapabilities;
+} & ProviderAuthPort &
+  ProviderQueryPort &
+  ProviderLineupPort &
+  ProviderTransactionPort;
 
 type ProviderPlayerReadInput = {
   readonly providerLeagueKey: string;

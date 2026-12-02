@@ -17,6 +17,7 @@ import type {
   ProviderPlayerSearchResult,
   ProviderPlayerWeekFact,
   ProviderPlayerWeekOpponent,
+  ProviderQueryPort,
   ProviderReadFailure,
   ProviderRoster,
   ProviderRosterSchedule,
@@ -66,8 +67,7 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
         readKey(scope, input);
       const readLeagueGames = provider.readLeagueGames;
       const readPlayerGameLog = provider.readPlayerGameLog;
-      return {
-        ...provider,
+      const cachedQueries: ProviderQueryPort = {
         readGamesPlayed: (input) =>
           cached(gamesPlayed, key(input), provider.readGamesPlayed(input)),
         readLeague: (input) => cached(leagues, key(input), provider.readLeague(input)),
@@ -110,6 +110,10 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
         readStandings: (input) => cached(standings, key(input), provider.readStandings(input)),
         readLeagueTeams: (input) =>
           cached(leagueTeams, key(input), provider.readLeagueTeams(input)),
+      };
+      return {
+        ...provider,
+        ...cachedQueries,
       };
     },
   };

@@ -30,6 +30,7 @@ import { sessionEvidenceOf } from "#contexts/connections/Provider.ts";
 import type {
   Provider,
   ProviderLeagueSettings,
+  ProviderLineupPort,
   ProviderLineupAssignment,
   ProviderNativeTarget,
   ProviderReadFailure,
@@ -537,7 +538,7 @@ export const LineupWorkerLive = Layer.effect(
 
     const applyWrite = Effect.fnUntraced(function* (
       run: ClaimedLineupRun,
-      provider: Provider,
+      provider: Provider & ProviderLineupPort,
       context: OwnedTeam,
       intent: LineupWriteIntentRecord,
       write: Effect.Effect<ProviderWriteResult, ProviderSessionRejected | ProviderResponseInvalid>,

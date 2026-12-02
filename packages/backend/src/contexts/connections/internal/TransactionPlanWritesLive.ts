@@ -4,6 +4,7 @@ import { Array as EffectArray } from "effect";
 import type {
   ProviderLeagueSettings,
   ProviderTradeProposalResult,
+  ProviderTransactionPort,
   ProviderWriteResult,
 } from "#contexts/connections/Provider.ts";
 import { sessionEvidenceOf } from "#contexts/connections/Provider.ts";
@@ -81,10 +82,11 @@ function transactionOf(input: {
 }): Effect.Effect<TransactionPlanWriteResult> {
   return Effect.gen(function* () {
     const actions = plannedActions(input.request);
+    const transactionPort: ProviderTransactionPort = input.context.provider;
     const transaction = yield* writeResult(
       input.queries,
       input.context,
-      input.context.provider.applyTransaction({
+      transactionPort.applyTransaction({
         ...providerIdentity(input.context),
         providerLeagueKey: input.league.providerLeagueKey,
         providerTeamKey: input.context.owned.team.providerTeamKey,
