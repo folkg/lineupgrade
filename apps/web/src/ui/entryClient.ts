@@ -1,10 +1,10 @@
 import { Query, type Renderer, Router } from "@effect/ui";
 import { BrowserHost, BrowserRouter, HtmlHydrate } from "@effect/ui/html";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { AppApi } from "#ui/api/AppApi.ts";
-import { App } from "#ui/App.ts";
+import { App, preloadRoute } from "#ui/App.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { AuthClient } from "#ui/session/authClient.ts";
@@ -49,15 +49,22 @@ if (container !== null) {
   );
 
   const state = readEmbeddedState();
-  if (state !== undefined) {
-    preserveServerTextareaValues(container);
-  }
-  const rootLayer =
-    state !== undefined
-      ? HtmlHydrate.hydrate(App, Router.props(AppRoute), container, state).pipe(
-          Layer.provide(appLayers),
-        )
-      : BrowserHost.mount(App, Router.props(AppRoute), container).pipe(Layer.provide(appLayers));
+  const initialRoute = AppRoute.parse(`${location.pathname}${location.search}`);
+  const boot = Effect.gen(function* () {
+    if (Option.isSome(initialRoute)) {
+      yield* Effect.promise(() => preloadRoute(initialRoute.value));
+    }
+    if (state !== undefined) {
+      preserveServerTextareaValues(container);
+    }
+    const rootLayer =
+      state !== undefined
+        ? HtmlHydrate.hydrate(App, Router.props(AppRoute), container, state).pipe(
+            Layer.provide(appLayers),
+          )
+        : BrowserHost.mount(App, Router.props(AppRoute), container).pipe(Layer.provide(appLayers));
+    return yield* Layer.launch(rootLayer);
+  });
 
-  Effect.runFork(Layer.launch(rootLayer));
+  Effect.runFork(boot);
 }

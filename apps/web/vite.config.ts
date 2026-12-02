@@ -18,6 +18,24 @@ export default defineConfig(({ command }) => {
     build: {
       outDir: ".output/public",
       emptyOutDir: true,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "vendor-effect-ui",
+                test: /node_modules\/@effect\/ui/u,
+                priority: 20,
+              },
+              {
+                name: "vendor-effect",
+                test: /node_modules\/effect\//u,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
     },
     ...(command === "build"
       ? {

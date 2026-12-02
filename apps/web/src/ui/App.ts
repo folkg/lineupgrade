@@ -1,24 +1,76 @@
-import { Head, Router, UiSchema } from "@effect/ui";
+import { Component, Head, Router, UiSchema, type View } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { productName } from "@lineupkeep/brand/product";
 import { Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
-import { AccountErasedPage } from "#ui/pages/AccountErasedPage.ts";
-import { AccountPage } from "#ui/pages/AccountPage.ts";
-import { AuthPage } from "#ui/pages/AuthPage.ts";
-import { ConnectionsPage } from "#ui/pages/ConnectionsPage.ts";
-import { ConsentPage } from "#ui/pages/ConsentPage.ts";
-import { FeedbackPage } from "#ui/pages/FeedbackPage.ts";
-import { LandingPage } from "#ui/pages/LandingPage.ts";
-import { RunDetailPage } from "#ui/pages/RunDetailPage.ts";
-import { TeamDetailPage } from "#ui/pages/TeamDetailPage.ts";
-import { TeamsPage } from "#ui/pages/TeamsPage.ts";
-import { TransactionsPage } from "#ui/pages/TransactionsPage.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
 import { TextLink } from "#ui/shared-ui/TextLink.ts";
+
+const LandingPage = Component.lazy("LandingPage", () =>
+  import("#ui/pages/LandingPage.ts").then((module) => module.LandingPage),
+);
+const AuthPage = Component.lazy("AuthPage", () =>
+  import("#ui/pages/AuthPage.ts").then((module) => module.AuthPage),
+);
+const ConsentPage = Component.lazy("ConsentPage", () =>
+  import("#ui/pages/ConsentPage.ts").then((module) => module.ConsentPage),
+);
+const AccountErasedPage = Component.lazy("AccountErasedPage", () =>
+  import("#ui/pages/AccountErasedPage.ts").then((module) => module.AccountErasedPage),
+);
+const ConnectionsPage = Component.lazy("ConnectionsPage", () =>
+  import("#ui/pages/ConnectionsPage.ts").then((module) => module.ConnectionsPage),
+);
+const AccountPage = Component.lazy("AccountPage", () =>
+  import("#ui/pages/AccountPage.ts").then((module) => module.AccountPage),
+);
+const FeedbackPage = Component.lazy("FeedbackPage", () =>
+  import("#ui/pages/FeedbackPage.ts").then((module) => module.FeedbackPage),
+);
+const TeamsPage = Component.lazy("TeamsPage", () =>
+  import("#ui/pages/TeamsPage.ts").then((module) => module.TeamsPage),
+);
+const TeamDetailPage = Component.lazy("TeamDetailPage", () =>
+  import("#ui/pages/TeamDetailPage.ts").then((module) => module.TeamDetailPage),
+);
+const RunDetailPage = Component.lazy("RunDetailPage", () =>
+  import("#ui/pages/RunDetailPage.ts").then((module) => module.RunDetailPage),
+);
+const TransactionsPage = Component.lazy("TransactionsPage", () =>
+  import("#ui/pages/TransactionsPage.ts").then((module) => module.TransactionsPage),
+);
+
+export function preloadRoute(route: AppRoute): Promise<void> {
+  switch (route._tag) {
+    case "Landing":
+      return LandingPage.preload();
+    case "Auth":
+      return AuthPage.preload();
+    case "Consent":
+      return ConsentPage.preload();
+    case "Erased":
+      return AccountErasedPage.preload();
+    case "Connections":
+      return route.search.connect === undefined ? AccountPage.preload() : ConnectionsPage.preload();
+    case "Account":
+      return AccountPage.preload();
+    case "Feedback":
+      return FeedbackPage.preload();
+    case "Teams":
+      return TeamsPage.preload();
+    case "TeamDetail":
+      return TeamDetailPage.preload();
+    case "RunDetail":
+      return RunDetailPage.preload();
+    case "Transactions":
+      return TransactionsPage.preload();
+    case "NotFound":
+      return Promise.resolve();
+  }
+}
 
 const AppMessage = UiSchema.TaggedEnum({
   RouteChanged: { route: AppRoute },
@@ -51,9 +103,23 @@ export const App = Html.component({
       RouteChanged: ({ route }) => $.evolve({ route }),
     }),
   view: (h, model) => {
+    const lazyFallback = (result: Component.Lazy.Result): View.Content<typeof AppMessage.Type> =>
+      h.main
+        .class("mx-auto max-w-3xl px-6 py-16")
+        .children(
+          h.h1
+            .class("text-xl font-semibold text-[var(--color-ink)]")
+            .children(result._tag === "Failure" ? "Could not load page" : "Loading"),
+          h.p
+            .class("mt-2 text-sm text-[var(--color-ink-muted)]")
+            .children(
+              result._tag === "Failure" ? "Reload the page to try again." : "Preparing this view…",
+            ),
+        );
+
     switch (model.route._tag) {
       case "Landing":
-        return LandingPage(h, { key: "page-landing" });
+        return LandingPage(h, { key: "page-landing", fallback: lazyFallback });
       case "Auth": {
         const search = model.route.search;
         return AuthPage(h, {
@@ -63,6 +129,7 @@ export const App = Html.component({
             ...(search.redirect === undefined ? {} : { redirect: search.redirect }),
             ...(search.error === undefined ? {} : { googleError: search.error }),
           },
+          fallback: lazyFallback,
         });
       }
       case "Consent": {
@@ -70,14 +137,15 @@ export const App = Html.component({
         return ConsentPage(h, {
           key: "page-consent",
           props: { query: raw.startsWith("?") ? raw.slice(1) : raw },
+          fallback: lazyFallback,
         });
       }
       case "Erased":
-        return AccountErasedPage(h, { key: "page-erased" });
+        return AccountErasedPage(h, { key: "page-erased", fallback: lazyFallback });
       case "Connections": {
         const provider = model.route.search.connect;
         if (provider === undefined) {
-          return AccountPage(h, { key: "page-account" });
+          return AccountPage(h, { key: "page-account", fallback: lazyFallback });
         }
         return ConnectionsPage(h, {
           key: `page-connections-${provider}`,
@@ -87,10 +155,11 @@ export const App = Html.component({
               ? {}
               : { connectionId: model.route.search.connection }),
           },
+          fallback: lazyFallback,
         });
       }
       case "Account":
-        return AccountPage(h, { key: "page-account" });
+        return AccountPage(h, { key: "page-account", fallback: lazyFallback });
       case "Feedback": {
         const search = model.route.search;
         return FeedbackPage(h, {
@@ -100,22 +169,25 @@ export const App = Html.component({
             ...(search.team === undefined ? {} : { team: search.team }),
             ...(search.teamName === undefined ? {} : { teamName: search.teamName }),
           },
+          fallback: lazyFallback,
         });
       }
       case "Teams":
-        return TeamsPage(h, { key: "page-teams" });
+        return TeamsPage(h, { key: "page-teams", fallback: lazyFallback });
       case "TeamDetail":
         return TeamDetailPage(h, {
           key: `page-team-${model.route.params.teamId}`,
           props: { teamId: model.route.params.teamId },
+          fallback: lazyFallback,
         });
       case "RunDetail":
         return RunDetailPage(h, {
           key: `page-run-${model.route.params.runId}`,
           props: { runId: model.route.params.runId },
+          fallback: lazyFallback,
         });
       case "Transactions":
-        return TransactionsPage(h, { key: "page-transactions" });
+        return TransactionsPage(h, { key: "page-transactions", fallback: lazyFallback });
       case "NotFound":
         return AppShell(h, {
           key: "page-not-found",
