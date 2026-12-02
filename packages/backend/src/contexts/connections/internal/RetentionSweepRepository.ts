@@ -114,14 +114,20 @@ export const RetentionSweepLive = Layer.effect(
               requests = yield* deleteRequestIds(tx, orphanRequests);
             }
 
-            const observations = yield* tx
-              .delete(scheduleObservations)
+            const expiredObservations = yield* tx
+              .select({
+                source: scheduleObservations.source,
+                subjectKind: scheduleObservations.subjectKind,
+                subjectKey: scheduleObservations.subjectKey,
+                observationKind: scheduleObservations.observationKind,
+                coversFrom: scheduleObservations.coversFrom,
+                coversTo: scheduleObservations.coversTo,
+              })
+              .from(scheduleObservations)
               .where(lte(scheduleObservations.coversTo, observationsBefore))
-              .returning({ subjectKey: scheduleObservations.subjectKey })
-              .pipe(
-                Effect.orDie,
-                Effect.map((deleted) => deleted.length),
-              );
+              .orderBy(scheduleObservations.coversTo)
+              .limit(limit);
+            const observations = yield* deleteScheduleObservations(tx, expiredObservations);
 
             const oldHostedLinkingSessions = yield* tx
               .select({ id: hostedLinkingSessions.id })
@@ -309,6 +315,43 @@ function deleteRequestIds(
       ),
     )
     .returning({ id: lineupRequests.id })
+    .pipe(
+      Effect.orDie,
+      Effect.map((deleted) => deleted.length),
+    );
+}
+
+function deleteScheduleObservations(
+  tx: Transaction,
+  rows: ReadonlyArray<{
+    readonly source: string;
+    readonly subjectKind: typeof scheduleObservations.$inferSelect.subjectKind;
+    readonly subjectKey: string;
+    readonly observationKind: typeof scheduleObservations.$inferSelect.observationKind;
+    readonly coversFrom: string;
+    readonly coversTo: string;
+  }>,
+): Effect.Effect<number, never> {
+  if (rows.length === 0) {
+    return Effect.succeed(0);
+  }
+  return tx
+    .delete(scheduleObservations)
+    .where(
+      or(
+        ...EffectArray.map(rows, (row) =>
+          and(
+            eq(scheduleObservations.source, row.source),
+            eq(scheduleObservations.subjectKind, row.subjectKind),
+            eq(scheduleObservations.subjectKey, row.subjectKey),
+            eq(scheduleObservations.observationKind, row.observationKind),
+            eq(scheduleObservations.coversFrom, row.coversFrom),
+            eq(scheduleObservations.coversTo, row.coversTo),
+          ),
+        ),
+      ),
+    )
+    .returning({ subjectKey: scheduleObservations.subjectKey })
     .pipe(
       Effect.orDie,
       Effect.map((deleted) => deleted.length),

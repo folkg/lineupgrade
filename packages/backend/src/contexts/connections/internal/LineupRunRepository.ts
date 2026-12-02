@@ -1356,6 +1356,7 @@ export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
                 ),
               ),
             )
+            .orderBy(asc(lineupRuns.userId), asc(lineupRuns.requestId))
             .limit(limit);
           return yield* Effect.forEach(
             rows,

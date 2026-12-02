@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, exists, not } from "drizzle-orm";
 import { Array, Context, DateTime, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -26,6 +26,7 @@ import {
   providerTeamAgentNotes,
   providerTeams,
 } from "./ConnectionTables.ts";
+import { lineupRuns } from "./LineupRunTables.ts";
 import type { TeamAutomationEvent } from "./TeamAutomationWorkflow.ts";
 import { TeamAutomationState, TeamAutomationWorkflow } from "./TeamAutomationWorkflow.ts";
 
@@ -431,6 +432,25 @@ export class TeamRepository extends Context.Service<TeamRepository>()(
       });
 
       const eligible = Effect.fn("TeamRepository.eligible")(function* (limit: number) {
+        const activeRun = database
+          .select({ id: lineupRuns.id })
+          .from(lineupRuns)
+          .where(
+            and(
+              eq(lineupRuns.teamId, providerTeams.id),
+              anyOf(lineupRuns.status, [
+                "queued",
+                "reading",
+                "planning",
+                "validating",
+                "applying",
+                "verifying",
+                "retry-wait",
+                "uncertain",
+              ]),
+            ),
+          );
+        const activeRunExists = exists(activeRun);
         const rows = yield* database
           .select({
             id: providerTeams.id,
@@ -470,6 +490,7 @@ export class TeamRepository extends Context.Service<TeamRepository>()(
               eq(providerTeams.automationStatus, "enabled"),
               eq(providerConnections.status, "ready"),
               eq(providerConnections.userId, providerTeams.userId),
+              not(activeRunExists),
             ),
           )
           .orderBy(asc(providerTeams.id))

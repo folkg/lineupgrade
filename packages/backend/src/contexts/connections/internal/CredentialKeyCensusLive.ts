@@ -1,4 +1,4 @@
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stream } from "effect";
 import { Array as EffectArray } from "effect";
 
 import { ConnectionPersistenceFailed } from "#contexts/connections/Connection.ts";
@@ -19,19 +19,21 @@ export const CredentialKeyCensusLive = Layer.effect(
     const credentials = yield* ConnectionCredentialRepository;
 
     const report = Effect.fn("CredentialKeyCensus.report")(function* () {
-      const envelopes = yield* credentials.listAllEnvelopes();
-      const keyVersions = yield* Effect.forEach(
-        envelopes,
-        (envelope) =>
+      const counts = yield* Stream.runFoldEffect(
+        credentials.envelopes,
+        () => new Map<number, number>(),
+        (acc, envelope) =>
           decodeCredentialEnvelope(envelope).pipe(
             Effect.mapBoth({
               onFailure: (cause) => ConnectionPersistenceFailed.make({ cause }),
-              onSuccess: (decoded) => decoded.keyVersion,
+              onSuccess: (decoded) => {
+                acc.set(decoded.keyVersion, (acc.get(decoded.keyVersion) ?? 0) + 1);
+                return acc;
+              },
             }),
           ),
-        { concurrency: 1 },
       );
-      const usage = countKeyVersions(keyVersions);
+      const usage = toSortedUsage(counts);
       const currentKeyVersion = encryption.currentKeyVersion;
       const readable = new Set([currentKeyVersion, ...encryption.retainedKeyVersions]);
       const summary: CredentialKeyReport = {
@@ -57,11 +59,7 @@ export const CredentialKeyCensusLive = Layer.effect(
   }),
 );
 
-function countKeyVersions(keyVersions: ReadonlyArray<number>): ReadonlyArray<CredentialKeyUsage> {
-  const counts = new Map<number, number>();
-  for (const keyVersion of keyVersions) {
-    counts.set(keyVersion, (counts.get(keyVersion) ?? 0) + 1);
-  }
+function toSortedUsage(counts: ReadonlyMap<number, number>): ReadonlyArray<CredentialKeyUsage> {
   return EffectArray.map(
     [...counts].sort(([left], [right]) => left - right),
     ([keyVersion, envelopes]) => ({ keyVersion, envelopes }),

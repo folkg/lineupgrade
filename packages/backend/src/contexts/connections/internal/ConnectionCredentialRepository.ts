@@ -1,5 +1,5 @@
-import { and, eq } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer } from "effect";
+import { and, asc, eq, gt } from "drizzle-orm";
+import { Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import { Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
@@ -8,6 +8,8 @@ import { ConnectionPersistenceFailed } from "#contexts/connections/Connection.ts
 
 import { ConnectionsDatabase } from "./ConnectionsDatabase.ts";
 import { providerCredentials } from "./ConnectionTables.ts";
+
+const credentialPageSize = 500;
 
 type RewrapCredentialCommand = {
   readonly userId: UserId;
@@ -22,14 +24,31 @@ export class ConnectionCredentialRepository extends Context.Service<ConnectionCr
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;
 
-      const listAllEnvelopes = Effect.fn("ConnectionCredentialRepository.listAllEnvelopes")(
-        function* () {
-          const rows = yield* database
-            .select({ envelope: providerCredentials.envelope })
-            .from(providerCredentials)
-            .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
-          return EffectArray.map(rows, (row) => row.envelope);
-        },
+      const envelopes: Stream.Stream<string, ConnectionPersistenceFailed> = Stream.paginate(
+        Option.none<string>(),
+        (cursor) =>
+          Effect.gen(function* () {
+            const base = database
+              .select({
+                connectionId: providerCredentials.connectionId,
+                envelope: providerCredentials.envelope,
+              })
+              .from(providerCredentials);
+            const rows = yield* (
+              Option.isSome(cursor)
+                ? base.where(gt(providerCredentials.connectionId, cursor.value))
+                : base
+            )
+              .orderBy(asc(providerCredentials.connectionId))
+              .limit(credentialPageSize)
+              .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
+            const last = rows[rows.length - 1];
+            const nextCursor =
+              rows.length < credentialPageSize || last === undefined
+                ? Option.none<Option.Option<string>>()
+                : Option.some(Option.some(last.connectionId));
+            return [EffectArray.map(rows, (row) => row.envelope), nextCursor] as const;
+          }),
       );
 
       const rewrap = Effect.fn("ConnectionCredentialRepository.rewrap")(function* (
@@ -54,7 +73,7 @@ export class ConnectionCredentialRepository extends Context.Service<ConnectionCr
         return replaced.length > 0;
       });
 
-      return { listAllEnvelopes, rewrap };
+      return { envelopes, rewrap };
     }),
   },
 ) {

@@ -94,6 +94,7 @@ export const lineupRuns = pgTable(
     ),
     index("lineup_runs_user_id_created_at_idx").on(table.userId, table.createdAt),
     index("lineup_runs_status_updated_at_idx").on(table.status, table.updatedAt),
+    index("lineup_runs_status_created_at_idx").on(table.status, table.createdAt),
     index("lineup_runs_status_next_action_at_idx").on(table.status, table.nextActionAt),
     uniqueIndex("lineup_runs_team_schedule_key_idx").on(table.teamId, table.scheduleKey),
     uniqueIndex("lineup_runs_one_running_idx").on(table.teamId).where(runningRunPredicate(table)),

@@ -1,9 +1,12 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { globSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PgliteClient } from "@effect/sql-pglite";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit } from "effect";
+import { getTableColumns, getTableName, is } from "drizzle-orm";
+import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
+import { Effect, Exit, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 
 const migrationsFolder = "packages/backend/migrations";
@@ -528,6 +531,88 @@ describe("feedback note repair migration", () => {
         },
       ]);
     }).pipe(Effect.provide(PgliteClient.layer())),
+  );
+});
+
+describe("schema-to-migration parity", () => {
+  it.effect(
+    "creates every table, column, and index declared in Drizzle schema modules when all migrations run",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* PgliteClient.PgliteClient;
+
+        for (const statement of migrationStatements(() => true)) {
+          yield* sql.unsafe(statement);
+        }
+
+        const contextsRoot = fileURLToPath(new URL("../contexts", import.meta.url));
+        const tableFiles = globSync("*/internal/**/*{Table,Tables}.ts", {
+          cwd: contextsRoot,
+        }).sort();
+        const declaredTables: Array<PgTable> = [];
+        for (const file of tableFiles) {
+          const tableModule = yield* Effect.promise(
+            (): Promise<unknown> => import(pathToFileURL(join(contextsRoot, file)).href),
+          );
+          const entries = yield* Schema.decodeUnknownEffect(
+            Schema.Record(Schema.String, Schema.Unknown),
+          )(tableModule);
+          for (const value of Object.values(entries)) {
+            if (is(value, PgTable)) {
+              declaredTables.push(value);
+            }
+          }
+        }
+        expect(declaredTables.length).toBeGreaterThan(0);
+
+        const actualColumns = yield* sql.unsafe<{
+          readonly table_name: string;
+          readonly column_name: string;
+        }>(`
+          select table_name, column_name
+          from information_schema.columns
+          where table_schema = 'public'
+        `);
+        const actualColumnSet = new Set(
+          EffectArray.map(actualColumns, (row) => `${row.table_name}.${row.column_name}`),
+        );
+
+        const actualIndexes = yield* sql.unsafe<{
+          readonly tablename: string;
+          readonly indexname: string;
+        }>(`
+          select tablename, indexname
+          from pg_indexes
+          where schemaname = 'public'
+        `);
+        const actualIndexSet = new Set(
+          EffectArray.map(actualIndexes, (row) => `${row.tablename}.${row.indexname}`),
+        );
+
+        const missingColumns: Array<string> = [];
+        const missingIndexes: Array<string> = [];
+        for (const table of declaredTables) {
+          const tableName = getTableName(table);
+          for (const column of Object.values(getTableColumns(table))) {
+            const key = `${tableName}.${column.name}`;
+            if (!actualColumnSet.has(key)) {
+              missingColumns.push(key);
+            }
+          }
+          for (const idx of getTableConfig(table).indexes) {
+            const indexName = idx.config.name;
+            if (indexName !== undefined) {
+              const key = `${tableName}.${indexName}`;
+              if (!actualIndexSet.has(key)) {
+                missingIndexes.push(key);
+              }
+            }
+          }
+        }
+
+        expect(missingColumns).toEqual([]);
+        expect(missingIndexes).toEqual([]);
+      }).pipe(Effect.provide(PgliteClient.layer())),
   );
 });
 
