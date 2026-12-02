@@ -383,19 +383,6 @@ export function catalogOwnerColumnsQuery(): SQL {
   `;
 }
 
-export const blockAccountErasureStatements = [
-  sql.raw(`
-    create function block_account_erasure() returns trigger language plpgsql as $$
-    begin
-      raise exception 'blocked for the rollback test';
-    end
-    $$;
-  `),
-  sql.raw(
-    "create trigger feedback_block_delete before delete on feedback for each row execute function block_account_erasure();",
-  ),
-] as const;
-
 function ownedRowsWhere(table: string, account: OwnedAccount): SQL {
   const ownedClass = EffectOption.getOrUndefined(
     EffectArray.findFirst(ownedDataInventory, (entry) => entry.table === table),

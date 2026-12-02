@@ -1083,7 +1083,7 @@ export type ProviderGamesPlayed = {
   readonly projected: number;
 };
 
-type ProviderGamesPlayedUsage = {
+export type ProviderGamesPlayedUsage = {
   readonly games: ReadonlyArray<ProviderGamesPlayed>;
   readonly innings?: { readonly pitched: number; readonly max: number; readonly projected: number };
 };

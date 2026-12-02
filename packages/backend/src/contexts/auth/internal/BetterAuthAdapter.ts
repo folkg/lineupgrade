@@ -35,6 +35,7 @@ import {
   acceptedScopeNames,
   AuthorizationScopes,
   currentScopeName,
+  OnboardingScopes,
 } from "#contexts/auth/AuthorizationScopes.ts";
 import type { AuthorizationScope } from "#contexts/auth/AuthorizationScopes.ts";
 import { signInCodeOriginAllowed } from "#contexts/auth/SignInCodeQuotaKey.ts";
@@ -42,7 +43,6 @@ import { UserId } from "#contexts/auth/User.ts";
 import { EmailDelivery } from "#email/EmailDelivery.ts";
 import type { EmailDeliveryFailed, EmailMessage } from "#email/EmailDelivery.ts";
 import { unapprovedRegistrationLimit } from "#retention/RetentionPolicy.ts";
-import { onboardingScopes } from "#runtime/ApplicationScopes.ts";
 import { BackgroundWork } from "#runtime/BackgroundWork.ts";
 import { PublicInternet, PublicInternetUnavailable } from "#runtime/PublicInternet.ts";
 
@@ -71,6 +71,7 @@ export class BetterAuthAdapter extends Context.Service<BetterAuthAdapter>()(
       const clientAddress = yield* clientAddressConfig;
       const google = yield* googleConfig;
       const scopes = yield* AuthorizationScopes;
+      const onboardingScopes = yield* OnboardingScopes;
       const advertisedScopeNames = EffectArray.map(scopes, (scope) => scope.name);
       const acceptedNames = acceptedScopeNames(scopes);
       const currentScope = (name: string): string => {

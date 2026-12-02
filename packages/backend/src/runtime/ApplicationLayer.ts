@@ -3,7 +3,7 @@ import { Config, ConfigProvider, Effect, Layer, Option } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 
 import type { AuthService } from "#contexts/auth/Auth.ts";
-import { AuthorizationScopes } from "#contexts/auth/AuthorizationScopes.ts";
+import { AuthorizationScopes, OnboardingScopes } from "#contexts/auth/AuthorizationScopes.ts";
 import { AccountRetentionLive } from "#contexts/auth/internal/AccountRetentionLive.ts";
 import { AccountRetentionRepository } from "#contexts/auth/internal/AccountRetentionRepository.ts";
 import { AuthDatabase } from "#contexts/auth/internal/AuthDatabase.ts";
@@ -79,12 +79,13 @@ import { ToolCallQuotaRepository } from "#contexts/toolCalls/internal/ToolCallQu
 import type { ToolCallQuota } from "#contexts/toolCalls/ToolCallQuota.ts";
 import { PostgresLive } from "#database/internal/PostgresLive.ts";
 import { EmailDelivery } from "#email/EmailDelivery.ts";
-import { advertisedScopes } from "#runtime/ApplicationScopes.ts";
+import { advertisedScopes, onboardingScopes } from "#runtime/ApplicationScopes.ts";
 
 const EmailDeliveryLayer = EmailDelivery.fromConfig.pipe(Layer.provide(FetchHttpClient.layer));
 const AuthLayer = AuthLive.pipe(
   Layer.provide(BetterAuthAdapter.layer),
   Layer.provide(Layer.succeed(AuthorizationScopes)(advertisedScopes)),
+  Layer.provide(Layer.succeed(OnboardingScopes)(onboardingScopes)),
   Layer.provide(SignInCodeQuotaRepository.layer),
   Layer.provide(OAuthClientRepository.layer),
   Layer.provide(AuthDatabase.layer),

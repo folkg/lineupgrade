@@ -680,6 +680,7 @@ export default defineConfig({
     },
     {
       files: [
+        "packages/backend/src/contexts/privacy/AccountErasure.test.ts",
         "packages/backend/src/contexts/privacy/internal/AccountDataTables.ts",
         "packages/backend/src/contexts/privacy/internal/OwnedAccountSeedRepository.ts",
       ],

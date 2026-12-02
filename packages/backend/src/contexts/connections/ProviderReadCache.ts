@@ -4,6 +4,7 @@ import type {
   Provider,
   ProviderAvailableDraftPick,
   ProviderDraftPick,
+  ProviderGamesPlayedUsage,
   ProviderLeagueGame,
   ProviderLeagueRoster,
   ProviderLeagueSettings,
@@ -32,6 +33,7 @@ export type ProviderReadCacheShape = {
 };
 
 export function makeProviderReadCache(): ProviderReadCacheShape {
+  const gamesPlayed = new Map<string, CacheEntry<ProviderGamesPlayedUsage>>();
   const leagues = new Map<string, CacheEntry<ProviderLeagueSettings>>();
   const rosters = new Map<string, CacheEntry<ProviderRoster>>();
   const leagueRosters = new Map<string, CacheEntry<ReadonlyArray<ProviderLeagueRoster>>>();
@@ -66,6 +68,8 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
       const readPlayerGameLog = provider.readPlayerGameLog;
       return {
         ...provider,
+        readGamesPlayed: (input) =>
+          cached(gamesPlayed, key(input), provider.readGamesPlayed(input)),
         readLeague: (input) => cached(leagues, key(input), provider.readLeague(input)),
         readRoster: (input) => cached(rosters, key(input), provider.readRoster(input)),
         readLeagueRosters: (input) =>
@@ -113,10 +117,27 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
 
 const json = Schema.fromJsonString(Schema.Unknown);
 
+function canonicalizeValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value).toSorted(([left], [right]) => left.localeCompare(right));
+    const normalized: Record<string, unknown> = {};
+    for (const [entryKey, entryValue] of entries) {
+      if (entryValue !== undefined) {
+        normalized[entryKey] = canonicalizeValue(entryValue);
+      }
+    }
+    return normalized;
+  }
+  return value;
+}
+
 function readKey(scope: string, input: { readonly session?: unknown }): Effect.Effect<string> {
   const { session: _session, ...rest } = input;
   void _session;
-  return Schema.encodeEffect(json)(rest).pipe(
+  return Schema.encodeEffect(json)(canonicalizeValue(rest)).pipe(
     Effect.orDie,
     Effect.map((encoded) => `${scope}:${encoded}`),
   );
@@ -151,7 +172,8 @@ function cached<A>(
           if (
             Result.isSuccess(failure) &&
             !Cause.hasDies(exit.cause) &&
-            !Cause.hasInterrupts(exit.cause)
+            !Cause.hasInterrupts(exit.cause) &&
+            failure.success.error._tag !== "provider.request_failed"
           ) {
             entries.set(cacheKey, { _tag: "error", error: failure.success.error });
             Deferred.doneUnsafe(deferred, exit);

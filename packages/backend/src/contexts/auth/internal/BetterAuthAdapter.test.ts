@@ -21,13 +21,17 @@ import { Record as EffectRecord } from "effect";
 import { vi } from "vitest";
 
 import type { AccessTokenResolution, AuthServiceShape } from "#contexts/auth/Auth.ts";
-import { AuthorizationScopes, offlineAccess } from "#contexts/auth/AuthorizationScopes.ts";
+import {
+  AuthorizationScopes,
+  OnboardingScopes,
+  offlineAccess,
+} from "#contexts/auth/AuthorizationScopes.ts";
 import { retiredScopeAliases } from "#contexts/auth/AuthorizationScopes.ts";
 import { SignInSessions } from "#contexts/auth/SignInSessions.ts";
 import { decodeUserId, type UserId } from "#contexts/auth/User.ts";
 import { EmailDelivery, EmailDeliveryFailed } from "#email/EmailDelivery.ts";
 import { EmailDeliveryTest, EmailOutbox } from "#email/internal/EmailDeliveryTest.ts";
-import { advertisedScopes, resourceScopes } from "#runtime/ApplicationScopes.ts";
+import { advertisedScopes, onboardingScopes, resourceScopes } from "#runtime/ApplicationScopes.ts";
 import { BackgroundWork } from "#runtime/BackgroundWork.ts";
 import { publicInternetProcess } from "#runtime/public-internet/transport/node/PublicInternetProcess.ts";
 import { PublicInternet } from "#runtime/PublicInternet.ts";
@@ -990,6 +994,7 @@ it.effect(
         Layer.fresh(BetterAuthAdapter.layer).pipe(
           Layer.provide(SignInCodeQuotaRepository.layer),
           Layer.provide(OAuthClientRepository.layer),
+          Layer.provide(Layer.succeed(OnboardingScopes)(onboardingScopes)),
           Layer.provide(Layer.succeed(AuthorizationScopes)([...advertisedScopes, laterScope])),
           Layer.provide(NodeCrypto.layer),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(baseConfig))),
@@ -1828,6 +1833,7 @@ function adapterLayer(
   return BetterAuthAdapter.layer.pipe(
     Layer.provideMerge(SignInCodeQuotaRepository.layer),
     Layer.provide(OAuthClientRepository.layer),
+    Layer.provide(Layer.succeed(OnboardingScopes)(onboardingScopes)),
     Layer.provideMerge(SignInSessionsLive.pipe(Layer.provide(SignInSessionRepository.layer))),
     Layer.provide(scopes),
     Layer.provideMerge(
@@ -1846,6 +1852,7 @@ function adapterLayer(
 const instanceLayer = Layer.fresh(BetterAuthAdapter.layer).pipe(
   Layer.provide(SignInCodeQuotaRepository.layer),
   Layer.provide(OAuthClientRepository.layer),
+  Layer.provide(Layer.succeed(OnboardingScopes)(onboardingScopes)),
   Layer.provide(testScopes),
   Layer.provide(NodeCrypto.layer),
   Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(baseConfig))),

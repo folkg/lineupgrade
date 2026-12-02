@@ -7,6 +7,11 @@ export class AuthorizationScopes extends Context.Service<
   ReadonlyArray<AuthorizationScope>
 >()("@lineupkeep/backend/contexts/auth/AuthorizationScopes") {}
 
+export class OnboardingScopes extends Context.Service<
+  OnboardingScopes,
+  ReadonlyArray<AuthorizationScope>
+>()("@lineupkeep/backend/contexts/auth/AuthorizationScopes/OnboardingScopes") {}
+
 export const offlineAccess = {
   name: "offline_access",
   description:

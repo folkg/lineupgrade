@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { signInCodeQuotaKeyFor } from "@lineupkeep/backend/auth/SignInCodeQuotaKey";
+import { sql } from "drizzle-orm";
 import { Duration, Effect, Exit, Layer } from "effect";
 import { Array as EffectArray } from "effect";
 import { Digest } from "effect/crypto";
@@ -10,13 +11,25 @@ import { AccountErasure } from "./AccountErasure.ts";
 import { AccountExport } from "./AccountExport.ts";
 import { AccountDataRepository } from "./internal/AccountDataRepository.ts";
 import {
-  blockAccountErasureStatements,
   catalogOwnerColumnsQuery,
   catalogTablesQuery,
   countOwnedRows,
   countRowsCarryingOwnerColumn,
   ownedDataInventory,
 } from "./internal/AccountDataTables.ts";
+
+const blockAccountErasureStatements = [
+  sql.raw(`
+    create function block_account_erasure() returns trigger language plpgsql as $$
+    begin
+      raise exception 'blocked for the rollback test';
+    end
+    $$;
+  `),
+  sql.raw(
+    "create trigger feedback_block_delete before delete on feedback for each row execute function block_account_erasure();",
+  ),
+] as const;
 import type { OwnedAccount } from "./internal/AccountDataTables.ts";
 import { AccountErasureLive } from "./internal/AccountErasureLive.ts";
 import { AccountExportLive } from "./internal/AccountExportLive.ts";

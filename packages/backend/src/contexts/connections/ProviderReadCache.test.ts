@@ -6,7 +6,7 @@ import {
   secondProviderKey,
   secondProviderLeague,
 } from "./internal/SecondProviderFakeTest.ts";
-import { ProviderRequestFailed } from "./Provider.ts";
+import { ProviderOperationUnsupported, ProviderRequestFailed } from "./Provider.ts";
 import type { ProviderShape } from "./Provider.ts";
 import { makeProviderReadCache } from "./ProviderReadCache.ts";
 
@@ -56,11 +56,14 @@ it.effect("coalesces concurrent identical reads into a single provider request",
   }),
 );
 
-it.effect("shares and caches a typed ProviderReadFailure across concurrent callers", () =>
+it.effect("shares and caches a deterministic ProviderReadFailure across concurrent callers", () =>
   Effect.gen(function* () {
     const started = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
-    const failure = ProviderRequestFailed.make({ operation: "read_league", status: 503 });
+    const failure = ProviderOperationUnsupported.make({
+      operation: "read_league",
+      reason: "unsupported",
+    });
     let calls = 0;
 
     const provider: ProviderShape = {
@@ -96,6 +99,101 @@ it.effect("shares and caches a typed ProviderReadFailure across concurrent calle
       assert.deepStrictEqual(Cause.findFail(firstExit.cause), Cause.findFail(secondExit.cause));
       expect(Cause.squash(thirdExit.cause)).toEqual(failure);
     }
+  }),
+);
+
+it.effect("does not cache transient ProviderRequestFailed after waking concurrent waiters", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const failure = ProviderRequestFailed.make({ operation: "read_league", status: 503 });
+    let calls = 0;
+
+    const provider: ProviderShape = {
+      ...secondProvider,
+      readLeague: () =>
+        Effect.gen(function* () {
+          calls += 1;
+          if (calls === 1) {
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(release);
+            return yield* failure;
+          }
+          return secondProviderLeague;
+        }),
+    };
+    const wrapped = makeProviderReadCache().wrap(provider, "user-1");
+
+    const first = yield* wrapped.readLeague(leagueInput).pipe(Effect.forkChild);
+    yield* Deferred.await(started);
+    const second = yield* wrapped.readLeague(leagueInput).pipe(Effect.forkChild);
+    yield* Effect.yieldNow;
+    yield* Effect.yieldNow;
+
+    yield* Deferred.succeed(release, undefined);
+    const [firstExit, secondExit] = yield* Effect.all([Fiber.await(first), Fiber.await(second)], {
+      concurrency: "unbounded",
+    });
+    const retried = yield* wrapped.readLeague(leagueInput);
+
+    assert.isTrue(Exit.isFailure(firstExit));
+    assert.isTrue(Exit.isFailure(secondExit));
+    expect(calls).toBe(2);
+    expect(retried).toEqual(secondProviderLeague);
+  }),
+);
+
+it.effect("caches readGamesPlayed and ignores object key order in cache keys", () =>
+  Effect.gen(function* () {
+    let leagueCalls = 0;
+    let gamesPlayedCalls = 0;
+
+    const provider: ProviderShape = {
+      ...secondProvider,
+      readLeague: () =>
+        Effect.sync(() => {
+          leagueCalls += 1;
+          return secondProviderLeague;
+        }),
+      readGamesPlayed: () =>
+        Effect.sync(() => {
+          gamesPlayedCalls += 1;
+          return {
+            games: [],
+          };
+        }),
+    };
+    const wrapped = makeProviderReadCache().wrap(provider, "user-1");
+
+    yield* wrapped.readLeague({
+      provider: secondProviderKey,
+      session: Redacted.make("session-token"),
+      providerLeagueKey: "atlas.l.900",
+      sport: "basketball",
+    });
+    yield* wrapped.readLeague({
+      sport: "basketball",
+      providerLeagueKey: "atlas.l.900",
+      provider: secondProviderKey,
+      session: Redacted.make("other-token"),
+    });
+    yield* wrapped.readGamesPlayed({
+      provider: secondProviderKey,
+      session: Redacted.make("session-token"),
+      providerLeagueKey: "atlas.l.900",
+      providerTeamKey: "atlas.l.900.t.1",
+      pitcherSlot: undefined,
+    });
+    yield* wrapped.readGamesPlayed({
+      providerTeamKey: "atlas.l.900.t.1",
+      providerLeagueKey: "atlas.l.900",
+      provider: secondProviderKey,
+      session: Redacted.make("session-token"),
+      pitcherSlot: undefined,
+    });
+
+    expect(leagueCalls).toBe(1);
+    expect(gamesPlayedCalls).toBe(1);
   }),
 );
 
