@@ -1,0 +1,253 @@
+import type {
+  TransactionMoveDayView,
+  TransactionMovePlayerView,
+  TransactionMoveView,
+  TransactionPlanGroupView,
+} from "#contracts/connections/transactionContract.ts";
+import type { AppQueryError } from "#ui/queries/schema.ts";
+
+function playerNames(players: ReadonlyArray<TransactionMovePlayerView>): string | undefined {
+  const names = players.map((player) => player.name ?? "this player");
+  if (names.length === 0) {
+    return undefined;
+  }
+  return names.join(", ");
+}
+
+export function moveSummary(move: TransactionMoveView): string {
+  if (move.kind === "slot_move") {
+    return move.slotMove === undefined
+      ? "Slot move"
+      : `Move ${move.slotMove.playerName ?? "this player"} to ${move.slotMove.toSlot}`;
+  }
+  if (move.kind === "activate" || move.kind === "stash") {
+    const player = move.placement?.playerName ?? move.intent?.player?.name ?? "this player";
+    const drops = playerNames(move.drops);
+    const label = `${move.kind === "activate" ? "Activate" : "Stash"} ${player}`;
+    return drops === undefined ? label : `${label}, drop ${drops}`;
+  }
+  const adds = playerNames(move.adds);
+  const drops = playerNames(move.drops);
+  if (move.kind === "trade") {
+    const outgoing = [
+      ...(drops === undefined ? [] : [drops]),
+      ...move.picks
+        .filter((pick) => pick.sourceName !== "the other team")
+        .map((pick) => `a round ${String(pick.round)} pick`),
+    ];
+    const incoming = [
+      ...(adds === undefined ? [] : [adds]),
+      ...move.picks
+        .filter((pick) => pick.sourceName === "the other team")
+        .map((pick) => `a round ${String(pick.round)} pick`),
+    ];
+    if (outgoing.length > 0 && incoming.length > 0) {
+      return `Send ${outgoing.join(", ")} for ${incoming.join(", ")}`;
+    }
+  }
+  const verb = move.kind === "waiver_claim" ? "Claim" : "Add";
+  if (adds !== undefined) {
+    const reserve =
+      move.intent?.to === "reserve" && move.placement !== undefined
+        ? ` to ${move.placement.toSlot}`
+        : "";
+    const bid =
+      move.kind === "waiver_claim" && move.bid !== undefined ? ` for ${String(move.bid)} FAAB` : "";
+    const base = `${verb} ${adds}${reserve}${bid}`;
+    return drops === undefined ? base : `${base} and drop ${drops}`;
+  }
+  if (drops !== undefined) {
+    return `Drop ${drops}`;
+  }
+  return "This move";
+}
+
+export function moveCount(count: number): string {
+  return `${String(count)} ${count === 1 ? "move" : "moves"}`;
+}
+
+export function openMoveCount(count: number): string {
+  return `${String(count)} open ${count === 1 ? "move" : "moves"}`;
+}
+
+export function readableReason(reason: string): string {
+  return reason.replace(/^\s*\d{1,2}[A-Z]\s*[:.)\-–—]\s*/u, "").trim();
+}
+
+export type GroupCard = {
+  readonly key: string;
+  readonly lead: TransactionMoveView;
+  readonly moves: ReadonlyArray<TransactionMoveView>;
+  readonly fixes: ReadonlyArray<TransactionMoveView>;
+  readonly today: boolean;
+  readonly group?: TransactionPlanGroupView | undefined;
+};
+
+export type DayTeamCards = {
+  readonly team: TransactionMoveDayView["teams"][number]["team"];
+  readonly cards: ReadonlyArray<GroupCard>;
+};
+
+export function dayTeamCards(
+  day: TransactionMoveDayView | undefined,
+  groups: ReadonlyArray<TransactionPlanGroupView>,
+): ReadonlyArray<DayTeamCards> {
+  if (day === undefined) {
+    return [];
+  }
+  const byGroup = new Map(groups.map((group) => [group.group, group] as const));
+  return day.teams.map((teamDay) => {
+    const fixesByFunded = new Map<string, Array<TransactionMoveView>>();
+    const leads = new Map<string, Array<TransactionMoveView>>();
+    for (const move of teamDay.moves) {
+      const group = move.group === undefined ? undefined : byGroup.get(move.group);
+      if (group?.fixesFor !== undefined) {
+        const held = fixesByFunded.get(group.fixesFor) ?? [];
+        held.push(move);
+        fixesByFunded.set(group.fixesFor, held);
+        continue;
+      }
+      const key = move.group ?? move.move;
+      const held = leads.get(key) ?? [];
+      held.push(move);
+      leads.set(key, held);
+    }
+    const cards: Array<GroupCard> = [];
+    for (const [key, members] of leads) {
+      const ordered = [...members].sort((left, right) => left.position - right.position);
+      const lead = ordered[0];
+      if (lead === undefined) {
+        continue;
+      }
+      const group = byGroup.get(key);
+      cards.push({
+        key,
+        lead,
+        moves: ordered,
+        fixes: ordered.flatMap((move) => fixesByFunded.get(move.move) ?? []),
+        today: day.today,
+        ...(group === undefined ? {} : { group }),
+      });
+    }
+    cards.sort(
+      (left, right) =>
+        left.lead.position - right.lead.position ||
+        left.lead.team.name.localeCompare(right.lead.team.name),
+    );
+    return { team: teamDay.team, cards };
+  });
+}
+
+export function cardMembers(card: GroupCard): ReadonlyArray<TransactionMoveView> {
+  return [...card.moves, ...card.fixes].filter((move) => move.decision !== "discarded");
+}
+
+export function cardIsOpenToday(card: GroupCard): boolean {
+  if (!card.today) {
+    return false;
+  }
+  return cardMembers(card).some(
+    (move) =>
+      move.status === "open_undecided" ||
+      move.status === "open_saved" ||
+      move.status === "open_now" ||
+      move.status === "open_confirmed",
+  );
+}
+
+export function cardStatusLabel(card: GroupCard): {
+  readonly tone: "neutral" | "accent";
+  readonly label: string;
+} {
+  const members = cardMembers(card);
+  const statuses = members.map((move) => move.status);
+  if (statuses.every((status) => status === "claim_waiting")) {
+    return { tone: "neutral", label: "With the league" };
+  }
+  if (statuses.every((status) => status === "offer_sent")) {
+    return { tone: "neutral", label: "Offer sent" };
+  }
+  if (statuses.some((status) => status === "open_undecided")) {
+    return { tone: "accent", label: "Needs your decision" };
+  }
+  if (statuses.every((status) => status === "open_saved")) {
+    return { tone: "neutral", label: "Saved for later" };
+  }
+  if (
+    statuses.some(
+      (status) =>
+        status === "failed" ||
+        status === "unknown" ||
+        status === "fallback_unknown" ||
+        status === "all_choices_failed",
+    )
+  ) {
+    return { tone: "accent", label: "Needs attention" };
+  }
+  return { tone: "neutral", label: "Settled" };
+}
+
+export function cardNextActionLine(card: GroupCard): string | undefined {
+  const members = cardMembers(card);
+  const undecided = members.filter((move) => move.status === "open_undecided").length;
+  if (undecided > 0) {
+    return `${moveCount(undecided)} ${undecided === 1 ? "needs" : "need"} your decision before it can run.`;
+  }
+  return undefined;
+}
+
+export function moveOutcomeLabel(move: TransactionMoveView): string {
+  switch (move.status) {
+    case "ran_immediately":
+      return "Ran immediately";
+    case "ran_on_schedule":
+      return "Ran on schedule";
+    case "skipped":
+      return "Skipped";
+    case "claim_won":
+      return "Claim won";
+    case "claim_lost":
+      return "Claim lost";
+    case "claim_lost_fallback_ran":
+      return "Fallback ran";
+    case "claim_lost_retrying":
+      return "Retrying fallback";
+    case "claim_waiting":
+      return "With the league";
+    case "offer_sent":
+      return "Offer sent";
+    case "failed":
+      return "Failed";
+    case "unknown":
+    case "fallback_unknown":
+      return "Outcome unclear";
+    case "all_choices_failed":
+      return "All choices failed";
+    case "discarded":
+      return "Discarded";
+    case "open_saved":
+      return "Saved for later";
+    case "open_undecided":
+      return "Needs your decision";
+    case "open_now":
+      return "Running now";
+    case "open_confirmed":
+      return "Confirmed";
+  }
+}
+
+export function describeTransactionQueryError(error: AppQueryError): {
+  readonly kind: "authentication" | "unconfirmed";
+  readonly message: string;
+} {
+  if (error._tag === "AuthenticationRequired") {
+    return {
+      kind: "authentication",
+      message: "Your session ended before your moves could be updated. Sign in again to continue.",
+    };
+  }
+  return {
+    kind: "unconfirmed",
+    message: "We could not confirm that move update. Refresh and check the latest status.",
+  };
+}
