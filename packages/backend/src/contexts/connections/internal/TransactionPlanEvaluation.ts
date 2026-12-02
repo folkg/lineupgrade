@@ -125,7 +125,7 @@ export function claimTransactionPlanMoves(input: TransactionPlanClaimInput): Tra
         claim: candidate.claim,
         heldBy: holder,
         code: claimRefusalCode(candidate.claim.kind),
-        detail: claimRefusalDetail(candidate),
+        detail: claimRefusalDetail(candidate, holder),
       });
     }
     claimed.push({
@@ -663,7 +663,7 @@ function checkClaims(
     refused.push({
       code: claimRefusalCode(candidate.claim.kind),
       ...(candidate.claim.kind === "player" ? { playerKey: candidate.claim.key } : {}),
-      detail: claimRefusalDetail(candidate),
+      detail: claimRefusalDetail(candidate, held.move),
     });
   }
   return { refused, waiting: undefined };
@@ -944,6 +944,14 @@ function applyMove(
       pending: false,
     });
   }
+  const mover = moverKeyOf(move);
+  if (mover !== undefined) {
+    projection.claims.set(claimKey({ kind: "player", key: mover }), {
+      move: move.id,
+      adds: false,
+      pending: false,
+    });
+  }
   for (const place of usedPlaces(move, step.placement, exclusivePlaceOf)) {
     projection.claims.set(claimKey({ kind: "place", key: place }), {
       move: move.id,
@@ -1098,8 +1106,72 @@ function planDependencies(
   const effects = planMoveEffects(producerOrder(entries, dependencies), facts, rule);
   addDestinationDependencies(entries, facts, dependencies);
   addPlaceDependencies({ entries, facts, rule, effects, dependencies, fundedBy, blocked });
+  addGroupOrderDependencies(entries, dependencies);
 
   return { dependencies, fundedBy, blocked };
+}
+
+function addGroupOrderDependencies(
+  entries: ReadonlyArray<TransactionPlanOrderMove>,
+  dependencies: Map<TransactionMoveId, Set<TransactionMoveId>>,
+): void {
+  const isFreeing = (move: TransactionPlanMove): boolean =>
+    move.kind === "stash" || move.kind === "drop";
+  const isConsuming = (move: TransactionPlanMove): boolean =>
+    move.kind === "free_agent_add" || move.kind === "waiver_claim" || move.kind === "activate";
+
+  for (const consumer of entries) {
+    if (consumer.move.group === undefined || !isConsuming(consumer.move)) {
+      continue;
+    }
+    const consumerDeps = dependencies.get(consumer.move.id);
+    if (consumerDeps === undefined) {
+      continue;
+    }
+    for (const freer of entries) {
+      if (
+        freer.move.id === consumer.move.id ||
+        freer.move.group !== consumer.move.group ||
+        !isFreeing(freer.move)
+      ) {
+        continue;
+      }
+      if (!dependsTransitively(freer.move.id, consumer.move.id, dependencies)) {
+        consumerDeps.add(freer.move.id);
+      }
+    }
+  }
+}
+
+function dependsTransitively(
+  start: TransactionMoveId,
+  target: TransactionMoveId,
+  dependencies: ReadonlyMap<TransactionMoveId, ReadonlySet<TransactionMoveId>>,
+): boolean {
+  const visited = new Set<TransactionMoveId>();
+  const stack: Array<TransactionMoveId> = [start];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) {
+      continue;
+    }
+    if (current === target) {
+      return true;
+    }
+    if (visited.has(current)) {
+      continue;
+    }
+    visited.add(current);
+    const next = dependencies.get(current);
+    if (next !== undefined) {
+      for (const dep of next) {
+        if (!visited.has(dep)) {
+          stack.push(dep);
+        }
+      }
+    }
+  }
+  return false;
 }
 
 function producerOrder(
@@ -1873,7 +1945,12 @@ function claimCandidates(
     });
   }
   if (move.kind === "slot_move" && move.slotMove !== undefined) {
-    const from = roster.get(move.slotMove.playerKey)?.slot;
+    const rostered = roster.get(move.slotMove.playerKey);
+    candidates.push({
+      claim: { kind: "player", key: move.slotMove.playerKey },
+      label: rostered?.name ?? move.slotMove.playerKey,
+    });
+    const from = rostered?.slot;
     if (from !== undefined) {
       candidates.push({ claim: { kind: "place", key: from }, label: `The ${from} place` });
     }
@@ -1884,6 +1961,12 @@ function claimCandidates(
   }
   if (move.kind === "activate" || move.kind === "stash") {
     const player = move.intent?.player;
+    if (player !== undefined) {
+      candidates.push({
+        claim: { kind: "player", key: player.key },
+        label: nameOf(player),
+      });
+    }
     const from =
       placement?.fromSlot ?? (player === undefined ? undefined : roster.get(player.key)?.slot);
     if (from !== undefined) {
@@ -1929,8 +2012,8 @@ function claimRefusalCode(kind: StoredMoveClaim["kind"]): TransactionPlanClaimRe
   }
 }
 
-function claimRefusalDetail(candidate: ClaimCandidate): string {
-  return `${candidate.label} is already claimed in this plan by another move. Two open moves cannot claim the same ${claimSubject(candidate.claim.kind)}; discard or change one of them.`;
+function claimRefusalDetail(candidate: ClaimCandidate, heldBy: TransactionMoveId): string {
+  return `${candidate.label} is already claimed in this plan by move ${heldBy}. Two open moves cannot claim the same ${claimSubject(candidate.claim.kind)}; discard or change one of them.`;
 }
 
 function claimSubject(kind: StoredMoveClaim["kind"]): string {

@@ -210,7 +210,12 @@ describe("TransactionsPage stories", () => {
           expect(story.model.busyKey).toBe("group-1");
           expect(story.pending).toHaveLength(1);
 
-          story.resolve(firstCommand(story), { moves: [] });
+          story.resolve(firstCommand(story), {
+            status: "confirmed",
+            confirmed: ["move-1", "move-2"],
+            counts: { moves: 2, executed: 2, pending: 0, failed: 0, skipped: 0, unknown: 0 },
+            refusals: [],
+          });
           expect(story.model.busyKey).toBeUndefined();
           expect(story.model.feedback?.type).toBe("success");
 

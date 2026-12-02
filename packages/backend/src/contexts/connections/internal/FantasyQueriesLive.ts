@@ -1414,7 +1414,7 @@ export const FantasyQueriesLive = Layer.effect(
         schema: LeagueSchema,
         rows: groups.includes("scoring") ? scoring : [],
         offset,
-        limit: input.limit ?? 20,
+        limit: input.limit ?? scoring.length,
         resource: "scoring",
         groups,
         remedy: "Request the `scoring` group without the other groups, or a smaller limit.",
@@ -2257,7 +2257,10 @@ export const FantasyQueriesLive = Layer.effect(
       const validKeys = playerKeysOf(valid);
       const detailKeys = includesActualStats
         ? validKeys
-        : groups.includes("availability") || groups.includes("schedule")
+        : groups.includes("identity") ||
+            groups.includes("eligibility") ||
+            groups.includes("availability") ||
+            groups.includes("schedule")
           ? EffectArray.filter(validKeys, (key) => !rosterByKey.has(key))
           : [];
       const readDetails = (

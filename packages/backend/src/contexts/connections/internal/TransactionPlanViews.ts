@@ -201,6 +201,8 @@ function settleProposals(input: {
         team: input.team,
         proposal,
         accepted,
+        remaining,
+        facts: input.facts,
         full,
         roster: input.roster,
         placeClaims: input.placeClaims,
@@ -293,6 +295,8 @@ function groupRefusal(input: {
   readonly team: TeamId;
   readonly proposal: DraftGroup;
   readonly accepted: ReadonlyArray<TransactionPlanMove>;
+  readonly remaining: ReadonlyArray<DraftGroup>;
+  readonly facts: TransactionPlanTeamFacts;
   readonly full: TransactionPlanEvaluation;
   readonly roster: ReadonlyMap<string, TransactionPlanRosterPlayer>;
   readonly placeClaims: (place: string) => boolean;
@@ -332,7 +336,7 @@ function groupRefusal(input: {
     };
   }
 
-  return claimCollision({
+  const collision = claimCollision({
     team: input.team,
     moves: [...input.accepted, ...input.proposal.moves],
     after: input.full,
@@ -340,6 +344,82 @@ function groupRefusal(input: {
     placeClaims: input.placeClaims,
     indexes: input.proposal.indexes,
   });
+  if (collision !== undefined) {
+    return collision;
+  }
+
+  return standaloneStashRefusal({
+    team: input.team,
+    proposal: input.proposal,
+    accepted: input.accepted,
+    remaining: input.remaining,
+    facts: input.facts,
+    fullMoves,
+  });
+}
+
+function standaloneStashRefusal(input: {
+  readonly team: TeamId;
+  readonly proposal: DraftGroup;
+  readonly accepted: ReadonlyArray<TransactionPlanMove>;
+  readonly remaining: ReadonlyArray<DraftGroup>;
+  readonly facts: TransactionPlanTeamFacts;
+  readonly fullMoves: ReadonlyMap<TransactionMoveId, TransactionPlanMoveEvaluation>;
+}): TransactionPlanRefusal | undefined {
+  const stashMove = EffectOption.getOrUndefined(
+    EffectArray.findFirst(
+      input.proposal.moves,
+      (move) =>
+        move.kind === "stash" &&
+        (move.group === undefined || !move.group.startsWith("roster-fixes:")),
+    ),
+  );
+  if (stashMove === undefined) {
+    return undefined;
+  }
+  const reserveSlots = new Set(
+    EffectArray.filter(input.facts.slots, (slot) => slot.kind === "reserve").map(
+      (slot) => slot.position,
+    ),
+  );
+  const activeCount = EffectArray.filter(
+    input.facts.roster,
+    (player) => player.slot === undefined || !reserveSlots.has(player.slot),
+  ).length;
+  if (activeCount > input.facts.constraints.rosterMaximum) {
+    return undefined;
+  }
+  const runDay = entryOf(input.fullMoves, stashMove.id).runDay;
+  const allOpen: ReadonlyArray<TransactionPlanMove> = [
+    ...input.accepted,
+    ...EffectArray.flatMap(input.remaining, (group) => group.moves),
+  ];
+  const hasPairedConsumer = EffectArray.some(allOpen, (move) => {
+    if (move.id === stashMove.id) {
+      return false;
+    }
+    const evaluated = input.fullMoves.get(move.id);
+    if (evaluated === undefined || evaluated.runDay !== runDay) {
+      return false;
+    }
+    if (move.kind === "activate") {
+      return true;
+    }
+    if (move.kind === "free_agent_add" || move.kind === "waiver_claim") {
+      return (move.intent?.to ?? "active") === "active";
+    }
+    return false;
+  });
+  if (hasPairedConsumer) {
+    return undefined;
+  }
+  return {
+    code: "stash_without_paired_add",
+    team: input.team,
+    detail: `${describeTransactionPlanMove(stashMove)} frees an active roster spot with no paired add or activation on ${runDay}. Propose the stash together with the add or activate it enables (sharing a group label).`,
+    ...(input.proposal.label === undefined ? {} : { group: input.proposal.label }),
+    moves: input.proposal.indexes,
+  };
 }
 
 function revalidationRefusal(input: {

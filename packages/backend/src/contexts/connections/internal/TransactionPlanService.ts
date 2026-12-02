@@ -2009,10 +2009,14 @@ export const TransactionPlanServiceLive = Layer.effect(
           plan: yield* storedRead({ userId, team: input.team, at, today }),
         } satisfies TransactionPlanConfirmation;
       }
-      const submission = yield* submit(userId, {
+      const submission = yield* ownerRun({
+        userId,
         team: input.team,
-        key: input.key,
+        at,
         decision,
+        key: input.key,
+        mode: "submit",
+        only: new Set(EffectArray.map(decisions, (entry) => entry.move)),
       });
       return {
         status: "confirmed",

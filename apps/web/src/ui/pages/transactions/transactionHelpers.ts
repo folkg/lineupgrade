@@ -114,12 +114,25 @@ export function dayTeamCards(
     }
     const cards: Array<GroupCard> = [];
     for (const [key, members] of leads) {
-      const ordered = [...members].sort((left, right) => left.position - right.position);
+      const group = byGroup.get(key);
+      const groupOrder =
+        group === undefined
+          ? undefined
+          : new Map(group.moves.map((moveId, index) => [moveId, index] as const));
+      const ordered = [...members].sort((left, right) => {
+        if (groupOrder !== undefined) {
+          const leftOrder = groupOrder.get(left.move);
+          const rightOrder = groupOrder.get(right.move);
+          if (leftOrder !== undefined && rightOrder !== undefined && leftOrder !== rightOrder) {
+            return leftOrder - rightOrder;
+          }
+        }
+        return left.position - right.position;
+      });
       const lead = ordered[0];
       if (lead === undefined) {
         continue;
       }
-      const group = byGroup.get(key);
       cards.push({
         key,
         lead,
@@ -161,6 +174,15 @@ export function cardStatusLabel(card: GroupCard): {
 } {
   const members = cardMembers(card);
   const statuses = members.map((move) => move.status);
+  if (card.group?.status === "partly_done") {
+    return { tone: "accent", label: "Partially ran" };
+  }
+  if (card.group?.status === "failed") {
+    return { tone: "accent", label: "Group failed" };
+  }
+  if (card.group?.status === "blocked") {
+    return { tone: "accent", label: "Blocked" };
+  }
   if (statuses.every((status) => status === "claim_waiting")) {
     return { tone: "neutral", label: "With the league" };
   }
@@ -191,7 +213,12 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
   const members = cardMembers(card);
   const undecided = members.filter((move) => move.status === "open_undecided").length;
   if (undecided > 0) {
-    return `${moveCount(undecided)} ${undecided === 1 ? "needs" : "need"} your decision before it can run.`;
+    return members.length > 1
+      ? `${moveCount(undecided)} run together in order once you decide.`
+      : `${moveCount(undecided)} needs your decision before it can run.`;
+  }
+  if (card.group?.detail !== undefined) {
+    return card.group.detail;
   }
   return undefined;
 }

@@ -85,7 +85,7 @@ it("refuses the second of two drops for one player", () => {
     [
       [
         "player_claimed",
-        "Roster One is already claimed in this plan by another move. Two open moves cannot claim the same player; discard or change one of them.",
+        `Roster One is already claimed in this plan by move ${moveId("drop-one")}. Two open moves cannot claim the same player; discard or change one of them.`,
       ],
     ],
   );
@@ -196,6 +196,7 @@ it("refuses two moves for the same reserve place", () => {
   assert.deepStrictEqual(evaluation.moves[0]?.claims, [
     { kind: "place", key: "IR" },
     { kind: "place", key: "RB" },
+    { kind: "player", key: "p1" },
   ]);
   assert.strictEqual(evaluation.moves[1]?.validation.status, "stale");
   assert.deepStrictEqual(
@@ -866,8 +867,8 @@ it("revalidates later moves against a move inserted in the middle and names the 
     ),
     [
       [
-        "move_not_rostered",
-        "Reserve Runner left the roster when Drop Reserve Runner ran, so this move cannot place them.",
+        "player_claimed",
+        `Reserve Runner is already claimed in this plan by move ${moveId("drop-d")}. Two open moves cannot claim the same player; discard or change one of them.`,
       ],
     ],
   );
@@ -960,7 +961,7 @@ it("lets two moves share a bench place that has room for them", () => {
   });
 
   assert.strictEqual(evaluation.moves[0]?.validation.status, "current");
-  assert.deepStrictEqual(evaluation.moves[0]?.claims, []);
+  assert.deepStrictEqual(evaluation.moves[0]?.claims, [{ kind: "player", key: "p1" }]);
   assert.strictEqual(evaluation.moves[1]?.validation.status, "current");
   assert.strictEqual(evaluation.moves[1]?.placement?.toSlot, "BN");
 });
@@ -1090,7 +1091,7 @@ it("refuses a second trade for the same draft pick", () => {
     [
       [
         "pick_claimed",
-        "The round 2 pick from My Team is already claimed in this plan by another move. Two open moves cannot claim the same draft pick; discard or change one of them.",
+        `The round 2 pick from My Team is already claimed in this plan by move ${moveId("trade-one")}. Two open moves cannot claim the same draft pick; discard or change one of them.`,
       ],
     ],
   );
@@ -1601,7 +1602,10 @@ it("refuses two stashes that claim the same reserve place", () => {
   });
 
   assert.strictEqual(evaluation.moves[0]?.validation.status, "current");
-  assert.deepStrictEqual(evaluation.moves[0]?.claims, [{ kind: "place", key: "IR" }]);
+  assert.deepStrictEqual(evaluation.moves[0]?.claims, [
+    { kind: "place", key: "IR" },
+    { kind: "player", key: "a1" },
+  ]);
   assert.strictEqual(evaluation.moves[1]?.validation.status, "stale");
   assert.deepStrictEqual(
     optionalArrayValue(evaluation.moves[1]?.validation.reasons, (value) =>
@@ -1613,6 +1617,64 @@ it("refuses two stashes that claim the same reserve place", () => {
   assert.deepStrictEqual(
     EffectArray.map(evaluation.order.steps, (step) => step.move),
     [moveId("stash-runner-a")],
+  );
+});
+
+it("refuses a duplicate stash of the same player as player_claimed naming the first move", () => {
+  const evaluation = evaluate({
+    facts: facts({
+      roster: [rostered("a1", "Runner A", "BN", ["RB"], true)],
+      slots: [bench("BN", 2), reserve("IR", ["RB"])],
+      constraints: constraints(3),
+    }),
+    moves: [
+      move("stash-one", {
+        kind: "stash",
+        intent: { kind: "stash", player: player("a1", "Runner A") },
+      }),
+      move("stash-two", {
+        kind: "stash",
+        intent: { kind: "stash", player: player("a1", "Runner A") },
+      }),
+    ],
+  });
+
+  assert.strictEqual(evaluation.moves[0]?.validation.status, "current");
+  assert.strictEqual(evaluation.moves[1]?.validation.status, "stale");
+  assert.deepStrictEqual(
+    optionalArrayValue(evaluation.moves[1]?.validation.reasons, (value) =>
+      EffectArray.map(value, (reason) => reason.code),
+    ),
+    ["player_claimed"],
+  );
+  assert.include(evaluation.moves[1]?.validation.reasons[0]?.detail ?? "", moveId("stash-one"));
+});
+
+it("orders a grouped stash before its paired add even when a free roster spot already exists", () => {
+  const evaluation = evaluate({
+    facts: facts({
+      roster: [rostered("a1", "Runner A", "BN", ["RB"], true)],
+      pool: [freeAgent("fa1", "Free Agent One", ["RB"])],
+      slots: [bench("BN", 3), reserve("IR", ["RB"])],
+      constraints: constraints(3),
+    }),
+    moves: [
+      move("grouped-add", {
+        group: "pair-1",
+        kind: "free_agent_add",
+        adds: [player("fa1", "Free Agent One")],
+      }),
+      move("grouped-stash", {
+        group: "pair-1",
+        kind: "stash",
+        intent: { kind: "stash", player: player("a1", "Runner A") },
+      }),
+    ],
+  });
+
+  assert.deepStrictEqual(
+    EffectArray.map(evaluation.order.steps, (step) => step.move),
+    [moveId("grouped-stash"), moveId("grouped-add")],
   );
 });
 

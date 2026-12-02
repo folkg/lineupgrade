@@ -182,6 +182,100 @@ it.effect("reads a mobile player game log with headers and cells", () => {
   }).pipe(Effect.provide(testLayer(recording.client)));
 });
 
+it.effect("normalizes game log headers and cells to a deterministic column order", () => {
+  const payloads = [
+    {
+      data: {
+        fantasyPlayerGameLog: {
+          content: {
+            headers: [
+              { value: "Date", format: null },
+              { value: "Opp", format: null },
+              { value: "G", format: null },
+              { value: "BLK", format: null },
+              { value: "HIT", format: null },
+              { value: "TOI", format: null },
+            ],
+            games: [
+              {
+                id: "1",
+                date: "2026-11-26",
+                opponentAbbr: "TOR",
+                cells: [
+                  { value: "Nov 26", format: null },
+                  { value: "TOR", format: null },
+                  { value: "1", format: null },
+                  { value: "3", format: null },
+                  { value: "5", format: null },
+                  { value: "18:20", format: null },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+    {
+      data: {
+        fantasyPlayerGameLog: {
+          content: {
+            headers: [
+              { value: "Date", format: null },
+              { value: "Opp", format: null },
+              { value: "G", format: null },
+              { value: "HIT", format: null },
+              { value: "BLK", format: null },
+              { value: "TOI", format: null },
+            ],
+            games: [
+              {
+                id: "2",
+                date: "2026-11-26",
+                opponentAbbr: "BOS",
+                cells: [
+                  { value: "Nov 26", format: null },
+                  { value: "BOS", format: null },
+                  { value: "0", format: null },
+                  { value: "4", format: null },
+                  { value: "2", format: null },
+                  { value: "15:10", format: null },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  ];
+  let callIndex = 0;
+  const recording = recordingClient(() => {
+    const payload = payloads[callIndex++] ?? payloads[0];
+    return jsonResponse(payload);
+  });
+
+  return Effect.gen(function* () {
+    const first = yield* Yahoo.mobile.playerGameLog({ leagueKey, playerKey: "466.p.1" });
+    const second = yield* Yahoo.mobile.playerGameLog({ leagueKey, playerKey: "466.p.2" });
+
+    assert.deepStrictEqual(
+      first.headers.map((header) => header.value),
+      ["Date", "Opp", "BLK", "G", "HIT", "TOI"],
+    );
+    assert.deepStrictEqual(
+      second.headers.map((header) => header.value),
+      ["Date", "Opp", "BLK", "G", "HIT", "TOI"],
+    );
+    assert.deepStrictEqual(
+      first.games[0]?.cells.map((cell) => cell.value),
+      ["Nov 26", "TOR", "3", "1", "5", "18:20"],
+    );
+    assert.deepStrictEqual(
+      second.games[0]?.cells.map((cell) => cell.value),
+      ["Nov 26", "BOS", "2", "0", "4", "15:10"],
+    );
+  }).pipe(Effect.provide(testLayer(recording.client)));
+});
+
 it.effect("reads Felo ratings", () => {
   const feloRecording = recordingClient(() =>
     jsonResponse({

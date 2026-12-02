@@ -5,6 +5,7 @@ import { Cause, Effect, Layer, Schema } from "effect";
 import type {
   TransactionMoveActionData,
   TransactionMoveConfirmationData,
+  TransactionMoveRetryData,
   TransactionMoveView,
 } from "#contracts/connections/transactionContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
@@ -145,7 +146,7 @@ class RetryTransactionMoveCommand extends Command.Service<RetryTransactionMoveCo
       move: Schema.String,
       key: Schema.String,
     },
-    success: Schema.Void,
+    success: jsonView<TransactionMoveRetryData>(),
     error: AppQueryError,
     invalidates: () => [TransactionsTag],
   },
@@ -155,7 +156,7 @@ class RetryTransactionMoveCommand extends Command.Service<RetryTransactionMoveCo
       AppApi,
       (api) =>
         ({ team, move, key }) =>
-          unwrapUseCase(api.retryTransactionMove({ team, move, key })).pipe(Effect.asVoid),
+          unwrapUseCase(api.retryTransactionMove({ team, move, key })),
     ),
   );
 }
@@ -264,7 +265,30 @@ const TransactionsPageBase = Html.component({
         $.evolve({ busyKey: key, feedback: undefined }).run(
           ConfirmTransactionMovesCommand.make({ team, moves, key: `confirm:${key}` }).pipe(
             Command.match({
-              onSuccess: () => TransactionsPageMessage.RunSucceeded({ count: moves.length }),
+              onSuccess: (result) => {
+                if (result.status === "refused") {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ?? "Those moves could not be confirmed right now.",
+                    needsSignIn: false,
+                  });
+                }
+                if (
+                  result.counts.failed > 0 ||
+                  result.counts.unknown > 0 ||
+                  result.counts.skipped > 0
+                ) {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ??
+                      `Completed ${String(result.counts.executed + result.counts.pending)} of ${moveCount(result.counts.moves)}; review the card details below.`,
+                    needsSignIn: false,
+                  });
+                }
+                return TransactionsPageMessage.RunSucceeded({
+                  count: result.confirmed.length > 0 ? result.confirmed.length : moves.length,
+                });
+              },
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
                 return TransactionsPageMessage.MutationFailed({
@@ -351,7 +375,28 @@ const TransactionsPageBase = Html.component({
         $.evolve({ busyKey: key, feedback: undefined }).run(
           RetryTransactionMoveCommand.make({ team, move, key: `retry:${key}` }).pipe(
             Command.match({
-              onSuccess: () => TransactionsPageMessage.RetrySucceeded(),
+              onSuccess: (result) => {
+                if (result.status === "refused") {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ?? "That move could not be retried right now.",
+                    needsSignIn: false,
+                  });
+                }
+                if (
+                  result.counts.failed > 0 ||
+                  result.counts.unknown > 0 ||
+                  result.counts.skipped > 0
+                ) {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ??
+                      "The retry did not complete all moves; review the card details below.",
+                    needsSignIn: false,
+                  });
+                }
+                return TransactionsPageMessage.RetrySucceeded();
+              },
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
                 return TransactionsPageMessage.MutationFailed({
@@ -552,13 +597,21 @@ const TransactionsPageBase = Html.component({
                                             const canRun = members.some(
                                               (m) => m.status === "open_undecided",
                                             );
-                                            const canRetry = members.some(
-                                              (m) =>
-                                                m.status === "failed" ||
-                                                m.status === "unknown" ||
-                                                m.status === "fallback_unknown" ||
-                                                m.status === "all_choices_failed",
-                                            );
+                                            const canRetry =
+                                              card.group?.status !== "partly_done" &&
+                                              members.some(
+                                                (m) =>
+                                                  m.status === "failed" ||
+                                                  m.status === "unknown" ||
+                                                  m.status === "fallback_unknown" ||
+                                                  m.status === "all_choices_failed",
+                                              );
+                                            const canDiscardAttention =
+                                              !canRun &&
+                                              (canRetry ||
+                                                card.group?.status === "partly_done" ||
+                                                card.group?.status === "failed" ||
+                                                card.group?.status === "blocked");
                                             const moveIds = members.map((m) => m.move);
                                             const reasons = members
                                               .map((m) => readableReason(m.reason))
@@ -586,12 +639,15 @@ const TransactionsPageBase = Html.component({
                                                 gap: "sm",
                                                 children: [
                                                   RuleList(h, {
-                                                    children: members.map((move) =>
+                                                    children: members.map((move, index) =>
                                                       RuleListItem(h, {
                                                         dense: true,
                                                         children: Text(h, {
                                                           type: "body-strong",
-                                                          children: moveSummary(move),
+                                                          children:
+                                                            members.length > 1
+                                                              ? `${String(index + 1)}. ${moveSummary(move)}`
+                                                              : moveSummary(move),
                                                         }),
                                                       }),
                                                     ),
@@ -682,7 +738,34 @@ const TransactionsPageBase = Html.component({
                                                             ),
                                                           ],
                                                         })
-                                                      : undefined,
+                                                      : canDiscardAttention
+                                                        ? Button(h, {
+                                                            variant: "quiet",
+                                                            tone: "danger",
+                                                            disabled: isBusy,
+                                                            onPress:
+                                                              card.group !== undefined
+                                                                ? TransactionsPageMessage.DiscardGroup(
+                                                                    {
+                                                                      key: card.key,
+                                                                      team: card.lead.team.id,
+                                                                      move: card.lead.move,
+                                                                      count: members.length,
+                                                                    },
+                                                                  )
+                                                                : TransactionsPageMessage.DiscardMove(
+                                                                    {
+                                                                      key: card.key,
+                                                                      team: card.lead.team.id,
+                                                                      move: card.lead.move,
+                                                                    },
+                                                                  ),
+                                                            children:
+                                                              card.group !== undefined
+                                                                ? "Discard group"
+                                                                : "Discard",
+                                                          })
+                                                        : undefined,
                                                   }),
                                                 ],
                                               }),

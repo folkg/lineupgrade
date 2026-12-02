@@ -4728,6 +4728,144 @@ it.effect("adds a provider game log when the game_log group is requested", () =>
   }).pipe(Effect.provide(QueriesTestLayer)),
 );
 
+it.effect(
+  "hydrates identity for non-rostered players when groups includes identity and game_log",
+  () =>
+    Effect.gen(function* () {
+      const queries = yield* FantasyQueries;
+      const fake = yield* FakeProviderWorld;
+      const seeded = yield* seed(fake, [team("461.l.1000.t.1", "Alpha")]);
+      const teamId = Array.getUnsafe(seeded, 0).id;
+      const pool = yield* queries.searchPlayers(owner, {
+        team: teamId,
+        availability: "free_agent",
+        limit: 1,
+      });
+      assert.strictEqual(pool.status, "ok");
+      if (pool.status !== "ok") {
+        return;
+      }
+      const freeAgent = Array.getUnsafe(pool.players, 0);
+      yield* fake.setPlayerGameLog(freeAgent.providerPlayerId, {
+        headers: [
+          { value: "Date", format: undefined },
+          { value: "Opp", format: undefined },
+          { value: "G", format: undefined },
+        ],
+        games: [
+          {
+            date: "2026-11-26",
+            opponent: "TOR",
+            cells: [
+              { value: "Nov 26", format: undefined },
+              { value: "TOR", format: undefined },
+              { value: "1", format: undefined },
+            ],
+          },
+        ],
+      });
+
+      const hydrated = yield* queries.getPlayers(owner, {
+        team: teamId,
+        players: [freeAgent.player],
+        groups: ["identity", "game_log"],
+      });
+      assert.strictEqual(hydrated.status, "ok");
+      if (hydrated.status !== "ok") {
+        return;
+      }
+      const row = Array.getUnsafe(hydrated.players, 0);
+      assert.isDefined(row.identity);
+      assert.strictEqual(row.identity.name, freeAgent.name);
+      assert.isDefined(row.gameLog);
+      assert.deepStrictEqual(hydrated.failures, []);
+    }).pipe(Effect.provide(QueriesTestLayer)),
+);
+
+it.effect("returns all NFL scoring categories including defense on page 1 of getLeague", () =>
+  Effect.gen(function* () {
+    const queries = yield* FantasyQueries;
+    const fake = yield* FakeProviderWorld;
+    const offensiveAndKicking = globalThis.Array.from({ length: 20 }, (_, index) => ({
+      statId: index + 1,
+      name: `Offense Stat ${String(index + 1)}`,
+      displayName: `OFF${String(index + 1)}`,
+      abbreviation: `OFF${String(index + 1)}`,
+      group: index < 14 ? "Offense" : "Kickers",
+      positionTypes: [index < 14 ? "O" : "K"],
+      enabled: true,
+      displayOnly: false,
+      sortOrder: "1",
+    }));
+    const defensive = [
+      {
+        statId: 32,
+        name: "Sack",
+        displayName: "Sack",
+        abbreviation: "Sack",
+        group: "Defense/Special Teams",
+        positionTypes: ["DT"],
+        enabled: true,
+        displayOnly: false,
+        sortOrder: "1",
+      },
+      {
+        statId: 33,
+        name: "Interception",
+        displayName: "Int",
+        abbreviation: "Int",
+        group: "Defense/Special Teams",
+        positionTypes: ["DT"],
+        enabled: true,
+        displayOnly: false,
+        sortOrder: "1",
+      },
+      {
+        statId: 50,
+        name: "Points Allowed 0 points",
+        displayName: "Pts Allow 0",
+        abbreviation: "Pts Allow 0",
+        group: "Defense/Special Teams",
+        positionTypes: ["DT"],
+        enabled: true,
+        displayOnly: false,
+        sortOrder: "1",
+      },
+    ];
+    const allCategories = [...offensiveAndKicking, ...defensive];
+    const seeded = yield* seed(fake, [team("461.l.1000.t.1", "Alpha")], {
+      league: {
+        ...leagueFixture,
+        statCategories: allCategories,
+        statModifiers: EffectArray.map(allCategories, (category) => ({
+          statId: category.statId,
+          points: category.statId === 50 ? "10" : "1",
+        })),
+      },
+    });
+    const teamId = Array.getUnsafe(seeded, 0).id;
+
+    const league = yield* queries.getLeague(owner, {
+      team: teamId,
+      groups: ["overview", "scoring", "roster_rules"],
+    });
+    assert.strictEqual(league.status, "ok");
+    if (league.status !== "ok") {
+      return;
+    }
+    assert.strictEqual(league.scoring?.length, 23);
+    assert.strictEqual(league.page.complete, true);
+    assert.isTrue(
+      (league.scoring ?? []).some((entry) => entry.abbreviation === "Sack" && entry.points === "1"),
+    );
+    assert.isTrue(
+      (league.scoring ?? []).some(
+        (entry) => entry.abbreviation === "Pts Allow 0" && entry.points === "10",
+      ),
+    );
+  }).pipe(Effect.provide(QueriesTestLayer)),
+);
+
 it.effect("reads one draft history for the whole response, not one read per player", () =>
   Effect.gen(function* () {
     const queries = yield* FantasyQueries;

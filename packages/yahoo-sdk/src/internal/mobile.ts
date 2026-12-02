@@ -46,6 +46,58 @@ export function decodePlayerCards(
   });
 }
 
+const GAME_LOG_LEADING_HEADERS: ReadonlyArray<string> = [
+  "wk",
+  "week",
+  "date",
+  "opp",
+  "opponent",
+  "fan pts",
+  "fpts",
+];
+
+type DecodedMobileCell = {
+  readonly value: string;
+  readonly format: string | undefined;
+};
+
+function gameLogColumnOrder(headers: ReadonlyArray<DecodedMobileCell>): ReadonlyArray<number> {
+  const rank = (label: string): number => {
+    const normalized = label.trim().toLowerCase();
+    const leadingIndex = GAME_LOG_LEADING_HEADERS.indexOf(normalized);
+    return leadingIndex >= 0 ? leadingIndex : GAME_LOG_LEADING_HEADERS.length;
+  };
+  return headers
+    .map((header, index) => ({
+      index,
+      rank: rank(header.value),
+      label: header.value.trim().toLowerCase(),
+    }))
+    .toSorted((left, right) => {
+      if (left.rank !== right.rank) {
+        return left.rank - right.rank;
+      }
+      if (left.label !== right.label) {
+        return left.label < right.label ? -1 : 1;
+      }
+      return left.index - right.index;
+    })
+    .map((entry) => entry.index);
+}
+
+function reorderCells(
+  cells: ReadonlyArray<DecodedMobileCell>,
+  order: ReadonlyArray<number>,
+): ReadonlyArray<DecodedMobileCell> {
+  if (cells.length !== order.length) {
+    return cells;
+  }
+  return EffectArray.flatMap(order, (index) => {
+    const cell = cells[index];
+    return cell === undefined ? [] : [cell];
+  });
+}
+
 export function decodePlayerGameLog(
   payload: unknown,
 ): Effect.Effect<YahooPlayerGameLog, YahooParseError> {
@@ -55,19 +107,24 @@ export function decodePlayerGameLog(
     if (content === null) {
       return yield* new YahooParseError({ operation: "read_player_game_log" });
     }
+    const rawHeaders = EffectArray.map(content.headers, (header) => ({
+      value: header.value,
+      format: optionalText(header.format),
+    }));
+    const columnOrder = gameLogColumnOrder(rawHeaders);
     return {
-      headers: EffectArray.map(content.headers, (header) => ({
-        value: header.value,
-        format: optionalText(header.format),
-      })),
+      headers: reorderCells(rawHeaders, columnOrder),
       games: EffectArray.map(content.games, (game) => ({
         id: game.id,
         date: optionalText(game.date),
         opponentAbbr: optionalText(game.opponentAbbr),
-        cells: EffectArray.map(game.cells, (cell) => ({
-          value: cell.value,
-          format: optionalText(cell.format),
-        })),
+        cells: reorderCells(
+          EffectArray.map(game.cells, (cell) => ({
+            value: cell.value,
+            format: optionalText(cell.format),
+          })),
+          columnOrder,
+        ),
       })),
       legend:
         content.statLegend === undefined

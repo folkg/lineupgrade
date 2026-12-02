@@ -59,11 +59,12 @@ const AgentTransactionMove = Schema.Struct({
     description: "A queued move to change in place; omit it to add a move.",
   }),
   group: Schema.optional(Schema.NonEmptyString).annotate({
-    description: "A label shared by moves that run together; omit it for one move.",
+    description:
+      "Shared label: confirmed as one unit, run in dependency order, stopped on leg failure.",
   }),
   kind: Schema.Literals(["free_agent_add", "waiver_claim", "drop", "stash", "activate"]).annotate({
     description:
-      "An add or claim names one player to add; a drop names one player to drop; a stash or activate names one player in `player`.",
+      "Add/claim: `adds`; drop: `drops`; stash/activate: `player` (pair stash with add/activate).",
   }),
   adds: Schema.Array(PlayerRef).pipe(
     Schema.check(Schema.isMaxLength(1)),

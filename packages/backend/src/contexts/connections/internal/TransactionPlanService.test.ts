@@ -425,28 +425,111 @@ it.effect("refuses a second stash that claims the same reserve place", () =>
     const result = yield* service.propose(owner, {
       team,
       proposedBy: proposer,
-      moves: [stash("a1", "Roster One"), stash("a2", "Roster Two")],
+      moves: [stash("a1", "Roster One"), add("fa1", "Free Agent One"), stash("a2", "Roster Two")],
     });
 
     assert.deepStrictEqual(
       EffectArray.map(result.refused, (refusal) => [refusal.code, refusal.moves]),
-      [["place_claimed", [1]]],
+      [["place_claimed", [2]]],
     );
     assert.deepStrictEqual(
       EffectArray.map(result.plan.moves, (move) => [move.intent?.player?.key, move.claims]),
-      [["a1", [{ kind: "place", key: "IR" }]]],
+      [
+        [
+          "a1",
+          [
+            { kind: "place", key: "IR" },
+            { kind: "player", key: "a1" },
+          ],
+        ],
+        [undefined, [{ kind: "player", key: "fa1" }]],
+      ],
     );
   }).pipe(
     Effect.provide(
       serviceLayer([
         league(
           [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
-          [],
+          [freeAgent("fa1", "Free Agent One", ["RB"])],
           { slots: [bench("BN", 2), reserve("IR", ["RB"])], constraints: constraints(3) },
         ),
       ]),
     ),
   ),
+);
+
+it.effect("refuses a standalone stash without a paired add or activation on the same run day", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const result = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [stash("a1", "Roster One")],
+    });
+
+    assert.deepStrictEqual(
+      EffectArray.map(result.refused, (refusal) => [refusal.code, refusal.moves]),
+      [["stash_without_paired_add", [0]]],
+    );
+    assert.strictEqual(result.plan.moves.length, 0);
+  }).pipe(
+    Effect.provide(
+      serviceLayer([
+        league([rostered("a1", "Roster One", "BN", ["RB"])], [], {
+          slots: [bench("BN", 2), reserve("IR", ["RB"])],
+          constraints: constraints(3),
+        }),
+      ]),
+    ),
+  ),
+);
+
+it.effect(
+  "refuses a duplicate stash of an already-stashed player as player_claimed naming the existing move",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+
+      const first = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [
+          { ...stash("a1", "Roster One"), group: "pair-1" },
+          { ...add("fa1", "Free Agent One"), group: "pair-1" },
+        ],
+      });
+      assert.strictEqual(first.refused.length, 0);
+      const firstStash = first.plan.moves.find((move) => move.kind === "stash");
+      assert.isDefined(firstStash);
+
+      const duplicate = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [stash("a1", "Roster One")],
+      });
+      assert.deepStrictEqual(
+        EffectArray.map(duplicate.refused, (refusal) => [refusal.code, refusal.moves]),
+        [["player_claimed", [0]]],
+      );
+      assert.include(duplicate.refused[0]?.detail ?? "", firstStash.move);
+    }).pipe(
+      Effect.provide(
+        serviceLayer([
+          league(
+            [rostered("a1", "Roster One", "BN", ["RB"])],
+            [freeAgent("fa1", "Free Agent One", ["RB"])],
+            { slots: [bench("BN", 2), reserve("IR", ["RB"])], constraints: constraints(3) },
+          ),
+        ]),
+      ),
+    ),
 );
 
 it.effect("refuses a proposed move for a player who has already played today", () =>
