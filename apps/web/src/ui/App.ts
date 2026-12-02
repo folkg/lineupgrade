@@ -1,7 +1,7 @@
-import { Component, Head, Router, UiSchema, type View } from "@effect/ui";
+import { Command, Component, Head, Router, UiSchema, type View } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
 import { productName } from "@lineupkeep/brand/product";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
@@ -74,9 +74,32 @@ export function preloadRoute(route: AppRoute): Promise<void> {
   }
 }
 
+class PreloadRouteCommand extends Command.Service<PreloadRouteCommand>()("app/PreloadRoute", {
+  args: {
+    route: AppRoute,
+  },
+  success: Schema.Void,
+  error: Schema.String,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ route }) =>
+      Effect.tryPromise({
+        try: () => preloadRoute(route),
+        catch: () => "Route chunk failed to load.",
+      }),
+    ),
+  );
+}
+
 const AppMessage = UiSchema.TaggedEnum({
   RouteChanged: { route: AppRoute },
+  RouteReady: { route: AppRoute },
+  RouteFailed: { route: AppRoute },
 });
+
+function routeKey(route: AppRoute): string {
+  return AppRoute.print(route);
+}
 
 function currentRawSearch(): string {
   return typeof globalThis.location === "undefined" ? "" : globalThis.location.search;
@@ -93,19 +116,17 @@ const AppRouteView = Html.component({
   init: () => null,
   update: ($) => $.model,
   view: (h) => {
-    const lazyFallback = (result: Component.Lazy.Result): View.Content<never> =>
-      h.main
+    const lazyFallback = (result: Component.Lazy.Result): View.Content<never> => {
+      if (result._tag !== "Failure") {
+        return h.div.class("contents");
+      }
+      return h.main
         .class("mx-auto max-w-3xl px-6 py-16")
         .children(
-          h.h1
-            .class("text-xl font-semibold text-[var(--color-ink)]")
-            .children(result._tag === "Failure" ? "Could not load page" : "Loading"),
-          h.p
-            .class("mt-2 text-sm text-[var(--color-ink-muted)]")
-            .children(
-              result._tag === "Failure" ? "Reload the page to try again." : "Preparing this view…",
-            ),
+          h.h1.class("text-xl font-semibold text-ink").children("Could not load page"),
+          h.p.class("mt-2 text-sm text-ink-soft").children("Reload the page to try again."),
         );
+    };
 
     switch (h.props.route._tag) {
       case "Landing":
@@ -200,19 +221,22 @@ const AppRouteView = Html.component({
   },
 });
 
-export const App = Html.component({
+const AppBase = Html.component({
   name: "LineupgradeApp",
   props: Schema.Struct({
     route: AppRoute,
   }),
   model: Schema.Struct({
-    route: AppRoute,
+    displayedRoute: AppRoute,
+    pendingRoute: Schema.optional(AppRoute),
   }),
   message: AppMessage,
 }).make({
-  init: ({ props }) => ({ route: props.route }),
+  init: ({ props }) => ({ displayedRoute: props.route }),
   subscriptions: ({ model }) => [
-    Router.subscription(AppRoute, model.route, (route) => AppMessage.RouteChanged({ route })),
+    Router.subscription(AppRoute, model.pendingRoute ?? model.displayedRoute, (route) =>
+      AppMessage.RouteChanged({ route }),
+    ),
   ],
   head: () => [
     Head.title(`${productName}: your fantasy lineup, checked every hour`),
@@ -220,7 +244,27 @@ export const App = Html.component({
   ],
   update: ($, message) =>
     AppMessage.match(message, {
-      RouteChanged: ({ route }) => $.evolve({ route }),
+      RouteChanged: ({ route }) => {
+        if (routeKey(route) === routeKey($.model.displayedRoute)) {
+          return $.evolve({ pendingRoute: undefined });
+        }
+        return $.evolve({ pendingRoute: route }).run(
+          PreloadRouteCommand.make({ route }).pipe(
+            Command.match({
+              onSuccess: () => AppMessage.RouteReady({ route }),
+              onFailure: () => AppMessage.RouteFailed({ route }),
+            }),
+          ),
+        );
+      },
+      RouteReady: ({ route }) =>
+        $.model.pendingRoute !== undefined && routeKey($.model.pendingRoute) === routeKey(route)
+          ? $.evolve({ displayedRoute: route, pendingRoute: undefined })
+          : $.model,
+      RouteFailed: ({ route }) =>
+        $.model.pendingRoute !== undefined && routeKey($.model.pendingRoute) === routeKey(route)
+          ? $.evolve({ displayedRoute: route, pendingRoute: undefined })
+          : $.model,
     }),
   view: (h, model) =>
     ThemeProvider(h, {
@@ -229,10 +273,25 @@ export const App = Html.component({
         UnsavedChangesProvider(h, {
           key: "unsaved",
           view: () =>
-            AppRouteView(h, {
-              key: "route-view",
-              props: { route: model.route },
-            }),
+            h.div.class("contents").children(
+              model.pendingRoute !== undefined &&
+                h.div
+                  .attr("aria-hidden", "true")
+                  .class(
+                    "pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-transparent",
+                  )
+                  .children(
+                    h.div.class(
+                      "h-full w-1/3 bg-action animate-[work-mark_var(--theme-duration-work)_linear_infinite] motion-reduce:w-full motion-reduce:animate-none",
+                    ),
+                  ),
+              AppRouteView(h, {
+                key: "route-view",
+                props: { route: model.displayedRoute },
+              }),
+            ),
         }),
     }),
 });
+
+export const App = AppBase.pipe(Component.provide(PreloadRouteCommand.layer));
