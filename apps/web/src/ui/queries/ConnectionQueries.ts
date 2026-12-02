@@ -12,6 +12,7 @@ export class ConnectionsQuery extends Query.Service<ConnectionsQuery>()(
     success: jsonView<ReadonlyArray<ConnectionView>>(),
     error: AppQueryError,
     staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
     tags: [ConnectionsTag, SessionTag],
   },
 ) {

@@ -15,7 +15,7 @@ import {
   matchupFacts,
   matchupLine,
   type MatchupLead,
-  pauseResumeLabel,
+  optimisticAutomation,
   type ScoreView,
   scoreText,
   seasonFacts,
@@ -171,6 +171,50 @@ export function MatchupLeadLine<M>(
       });
 }
 
+function CardSeasonFactsSkeleton<M>(
+  h: Html.H<M>,
+  format: TeamScoringFormat | undefined,
+): View.Content<M> {
+  const points = format === "head_to_head_points" || format === "points" || format === "rotisserie";
+  const period = format !== "rotisserie";
+  const matchup =
+    format === "head_to_head_categories" || format === "head_to_head_points" || format === "points";
+  const projected = format === "head_to_head_points" || format === "points";
+
+  return Stack(h, {
+    gap: "sm",
+    children: [
+      Stack(h, {
+        gap: "2xs",
+        children: [
+          TextSkeleton(h, { type: "meta", width: "w-12" }),
+          TextSkeleton(h, { type: "body-strong", width: "w-32" }),
+          period && TextSkeleton(h, { type: "meta", width: "w-36" }),
+          points && TextSkeleton(h, { type: "meta", width: "w-44" }),
+        ],
+      }),
+      matchup &&
+        CardNote(h, {
+          children: Stack(h, {
+            gap: "2xs",
+            children: [
+              TextSkeleton(h, { type: "meta", width: "w-24" }),
+              TextSkeleton(h, { type: "body-strong", width: "w-24" }),
+              projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
+              Stack(h, {
+                gap: "none",
+                children: [
+                  TextSkeleton(h, { type: "meta", width: "w-48" }),
+                  TextSkeleton(h, { type: "meta", width: "w-28" }),
+                ],
+              }),
+            ],
+          }),
+        }),
+    ],
+  });
+}
+
 export function TeamSeasonFacts<M>(
   h: Html.H<M>,
   options: {
@@ -183,13 +227,7 @@ export function TeamSeasonFacts<M>(
   const season = options.facts?.season;
   if (season === undefined) {
     if (options.loading) {
-      return Stack(h, {
-        gap: "2xs",
-        children: [
-          TextSkeleton(h, { type: "meta", width: "w-12" }),
-          TextSkeleton(h, { type: "body-strong", width: "w-24" }),
-        ],
-      });
+      return CardSeasonFactsSkeleton(h, options.format);
     }
     return Text(h, {
       type: "meta",
@@ -236,6 +274,9 @@ export function TeamSeasonFacts<M>(
             }),
           facts.period !== undefined &&
             Text(h, { type: "meta", tone: "muted", children: facts.period.headline }),
+          ...(facts.period?.details ?? []).map((detail) =>
+            Text(h, { type: "meta", tone: "muted", children: detail }),
+          ),
           facts.pointsLine !== undefined &&
             Text(h, { numeric: true, type: "meta", tone: "muted", children: facts.pointsLine }),
         ],
@@ -245,7 +286,7 @@ export function TeamSeasonFacts<M>(
           children: Stack(h, {
             gap: "2xs",
             children: [
-              Text(h, { type: "meta", tone: "muted", children: "Matchup" }),
+              Text(h, { type: "meta", tone: "muted", children: "Current matchup" }),
               matchup.lead !== undefined && MatchupLeadLine(h, { lead: matchup.lead }),
               matchup.projected !== undefined &&
                 Text(h, {
@@ -254,7 +295,12 @@ export function TeamSeasonFacts<M>(
                   tone: "muted",
                   children: ["Projected ", ScorePair(h, { score: matchup.projected })],
                 }),
-              Text(h, { type: "meta", tone: "muted", children: matchupLine(matchup) }),
+              Text(h, {
+                type: "meta",
+                tone: "muted",
+                reserve: "two-lines",
+                children: matchupLine(matchup),
+              }),
             ],
           }),
         }),
@@ -267,12 +313,11 @@ export function TeamControlsView<M>(
   options: {
     readonly team: TeamSummaryView;
     readonly compact?: boolean | undefined;
-    readonly showPauseNote?: boolean | undefined;
     readonly pendingAction?: TeamControlData["action"] | undefined;
     readonly onControl: (action: TeamControlData["action"]) => NoInfer<M>;
   },
 ): View.Content<M> {
-  const automation = teamAutomation(options.team);
+  const automation = optimisticAutomation(teamAutomation(options.team), options.pendingAction);
   const enabled = automation.status !== "disabled";
   const paused = automation.status === "paused-until-fantasy-day-end";
   const busy = options.pendingAction !== undefined || options.team.pending !== undefined;
@@ -286,38 +331,29 @@ export function TeamControlsView<M>(
     options.pendingAction === "resume" ||
     options.team.pending?.action === "pause" ||
     options.team.pending?.action === "resume";
-  const pauseNote = options.showPauseNote === false ? undefined : pauseResumeLabel(automation);
 
-  return Stack(h, {
+  return Inline(h, {
     gap: "sm",
     children: [
-      Inline(h, {
-        gap: "sm",
-        children: [
-          Switch(h, {
-            compact: options.compact,
-            checked: enabled,
-            disabled: busy,
-            name: `Lineup checks for ${options.team.team.name}`,
-            state: switchWorking ? "working" : "idle",
-            onToggle: () => options.onControl(enabled ? "disable" : "enable"),
-            children: "Lineup checks",
-          }),
-          IconButton(h, {
-            disabled: !enabled || busy,
-            label: paused
-              ? "Resume lineup checks"
-              : "Pause lineup checks for the rest of the fantasy day",
-            title: !enabled
-              ? "Turn on lineup checks to pause the rest of the fantasy day."
-              : undefined,
-            state: pauseWorking ? "working" : "idle",
-            onPress: options.onControl(paused ? "resume" : "pause-today"),
-            children: paused ? PlayIcon(h, { size: "md" }) : PauseIcon(h, { size: "md" }),
-          }),
-        ],
+      Switch(h, {
+        compact: options.compact,
+        checked: enabled,
+        disabled: busy,
+        name: `Lineup checks for ${options.team.team.name}`,
+        state: switchWorking ? "working" : "idle",
+        onToggle: () => options.onControl(enabled ? "disable" : "enable"),
+        children: "Lineup checks",
       }),
-      pauseNote !== undefined && Text(h, { type: "meta", tone: "muted", children: pauseNote }),
+      IconButton(h, {
+        disabled: !enabled || busy,
+        label: paused
+          ? "Resume lineup checks"
+          : "Pause lineup checks for the rest of the fantasy day",
+        title: !enabled ? "Turn on lineup checks to pause the rest of the fantasy day." : undefined,
+        state: pauseWorking ? "working" : "idle",
+        onPress: options.onControl(paused ? "resume" : "pause-today"),
+        children: paused ? PlayIcon(h, { size: "md" }) : PauseIcon(h, { size: "md" }),
+      }),
     ],
   });
 }

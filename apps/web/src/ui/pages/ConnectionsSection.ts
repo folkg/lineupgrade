@@ -215,7 +215,10 @@ const ConnectionsSectionBase = Html.component({
     }),
   view: (h, model) => {
     const query = h.queries.connections;
-    const connections = query._tag === "Success" ? query.value : [];
+    const connections =
+      query._tag === "Success"
+        ? query.value.filter((connection) => connection.status !== "disconnected")
+        : [];
     const hasConnection = connections.length > 0;
     const isLoading = query._tag === "Initial";
     const loadFailed = query._tag === "Failure";
@@ -247,23 +250,24 @@ const ConnectionsSectionBase = Html.component({
           tone: "muted",
           children: "Lineupgrade stores the encrypted sign-in session, not your password.",
         }),
-        Inline(h, {
-          gap: "sm",
-          children: hasConnection
-            ? ButtonLink(h, {
-                href: AppRoute.print(
-                  AppRoute.Connections({ search: { connect: defaultProviderKey } }),
-                ),
-                variant: "secondary",
-                children: "Connect another account",
-              })
-            : ButtonLink(h, {
-                href: AppRoute.print(
-                  AppRoute.Connections({ search: { connect: defaultProviderKey } }),
-                ),
-                children: `Connect ${defaultProviderName()}`,
-              }),
-        }),
+        !isLoading &&
+          Inline(h, {
+            gap: "sm",
+            children: hasConnection
+              ? ButtonLink(h, {
+                  href: AppRoute.print(
+                    AppRoute.Connections({ search: { connect: defaultProviderKey } }),
+                  ),
+                  variant: "secondary",
+                  children: "Connect another account",
+                })
+              : ButtonLink(h, {
+                  href: AppRoute.print(
+                    AppRoute.Connections({ search: { connect: defaultProviderKey } }),
+                  ),
+                  children: `Connect ${defaultProviderName()}`,
+                }),
+          }),
         isLoading
           ? LoadingState(h, {
               label: "Loading connections",
@@ -292,6 +296,7 @@ const ConnectionsSectionBase = Html.component({
                     const providerName = providerDisplayName(connection.provider);
 
                     return RuleListItem(h, {
+                      key: connection.id,
                       dense: true,
                       layout: "columns",
                       children: [

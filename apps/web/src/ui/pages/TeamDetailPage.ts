@@ -1,5 +1,6 @@
 import { Command, Component, Router, UiSchema, type View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
+import type { TeamScoringFormat } from "@lineupkeep/backend/connections/FantasyTeam";
 import { Effect, Layer, Schema } from "effect";
 
 import type {
@@ -15,18 +16,25 @@ import {
   cardFormatLabel,
   categoryStat,
   describeTeamQueryError,
+  expectedAutomationStatus,
   formatNumber,
   groupRuns,
   matchupFacts,
   matchupLine,
+  optimisticAutomation,
+  ordinal,
+  pauseResumeLabel,
   runExplanation,
   runStatusLabel,
   seasonFacts,
   type SeasonFactsData,
   showsProvider,
   targetLabel,
+  teamAutomation,
   teamContextLabel,
   teamLastRun,
+  totalCategoryPoints,
+  toTeamOverviewFromCard,
 } from "#ui/pages/teams/teamHelpers.ts";
 import {
   ControlTeamCommand,
@@ -38,7 +46,7 @@ import {
 } from "#ui/pages/teams/teamParts.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
 import { TeamsTag } from "#ui/queries/tags.ts";
-import { TeamOverviewQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
+import { TeamCardsQuery, TeamOverviewQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { ActionBar } from "#ui/shared-ui/ActionBar.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
@@ -52,6 +60,7 @@ import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
+import { BadgeSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
 import { Split } from "#ui/shared-ui/Split.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Table } from "#ui/shared-ui/Table.ts";
@@ -92,6 +101,7 @@ const TeamDetailFeedbackSchema = Schema.Struct({
 
 const TeamDetailModel = Schema.Struct({
   pendingAction: Schema.optional(TeamActionSchema),
+  settlingAction: Schema.optional(TeamActionSchema),
   controlFeedback: Schema.optional(TeamDetailFeedbackSchema),
   noteDraft: Schema.optional(Schema.String),
   noteBaseline: Schema.optional(Schema.String),
@@ -192,12 +202,73 @@ function renderRunActivity<M>(
   });
 }
 
+function renderSeasonOverviewSkeleton<M>(
+  h: Html.H<M>,
+  format: TeamScoringFormat | undefined,
+): View.Content<M> {
+  const formatLabel = cardFormatLabel(format);
+  const title = format === "rotisserie" ? "My categories" : "This week";
+  const points = format === "head_to_head_points" || format === "points" || format === "rotisserie";
+  const period = format !== "rotisserie";
+
+  return Split(h, {
+    aside: Stack(h, {
+      as: "section",
+      gap: "sm",
+      labelledBy: "team-season-title",
+      children: [
+        SectionTitle(h, { id: "team-season-title", children: "Season" }),
+        Stack(h, {
+          gap: "xs",
+          children: [
+            TextSkeleton(h, { type: "body-strong", width: "w-24" }),
+            TextSkeleton(h, { type: "meta", width: "w-28" }),
+            period && TextSkeleton(h, { type: "meta", width: "w-32" }),
+            points && TextSkeleton(h, { type: "meta", width: "w-36" }),
+          ],
+        }),
+      ],
+    }),
+    children: Stack(h, {
+      as: "section",
+      gap: "md",
+      labelledBy: "team-week-title",
+      children: [
+        SectionTitle(h, {
+          id: "team-week-title",
+          action:
+            formatLabel === undefined
+              ? BadgeSkeleton(h)
+              : Badge(h, { tone: "neutral", children: formatLabel }),
+          children: title,
+        }),
+        Stack(h, {
+          gap: "xs",
+          children: [
+            TextSkeleton(h, { type: "body-strong", width: "w-28" }),
+            points && format !== "rotisserie" && TextSkeleton(h, { type: "meta", width: "w-40" }),
+            TextSkeleton(h, { type: "meta", width: "w-48" }),
+          ],
+        }),
+      ],
+    }),
+  });
+}
+
 function renderSeasonOverview<M>(
   h: Html.H<M>,
   overview: TeamOverviewView | undefined,
-  failed: boolean,
+  options: {
+    readonly loading: boolean;
+    readonly failed: boolean;
+    readonly scoringFormat: TeamScoringFormat | undefined;
+    readonly categoryValuesLoading: boolean;
+  },
 ): View.Content<M> {
-  if (overview === undefined || overview.reason !== undefined) {
+  if (overview === undefined) {
+    if (options.loading) {
+      return renderSeasonOverviewSkeleton(h, options.scoringFormat);
+    }
     return Stack(h, {
       as: "section",
       gap: "sm",
@@ -207,9 +278,27 @@ function renderSeasonOverview<M>(
         Text(h, {
           type: "meta",
           tone: "muted",
-          children: failed
+          children: options.failed
             ? "Season facts did not load. Lineup runs still work."
-            : (overview?.reason ?? "Season facts were not published."),
+            : "Season facts were not published.",
+        }),
+      ],
+    });
+  }
+
+  if (overview.reason !== undefined) {
+    return Stack(h, {
+      as: "section",
+      gap: "sm",
+      labelledBy: "team-season-title",
+      children: [
+        SectionTitle(h, { id: "team-season-title", children: "Season" }),
+        Text(h, {
+          type: "meta",
+          tone: "muted",
+          children: options.failed
+            ? "Season facts did not load. Lineup runs still work."
+            : overview.reason,
         }),
       ],
     });
@@ -238,11 +327,25 @@ function renderSeasonOverview<M>(
 
   const facts = seasonFacts(data);
   const matchup = matchupFacts(data);
-  const format = cardFormatLabel(overview.format) ?? overview.league?.scoringLabel;
-  const title = overview.format === "rotisserie" ? "My categories" : "This week";
+  const effectiveFormat = overview.format ?? options.scoringFormat;
+  const format = cardFormatLabel(effectiveFormat) ?? overview.league?.scoringLabel;
+  const title = effectiveFormat === "rotisserie" ? "My categories" : "This week";
   const categoryRows = (overview.categoryPoints ?? []).filter(
     (row) => row.scoring !== "informational",
   );
+  const matchupCategories = (overview.matchup?.categories ?? []).filter(
+    (row) => row.scoring !== "informational",
+  );
+  const totalPoints = totalCategoryPoints(categoryRows);
+  const gamesCaps = overview.league?.gamesCaps;
+  const gamesUsage = overview.gamesUsage;
+
+  const rotoCell = (formatted: string | undefined): View.Content<M> =>
+    formatted !== undefined
+      ? Text(h, { numeric: true, type: "body", children: formatted })
+      : options.categoryValuesLoading
+        ? TextSkeleton(h, { type: "body", width: "w-full" })
+        : Text(h, { numeric: true, type: "body", tone: "muted", children: "–" });
 
   return Split(h, {
     aside: Stack(h, {
@@ -260,8 +363,38 @@ function renderSeasonOverview<M>(
               Text(h, { numeric: true, type: "meta", tone: "muted", children: facts.record }),
             facts.period !== undefined &&
               Text(h, { type: "meta", tone: "muted", children: facts.period.headline }),
+            ...(facts.period?.details ?? []).map((detail) =>
+              Text(h, { type: "meta", tone: "muted", children: detail }),
+            ),
             facts.pointsLine !== undefined &&
               Text(h, { numeric: true, type: "meta", tone: "muted", children: facts.pointsLine }),
+            gamesCaps?.gamesPlayed !== undefined &&
+              Text(h, {
+                numeric: true,
+                type: "meta",
+                tone: "muted",
+                children: `Max games: ${formatNumber(gamesCaps.gamesPlayed)}`,
+              }),
+            gamesCaps?.inningsPitched !== undefined &&
+              Text(h, {
+                numeric: true,
+                type: "meta",
+                tone: "muted",
+                children: `Max innings: ${formatNumber(gamesCaps.inningsPitched)}`,
+              }),
+            gamesUsage?.status === "available" &&
+              gamesUsage.games.length > 0 &&
+              Stack(h, {
+                gap: "2xs",
+                children: gamesUsage.games.map((entry) =>
+                  Text(h, {
+                    numeric: true,
+                    type: "meta",
+                    tone: "muted",
+                    children: `${entry.position}: ${formatNumber(entry.played)} played · ${formatNumber(entry.projected)} proj`,
+                  }),
+                ),
+              }),
           ],
         }),
       ],
@@ -279,17 +412,48 @@ function renderSeasonOverview<M>(
         }),
         matchup !== undefined
           ? Stack(h, {
-              gap: "xs",
+              gap: "md",
               children: [
-                matchup.lead !== undefined && MatchupLeadLine(h, { lead: matchup.lead }),
-                matchup.projected !== undefined &&
-                  Text(h, {
-                    numeric: true,
-                    type: "meta",
-                    tone: "muted",
-                    children: ["Projected ", ScorePair(h, { score: matchup.projected })],
+                Stack(h, {
+                  gap: "xs",
+                  children: [
+                    matchup.lead !== undefined && MatchupLeadLine(h, { lead: matchup.lead }),
+                    matchup.projected !== undefined &&
+                      Text(h, {
+                        numeric: true,
+                        type: "meta",
+                        tone: "muted",
+                        children: ["Projected ", ScorePair(h, { score: matchup.projected })],
+                      }),
+                    Text(h, { type: "meta", tone: "muted", children: matchupLine(matchup) }),
+                  ],
+                }),
+                effectiveFormat === "head_to_head_categories" &&
+                  matchupCategories.length > 0 &&
+                  Table(h, {
+                    label: "Matchup categories",
+                    columns: [
+                      { label: "Category" },
+                      { label: "You", align: "end", width: "w-16" },
+                      { label: "Them", align: "end", width: "w-16" },
+                    ],
+                    rows: matchupCategories.map((row) => [
+                      Text(h, { type: "body", children: row.name }),
+                      Text(h, {
+                        numeric: true,
+                        type: row.result === "win" ? "body-strong" : "body",
+                        tone: row.own === null ? "muted" : "default",
+                        children: row.own === null ? "–" : categoryStat(row.own, row.name),
+                      }),
+                      Text(h, {
+                        numeric: true,
+                        type: row.result === "loss" ? "body-strong" : "body",
+                        tone: row.opponent === null ? "muted" : "default",
+                        children:
+                          row.opponent === null ? "–" : categoryStat(row.opponent, row.name),
+                      }),
+                    ]),
                   }),
-                Text(h, { type: "meta", tone: "muted", children: matchupLine(matchup) }),
               ],
             })
           : categoryRows.length > 0
@@ -297,14 +461,38 @@ function renderSeasonOverview<M>(
                 label: "Category standings",
                 columns: [
                   { label: "Category" },
-                  { label: "Value", align: "end" },
-                  { label: "Points", align: "end" },
+                  { label: "Stat", align: "end", width: "w-16" },
+                  { label: "Place", align: "end", width: "w-14" },
+                  { label: "Pts", align: "end", width: "w-12" },
                 ],
                 rows: categoryRows.map((row) => [
-                  row.name,
-                  row.value === null ? "–" : categoryStat(row.value),
-                  row.total === null ? "–" : formatNumber(row.total),
+                  Text(h, { type: "body", children: row.name }),
+                  rotoCell(row.total === null ? undefined : categoryStat(row.total, row.name)),
+                  rotoCell(row.place === null ? undefined : ordinal(row.place)),
+                  rotoCell(row.value === null ? undefined : formatNumber(row.value)),
                 ]),
+                footer: Inline(h, {
+                  gap: "sm",
+                  justify: "between",
+                  fullWidth: true,
+                  children: [
+                    Text(h, { type: "body-strong", children: "Total points" }),
+                    totalPoints !== undefined
+                      ? Text(h, {
+                          numeric: true,
+                          type: "body-strong",
+                          children: formatNumber(totalPoints),
+                        })
+                      : options.categoryValuesLoading
+                        ? TextSkeleton(h, { type: "body-strong", width: "w-12" })
+                        : Text(h, {
+                            numeric: true,
+                            type: "body-strong",
+                            tone: "muted",
+                            children: "–",
+                          }),
+                  ],
+                }),
               })
             : Text(h, {
                 type: "meta",
@@ -336,6 +524,10 @@ const TeamDetailContentBase = Html.component({
       query: TeamsQuery,
       args: () => ({}),
     },
+    cards: {
+      query: TeamCardsQuery,
+      args: () => ({}),
+    },
     overview: {
       query: TeamOverviewQuery,
       args: ({ props: routeProps }) => ({ team: routeProps.teamId }),
@@ -346,7 +538,11 @@ const TeamDetailContentBase = Html.component({
   update: ($, message) =>
     TeamDetailMessage.match(message, {
       Control: ({ action }) =>
-        $.evolve({ pendingAction: action, controlFeedback: undefined }).run(
+        $.evolve({
+          pendingAction: action,
+          settlingAction: undefined,
+          controlFeedback: undefined,
+        }).run(
           ControlTeamCommand.make({ team: $.props.teamId, action }).pipe(
             Command.match({
               onSuccess: () => TeamDetailMessage.ControlSucceeded(),
@@ -360,10 +556,15 @@ const TeamDetailContentBase = Html.component({
             }),
           ),
         ),
-      ControlSucceeded: () => $.evolve({ pendingAction: undefined }),
+      ControlSucceeded: () =>
+        $.evolve({
+          pendingAction: undefined,
+          settlingAction: $.model.pendingAction,
+        }),
       ControlFailed: ({ message: errorMessage, needsSignIn }) =>
         $.evolve({
           pendingAction: undefined,
+          settlingAction: undefined,
           controlFeedback: { type: "attention", message: errorMessage, needsSignIn },
         }),
       NoteChanged: ({ value, baseline }) =>
@@ -445,13 +646,45 @@ const TeamDetailContentBase = Html.component({
     }),
   view: (h, model) => {
     const teamsQuery = h.queries.teams;
+    const cardsQuery = h.queries.cards;
     const overviewQuery = h.queries.overview;
     const teams = teamsQuery._tag === "Success" ? teamsQuery.value : [];
+    const cards = cardsQuery._tag === "Success" ? cardsQuery.value : [];
     const team: TeamSummaryView | undefined = teams.find((item) => item.team.id === h.props.teamId);
+    const cachedCard = cards.find((card) => card.summary.team.id === h.props.teamId);
     const isLoading = teamsQuery._tag === "Initial";
     const showProvider = showsProvider(teams);
-    const overview = overviewQuery._tag === "Success" ? overviewQuery.value : undefined;
-    const overviewFailed = overviewQuery._tag === "Failure";
+    const fetchedOverview = overviewQuery._tag === "Success" ? overviewQuery.value : undefined;
+    const overview =
+      cachedCard !== undefined
+        ? toTeamOverviewFromCard(cachedCard, fetchedOverview)
+        : fetchedOverview;
+    const overviewLoading =
+      overview === undefined && (overviewQuery._tag === "Initial" || cardsQuery._tag === "Initial");
+    const overviewFailed = overview === undefined && overviewQuery._tag === "Failure";
+    const categoryValuesLoading =
+      overviewQuery._tag === "Initial" &&
+      (overview?.format === "rotisserie" || team?.team.scoringFormat === "rotisserie");
+
+    const settlingAction =
+      team !== undefined &&
+      model.settlingAction !== undefined &&
+      team.team.automation.status !== expectedAutomationStatus(model.settlingAction)
+        ? model.settlingAction
+        : undefined;
+    const optimisticAction = model.pendingAction ?? settlingAction;
+    const displayTeam =
+      team === undefined || optimisticAction === undefined
+        ? team
+        : {
+            ...team,
+            team: {
+              ...team.team,
+              automation: optimisticAutomation(team.team.automation, optimisticAction),
+            },
+          };
+    const pauseNote =
+      displayTeam === undefined ? undefined : pauseResumeLabel(teamAutomation(displayTeam));
 
     const toFeedback = (
       stored: typeof TeamDetailFeedbackSchema.Type | undefined,
@@ -513,23 +746,35 @@ const TeamDetailContentBase = Html.component({
                             TeamAttention(h, { team }),
                           ],
                         }),
-                        Inline(h, {
-                          gap: "md",
-                          justify: "between",
-                          fullWidth: true,
+                        Stack(h, {
+                          gap: "2xs",
                           children: [
-                            TeamProviderLink(h, { team: team.team, showProvider }),
-                            TeamControlsView(h, {
-                              team,
-                              pendingAction: model.pendingAction,
-                              onControl: (action) => TeamDetailMessage.Control({ action }),
+                            Inline(h, {
+                              gap: "md",
+                              justify: "between",
+                              fullWidth: true,
+                              children: [
+                                TeamProviderLink(h, { team: team.team, showProvider }),
+                                TeamControlsView(h, {
+                                  team: displayTeam ?? team,
+                                  pendingAction: model.pendingAction,
+                                  onControl: (action) => TeamDetailMessage.Control({ action }),
+                                }),
+                              ],
                             }),
+                            pauseNote !== undefined &&
+                              Text(h, { type: "meta", tone: "muted", children: pauseNote }),
                           ],
                         }),
                         ActionFeedback(h, { feedback: toFeedback(model.controlFeedback) }),
                       ],
                     }),
-                    renderSeasonOverview(h, overview, overviewFailed),
+                    renderSeasonOverview(h, overview, {
+                      loading: overviewLoading,
+                      failed: overviewFailed,
+                      scoringFormat: team.team.scoringFormat,
+                      categoryValuesLoading,
+                    }),
                     Stack(h, {
                       as: "section",
                       gap: "sm",
@@ -635,6 +880,7 @@ const TeamDetailContent = TeamDetailContentBase.pipe(
   Component.provide(
     Layer.mergeAll(
       TeamsQuery.layer,
+      TeamCardsQuery.layer,
       TeamOverviewQuery.layer,
       ControlTeamCommand.layer,
       SaveTeamNoteCommand.layer,

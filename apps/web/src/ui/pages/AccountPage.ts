@@ -523,6 +523,7 @@ const AccountContentBase = Html.component({
                         : RuleList(h, {
                             children: sessions.map((session) =>
                               RuleListItem(h, {
+                                key: session.id,
                                 children: [
                                   Inline(h, {
                                     gap: "sm",

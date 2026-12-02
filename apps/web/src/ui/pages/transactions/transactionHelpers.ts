@@ -1,3 +1,4 @@
+import { leagueDisplayName, sportDisplayName } from "#contracts/connections/teamVocabulary.ts";
 import type {
   TransactionMoveDayView,
   TransactionMovePlayerView,
@@ -5,6 +6,7 @@ import type {
   TransactionPlanGroupView,
 } from "#contracts/connections/transactionContract.ts";
 import type { AppQueryError } from "#ui/queries/schema.ts";
+import { formatCalendarDate, formatDateTime } from "#ui/shared-ui/formatTime.ts";
 
 function playerNames(players: ReadonlyArray<TransactionMovePlayerView>): string | undefined {
   const names = players.map((player) => player.name ?? "this player");
@@ -261,6 +263,124 @@ export function moveOutcomeLabel(move: TransactionMoveView): string {
     case "open_confirmed":
       return "Confirmed";
   }
+}
+
+export type TransactionOutcomeIconName =
+  | "check"
+  | "clock-check"
+  | "badge-check"
+  | "circle-slash"
+  | "iteration-ccw"
+  | "rotate-cw"
+  | "hourglass"
+  | "send-horizontal"
+  | "x"
+  | "skip-forward"
+  | "circle-question"
+  | "ban";
+
+export function moveOutcome(move: TransactionMoveView): {
+  readonly icon: TransactionOutcomeIconName;
+  readonly tone: "action" | "danger" | "muted";
+  readonly label: string;
+} {
+  switch (move.status) {
+    case "ran_immediately":
+      return { icon: "check", tone: "action", label: "Ran immediately" };
+    case "ran_on_schedule":
+      return { icon: "clock-check", tone: "action", label: "Ran on schedule" };
+    case "claim_won":
+      return { icon: "badge-check", tone: "action", label: "Claim won" };
+    case "claim_lost":
+      return { icon: "circle-slash", tone: "muted", label: "Claim lost" };
+    case "claim_lost_fallback_ran":
+      return { icon: "iteration-ccw", tone: "action", label: "Claim lost, fallback ran" };
+    case "claim_lost_retrying":
+      return { icon: "rotate-cw", tone: "muted", label: "Claim lost, retrying" };
+    case "claim_waiting":
+      return { icon: "hourglass", tone: "muted", label: "With the league" };
+    case "offer_sent":
+      return { icon: "send-horizontal", tone: "muted", label: "Offer sent" };
+    case "failed":
+      return { icon: "x", tone: "danger", label: "Failed" };
+    case "all_choices_failed":
+      return { icon: "x", tone: "danger", label: "All choices failed" };
+    case "skipped":
+      return { icon: "skip-forward", tone: "muted", label: "Skipped" };
+    case "unknown":
+    case "fallback_unknown":
+      return { icon: "circle-question", tone: "muted", label: "Unknown outcome" };
+    case "discarded":
+      return { icon: "ban", tone: "muted", label: "Discarded" };
+    case "open_confirmed":
+    case "open_now":
+    case "open_saved":
+    case "open_undecided":
+      return { icon: "circle-slash", tone: "muted", label: moveOutcomeLabel(move) };
+  }
+}
+
+export function earlierTeamLine(move: TransactionMoveView): string {
+  return `${move.team.name} · ${leagueDisplayName(move.team.league)} · ${sportDisplayName(move.team.sport)}`;
+}
+
+export function isSettledMoveStatus(status: TransactionMoveView["status"]): boolean {
+  return (
+    status === "ran_immediately" ||
+    status === "ran_on_schedule" ||
+    status === "claim_won" ||
+    status === "claim_lost_fallback_ran"
+  );
+}
+
+export function originalClaimLine(move: TransactionMoveView): string | undefined {
+  if (move.status !== "claim_lost_fallback_ran") {
+    return undefined;
+  }
+  const claimed = move.adds[0]?.name;
+  return claimed === undefined ? undefined : `The claim for ${claimed} did not run.`;
+}
+
+export function submittedLine(move: TransactionMoveView): string | undefined {
+  const confirmation = move.confirmation;
+  if (confirmation === undefined) {
+    return undefined;
+  }
+  const confirmedAt = formatDateTime(confirmation.at);
+  if (move.status === "ran_on_schedule" && move.runAt !== undefined) {
+    return `Scheduled on ${confirmedAt} to run ${formatDateTime(move.runAt)}.`;
+  }
+  return `You submitted this on ${confirmedAt}.`;
+}
+
+export function timingLine(move: TransactionMoveView): string | undefined {
+  if (!isSettledMoveStatus(move.status) || move.effectiveDate === undefined) {
+    return undefined;
+  }
+  return `Took effect ${formatCalendarDate(move.effectiveDate)}.`;
+}
+
+export function resultDetailLine(move: TransactionMoveView): string | undefined {
+  if (isSettledMoveStatus(move.status)) {
+    return undefined;
+  }
+  return move.resultDetail;
+}
+
+export function resultTimeLine(move: TransactionMoveView): string | undefined {
+  if (isSettledMoveStatus(move.status) || move.resultAt === undefined) {
+    return undefined;
+  }
+  return `${moveOutcome(move).label} · ${formatDateTime(move.resultAt)}.`;
+}
+
+export function nextCalendarDay(today: string | undefined): string {
+  const base =
+    today !== undefined && /^\d{4}-\d{2}-\d{2}$/u.test(today)
+      ? new Date(`${today}T12:00:00Z`)
+      : new Date();
+  base.setUTCDate(base.getUTCDate() + 1);
+  return base.toISOString().slice(0, 10);
 }
 
 export function describeTransactionQueryError(error: AppQueryError): {

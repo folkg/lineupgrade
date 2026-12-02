@@ -4,6 +4,8 @@ import { providerDisplayName } from "#contracts/connections/providerLabels.ts";
 import type {
   LineupRunView,
   TeamAutomationView,
+  TeamCardView,
+  TeamControlData,
   TeamOverviewView,
   TeamSummaryView,
   TeamView,
@@ -308,7 +310,7 @@ export function cardFormatLabel(format: string | undefined): string | undefined 
   }
 }
 
-function ordinal(value: number): string {
+export function ordinal(value: number): string {
   const mod100 = value % 100;
   if (mod100 >= 11 && mod100 <= 13) {
     return `${String(value)}th`;
@@ -329,7 +331,22 @@ export function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value);
 }
 
-export function categoryStat(value: number): string {
+const THREE_DECIMAL_CATEGORY = /\b(save\s*percentage|sv%|batting\s*avg|avg|obp|slg)\b/i;
+const TWO_DECIMAL_CATEGORY = /\b(goals\s*against\s*average|gaa|era|whip)\b/i;
+
+export function categoryStat(value: number, name?: string): string {
+  if (name !== undefined && THREE_DECIMAL_CATEGORY.test(name)) {
+    return new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3,
+    }).format(value);
+  }
+  if (name !== undefined && TWO_DECIMAL_CATEGORY.test(name)) {
+    return new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
   if (Number.isInteger(value)) {
     return formatNumber(value);
   }
@@ -337,6 +354,138 @@ export function categoryStat(value: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 3,
   }).format(value);
+}
+
+export function totalCategoryPoints(
+  rows: ReadonlyArray<{
+    readonly value: number | null;
+    readonly scoring: "informational" | undefined;
+  }>,
+): number | undefined {
+  let total = 0;
+  let seen = false;
+  for (const row of rows) {
+    if (row.scoring === "informational" || row.value === null) {
+      continue;
+    }
+    total += row.value;
+    seen = true;
+  }
+  return seen ? total : undefined;
+}
+
+export function expectedAutomationStatus(
+  action: TeamControlData["action"],
+): TeamAutomationView["status"] {
+  switch (action) {
+    case "enable":
+    case "resume":
+      return "enabled";
+    case "disable":
+      return "disabled";
+    case "pause-today":
+      return "paused-until-fantasy-day-end";
+  }
+}
+
+export function optimisticAutomation(
+  current: TeamAutomationView,
+  action: TeamControlData["action"] | undefined,
+): TeamAutomationView {
+  if (action === undefined) {
+    return current;
+  }
+  switch (action) {
+    case "enable":
+    case "resume":
+      return { status: "enabled", changedAt: current.changedAt };
+    case "disable":
+      return { status: "disabled", changedAt: current.changedAt };
+    case "pause-today":
+      return {
+        status: "paused-until-fantasy-day-end",
+        changedAt: current.changedAt,
+        ...(current.status === "paused-until-fantasy-day-end" && current.resumesAt !== undefined
+          ? { resumesAt: current.resumesAt }
+          : {}),
+      };
+  }
+}
+
+export function toTeamOverviewFromCard(
+  card: TeamCardView,
+  overview?: Pick<TeamOverviewView, "categoryPoints" | "gamesUsage">,
+): TeamOverviewView {
+  const season = card.season;
+  if (season === undefined) {
+    return { reason: card.reason ?? "Season facts were not published." };
+  }
+  const standing = season.standing;
+  const league =
+    season.teamCount === undefined
+      ? undefined
+      : {
+          teamCount: season.teamCount,
+          scoringType: season.scoringType,
+          ...(season.scoringLabel === undefined ? {} : { scoringLabel: season.scoringLabel }),
+          ...(season.weeklyDeadline === undefined ? {} : { weeklyDeadline: season.weeklyDeadline }),
+          ...(season.startDate === undefined ? {} : { startDate: season.startDate }),
+          ...(season.endDate === undefined ? {} : { endDate: season.endDate }),
+          gamesCaps: {
+            ...(season.maxGamesPlayed === undefined ? {} : { gamesPlayed: season.maxGamesPlayed }),
+            ...(season.maxInningsPitched === undefined
+              ? {}
+              : { inningsPitched: season.maxInningsPitched }),
+          },
+        };
+  return {
+    ...(card.reason === undefined ? {} : { reason: card.reason }),
+    ...(season.seasonOver === undefined ? {} : { seasonOver: season.seasonOver }),
+    format: season.format,
+    ...(league === undefined
+      ? { leagueReason: "League settings were not published." }
+      : { league }),
+    ...(season.currentWeek === undefined &&
+    season.endWeek === undefined &&
+    season.endDate === undefined &&
+    season.usesPlayoffs === undefined &&
+    season.playoffStartWeek === undefined
+      ? {}
+      : {
+          seasonProgress: {
+            ...(season.currentWeek === undefined ? {} : { currentPeriod: season.currentWeek }),
+            ...(season.endWeek === undefined ? {} : { lastPeriod: season.endWeek }),
+            ...(season.usesPlayoffs === undefined ? {} : { usesPlayoffs: season.usesPlayoffs }),
+            ...(season.playoffStartWeek === undefined
+              ? {}
+              : { playoffStartWeek: season.playoffStartWeek }),
+            ...(season.endDate === undefined ? {} : { endDate: season.endDate }),
+          },
+        }),
+    ...(standing === undefined
+      ? { standingReason: "Standings were not published." }
+      : {
+          standing: {
+            rank: standing.rank,
+            points: standing.points,
+            pointsFor: standing.pointsFor,
+            pointsAgainst: standing.pointsAgainst,
+            pointsBack: standing.pointsBack,
+          },
+        }),
+    ...(standing?.record === undefined
+      ? { recordReason: "Record not published." }
+      : { record: standing.record }),
+    ...(season.matchup === undefined
+      ? { matchupReason: "Matchup was not published." }
+      : { matchup: season.matchup }),
+    ...(overview?.categoryPoints !== undefined && overview.categoryPoints.length > 0
+      ? { categoryPoints: overview.categoryPoints }
+      : season.categoryPoints === undefined
+        ? { categoryReason: "Season category points were not published." }
+        : { categoryPoints: season.categoryPoints }),
+    ...(overview?.gamesUsage === undefined ? {} : { gamesUsage: overview.gamesUsage }),
+  };
 }
 
 export function scoreText(value: number | null): string {

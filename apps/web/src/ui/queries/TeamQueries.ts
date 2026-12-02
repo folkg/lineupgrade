@@ -44,6 +44,7 @@ export class TeamOverviewQuery extends Query.Service<TeamOverviewQuery>()(
     success: jsonView<TeamOverviewView>(),
     error: AppQueryError,
     staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
     tags: [TeamsTag, SessionTag],
   },
 ) {
@@ -64,6 +65,7 @@ export class LineupRunQuery extends Query.Service<LineupRunQuery>()("teams/Lineu
   success: jsonView<LineupRunData>(),
   error: AppQueryError,
   staleTime: "30 seconds",
+  idleTimeToLive: "1 day",
   tags: [TeamsTag, SessionTag],
 }) {
   static readonly layer = this.toLayer(

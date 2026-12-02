@@ -7,8 +7,10 @@ import {
   allTeamsIdle,
   cardFormatLabel,
   describeTeamQueryError,
+  expectedAutomationStatus,
   lastCheckStatus,
   nextCheckStatus,
+  optimisticAutomation,
   showsProvider,
   teamContextLabel,
   teamLastRun,
@@ -65,6 +67,8 @@ const TeamsPageModel = Schema.Struct({
   refreshState: Schema.Literals(["idle", "working", "done"]),
   pendingControlTeamId: Schema.optional(Schema.String),
   pendingControlAction: Schema.optional(TeamActionSchema),
+  settlingControlTeamId: Schema.optional(Schema.String),
+  settlingControlAction: Schema.optional(TeamActionSchema),
   feedback: Schema.optional(TeamsPageFeedbackSchema),
 });
 
@@ -130,6 +134,8 @@ const TeamsPageBase = Html.component({
         $.evolve({
           pendingControlTeamId: team,
           pendingControlAction: action,
+          settlingControlTeamId: undefined,
+          settlingControlAction: undefined,
           feedback: undefined,
         }).run(
           ControlTeamCommand.make({ team, action }).pipe(
@@ -149,11 +155,15 @@ const TeamsPageBase = Html.component({
         $.evolve({
           pendingControlTeamId: undefined,
           pendingControlAction: undefined,
+          settlingControlTeamId: $.model.pendingControlTeamId,
+          settlingControlAction: $.model.pendingControlAction,
         }),
       ControlFailed: ({ message: errorMessage, needsSignIn }) =>
         $.evolve({
           pendingControlTeamId: undefined,
           pendingControlAction: undefined,
+          settlingControlTeamId: undefined,
+          settlingControlAction: undefined,
           feedback: { type: "attention", message: errorMessage, needsSignIn },
         }),
       GoToSignIn: () =>
@@ -212,7 +222,9 @@ const TeamsPageBase = Html.component({
                     id: "teams-list-title",
                     action: IconButton(h, {
                       confirmed: true,
-                      disabled: teams.some((team) => team.pending !== undefined),
+                      disabled:
+                        model.pendingControlTeamId !== undefined ||
+                        teams.some((team) => team.pending !== undefined),
                       label: "Refresh teams",
                       state: model.refreshState,
                       onPress: TeamsPageMessage.RefreshTeams(),
@@ -277,7 +289,32 @@ const TeamsPageBase = Html.component({
                                   ? cardFormatLabel(team.team.scoringFormat)
                                   : (cardFormatLabel(season.format) ?? season.scoringLabel);
                               const nameId = `team-card-${team.team.id}`;
-                              const next = nextCheckStatus(team, now);
+                              const pendingAction =
+                                model.pendingControlTeamId === team.team.id
+                                  ? model.pendingControlAction
+                                  : undefined;
+                              const settlingAction =
+                                model.settlingControlTeamId === team.team.id &&
+                                model.settlingControlAction !== undefined &&
+                                team.team.automation.status !==
+                                  expectedAutomationStatus(model.settlingControlAction)
+                                  ? model.settlingControlAction
+                                  : undefined;
+                              const optimisticAction = pendingAction ?? settlingAction;
+                              const displayTeam =
+                                optimisticAction === undefined
+                                  ? team
+                                  : {
+                                      ...team,
+                                      team: {
+                                        ...team.team,
+                                        automation: optimisticAutomation(
+                                          team.team.automation,
+                                          optimisticAction,
+                                        ),
+                                      },
+                                    };
+                              const next = nextCheckStatus(displayTeam, now);
                               const last = lastCheckStatus(teamLastRun(team), now);
 
                               return Card(h, {
@@ -298,12 +335,8 @@ const TeamsPageBase = Html.component({
                                     TeamProviderLink(h, { team: team.team, showProvider }),
                                     TeamControlsView(h, {
                                       compact: true,
-                                      showPauseNote: false,
-                                      team,
-                                      pendingAction:
-                                        model.pendingControlTeamId === team.team.id
-                                          ? model.pendingControlAction
-                                          : undefined,
+                                      team: displayTeam,
+                                      pendingAction,
                                       onControl: (action) =>
                                         TeamsPageMessage.ControlTeam({
                                           team: team.team.id,

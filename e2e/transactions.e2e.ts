@@ -89,7 +89,7 @@ test("proposes a move into one team queue and runs it from the transactions page
   await captureCheckpoint(page, info, "teams-list-dark");
   await page.evaluate(() => document.documentElement.classList.remove("dark"));
 
-  await page.goto("/transactions");
+  await page.goto("/transactions", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await expect(page.getByText(/^1 open move · /u)).toBeVisible();
@@ -188,7 +188,7 @@ test("discards a move today and keeps it out of earlier", async ({ page, service
   });
   expect(proposed.isError).toBe(false);
 
-  await page.goto("/transactions");
+  await page.goto("/transactions", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   const move = page.getByText("Drop Riverside Receiver", { exact: true });
   await expect(move).toBeVisible();
@@ -253,7 +253,7 @@ test("names a refused move without storing it or returning an identifier", async
   expect(body.refused).toHaveLength(1);
   expect(body.refused[0]?.code).toBe("reference_invalid");
 
-  await page.goto("/transactions");
+  await page.goto("/transactions", { waitUntil: "networkidle" });
   await expect(page.getByText(/^0 open moves · /u)).toBeVisible();
 });
 

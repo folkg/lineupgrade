@@ -23,6 +23,7 @@ export class TransactionCountsQuery extends Query.Service<TransactionCountsQuery
     success: jsonView<TransactionMoveCountsData>(),
     error: AppQueryError,
     staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
     tags: [TransactionsTag, SessionTag],
   },
 ) {
@@ -44,6 +45,7 @@ export class TransactionTimelineQuery extends Query.InfiniteService<TransactionT
     cursor: TransactionCursor,
     next: (lastPage) => Option.fromNullishOr(lastPage.page.next),
     staleTime: "0 seconds",
+    idleTimeToLive: "1 day",
     tags: [TransactionsTag, SessionTag],
   },
 ) {
@@ -77,6 +79,7 @@ export class TransactionMovesQuery extends Query.InfiniteService<TransactionMove
     cursor: TransactionCursor,
     next: (lastPage) => Option.fromNullishOr(lastPage.page.next),
     staleTime: "0 seconds",
+    idleTimeToLive: "1 day",
     tags: [TransactionsTag, SessionTag],
   },
 ) {
@@ -106,6 +109,7 @@ export class TransactionPlanQuery extends Query.Service<TransactionPlanQuery>()(
     success: jsonView<TransactionPlanData>(),
     error: AppQueryError,
     staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
     tags: [TransactionsTag, SessionTag],
   },
 ) {

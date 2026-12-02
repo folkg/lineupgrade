@@ -36,6 +36,7 @@ export class SignInSessionsQuery extends Query.Service<SignInSessionsQuery>()(
     success: jsonView<SignInSessionListData>(),
     error: AppQueryError,
     staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
     tags: [SignInSessionsTag, SessionTag],
   },
 ) {
