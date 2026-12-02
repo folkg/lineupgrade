@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { ConfigProvider, Effect, Layer, Schema, Array as EffectArray } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 

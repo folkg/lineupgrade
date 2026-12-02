@@ -2,11 +2,21 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, beforeEach, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import { and, eq } from "drizzle-orm";
-import { Array, Config, Deferred, Effect, Fiber, Layer, Option, Redacted, Schema } from "effect";
-import { DateTime } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  Array,
+  Config,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+  DateTime,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";

@@ -1,5 +1,4 @@
-import { Context, Effect } from "effect";
-import { Array as EffectArray } from "effect";
+import { Context, Effect, Array as EffectArray } from "effect";
 
 import { ProviderUnregistered } from "./Provider.ts";
 import type { Provider, ProviderCapabilities } from "./Provider.ts";

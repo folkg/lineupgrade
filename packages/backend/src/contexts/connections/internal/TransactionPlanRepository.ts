@@ -18,8 +18,16 @@ import {
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { Array, Context, DateTime, Effect, Layer, Option, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import {
+  Array,
+  Context,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Array as EffectArray,
+} from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { UserId } from "#contexts/auth/User.ts";
@@ -229,17 +237,16 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
                   })),
                 )
                 .returning();
-              const claims = EffectArray.flatMap(ids, ({ move, id }) => {
-                const flatMapped1 = EffectArray.map(move.claims, (claim) => ({
+              const claims = EffectArray.flatMap(ids, ({ move, id }) =>
+                EffectArray.map(move.claims, (claim) => ({
                   userId: input.userId,
                   teamId: input.team,
                   claimKind: claim.kind,
                   claimKey: claim.key,
                   moveId: id,
                   createdAt: at,
-                }));
-                return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-              });
+                })),
+              );
               if (claims.length > 0) {
                 yield* tx.insert(transactionMoveClaims).values(claims);
               }

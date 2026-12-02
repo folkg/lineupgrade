@@ -1,5 +1,4 @@
-import { Array, DateTime, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, DateTime, Effect, Layer, Schema, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import type { TeamId } from "#contexts/connections/FantasyTeam.ts";
@@ -24,9 +23,6 @@ import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption
 import { loadTeamContext, ownerNoteOf, providerIdentity } from "./QueryContext.ts";
 import { QueryRepository } from "./QueryRepository.ts";
 import { QueryTokens } from "./QueryTokens.ts";
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
 
 export const TransactionOffersLive = Layer.effect(
   TransactionOffers,
@@ -186,10 +182,9 @@ function pendingTradeOffers(input: {
     const trades = EffectArray.filter(input.trades, (trade) =>
       tradePartiesTeam(trade, input.teamKey),
     );
-    const playerKeys = EffectArray.flatMap(trades, (trade) => {
-      const flatMapped1 = EffectArray.map(trade.players, (player) => player.providerPlayerKey);
-      return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-    });
+    const playerKeys = EffectArray.flatMap(trades, (trade) =>
+      EffectArray.map(trade.players, (player) => player.providerPlayerKey),
+    );
     const teamKeys = [...teamKeysOf(trades)];
     const playerRefs = yield* input.tokens.sealPlayerRefs({
       userId: input.userId,

@@ -1,5 +1,4 @@
-import { Config, Context, Effect, Layer, Redacted, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Config, Context, Effect, Layer, Redacted, Schema, Array as EffectArray } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import type { UserId } from "#contexts/auth/User.ts";

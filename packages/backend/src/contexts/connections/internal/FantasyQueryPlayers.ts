@@ -1,5 +1,4 @@
-import { Array as EffectArray, DateTime, Effect } from "effect";
-import { Option as EffectOption } from "effect";
+import { Array as EffectArray, DateTime, Effect, Option as EffectOption } from "effect";
 
 import type { FantasySport } from "#contexts/connections/FantasyTeam.ts";
 import type { ProfessionalGame } from "#contexts/connections/ProfessionalGame.ts";

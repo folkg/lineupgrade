@@ -1,6 +1,5 @@
 import { lte } from "drizzle-orm";
-import { Array, Context, DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import { AccountRetentionPersistenceFailed } from "#contexts/auth/AccountRetention.ts";
 import { anyOf } from "#database/dbUtilities.ts";

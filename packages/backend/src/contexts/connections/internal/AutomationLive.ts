@@ -1,5 +1,4 @@
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import { Automation, AutomationFailed } from "#contexts/connections/Automation.ts";

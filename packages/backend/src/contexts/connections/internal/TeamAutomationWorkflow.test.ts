@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Arbitrary, DateTime, Effect, Schema, Array as EffectArray } from "effect";
 
 import * as MachineTest from "#utilities/machineTest.ts";
 

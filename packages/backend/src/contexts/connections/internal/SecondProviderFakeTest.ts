@@ -1,5 +1,4 @@
-import { DateTime, Effect } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Array as EffectArray } from "effect";
 
 import { fantasyDayLabel } from "#contexts/connections/FantasyDay.ts";
 import { ProviderOperationUnsupported } from "#contexts/connections/Provider.ts";

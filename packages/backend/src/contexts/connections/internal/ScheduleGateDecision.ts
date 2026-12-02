@@ -1,5 +1,4 @@
-import { DateTime } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Array as EffectArray } from "effect";
 
 import type { LineupRun } from "#contexts/connections/LineupRun.ts";
 import type { ProfessionalGame } from "#contexts/connections/ProfessionalGame.ts";

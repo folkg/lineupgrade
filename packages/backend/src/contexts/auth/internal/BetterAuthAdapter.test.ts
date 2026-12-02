@@ -14,10 +14,10 @@ import {
   Option,
   Schema,
   Tracer,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
 } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
 import { vi } from "vitest";
 
 import type { AccessTokenResolution, AuthServiceShape } from "#contexts/auth/Auth.ts";
@@ -47,10 +47,6 @@ import { oauthClient, oauthRefreshToken, jwks } from "./OAuthTables.ts";
 import { SignInCodeQuotaRepository } from "./SignInCodeQuotaRepository.ts";
 import { SignInSessionRepository } from "./SignInSessionRepository.ts";
 import { SignInSessionsLive } from "./SignInSessionsLive.ts";
-
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
 
 const databaseTestTimeout = 30_000;
 
@@ -1179,10 +1175,10 @@ it.effect(
       );
       assert.strictEqual(metadataSpan?.attributes.get("http.response.status_code"), 200);
       const exported = EffectArray.join(
-        EffectArray.flatMap(spans, (span) => {
-          const flatMapped1 = [span.name, ...EffectArray.map([...span.attributes].flat(), String)];
-          return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-        }),
+        EffectArray.flatMap(spans, (span) => [
+          span.name,
+          ...EffectArray.map([...span.attributes].flat(), String),
+        ]),
         "\n",
       );
       assert.notInclude(exported, "oauth@example.test");
@@ -1495,13 +1491,10 @@ it.effect(
       assert.strictEqual(presentedAgain.attributes.get("oauth.outcome"), "replayed");
 
       const exported = EffectArray.join(
-        EffectArray.flatMap([...first.spans, ...retry.spans], (candidate) => {
-          const flatMapped2 = [
-            candidate.name,
-            ...EffectArray.map([...candidate.attributes].flat(), String),
-          ];
-          return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-        }),
+        EffectArray.flatMap([...first.spans, ...retry.spans], (candidate) => [
+          candidate.name,
+          ...EffectArray.map([...candidate.attributes].flat(), String),
+        ]),
         "\n",
       );
       assert.notInclude(exported, grant.refreshToken);
@@ -1649,13 +1642,10 @@ it.effect(
       assert.strictEqual(span.attributes.get("oauth.refresh_token.expired"), false);
       assert.strictEqual(span.attributes.get("oauth.outcome"), "refused");
       const exported = EffectArray.join(
-        EffectArray.flatMap(spans, (candidate) => {
-          const flatMapped3 = [
-            candidate.name,
-            ...EffectArray.map([...candidate.attributes].flat(), String),
-          ];
-          return arrayValueIsArray(flatMapped3) ? flatMapped3 : [flatMapped3];
-        }),
+        EffectArray.flatMap(spans, (candidate) => [
+          candidate.name,
+          ...EffectArray.map([...candidate.attributes].flat(), String),
+        ]),
         "\n",
       );
       assert.notInclude(exported, grant.refreshToken);

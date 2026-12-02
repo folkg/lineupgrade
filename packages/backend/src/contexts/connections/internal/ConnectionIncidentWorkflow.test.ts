@@ -1,7 +1,14 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Schema, SchemaParser } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption, Order as EffectOrder } from "effect";
+import {
+  Arbitrary,
+  DateTime,
+  Effect,
+  Schema,
+  SchemaParser,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+} from "effect";
 
 import { plan, snapshotOf } from "#utilities/machine.ts";
 import * as MachineTest from "#utilities/machineTest.ts";

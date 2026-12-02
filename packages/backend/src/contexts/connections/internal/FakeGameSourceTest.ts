@@ -1,5 +1,4 @@
-import { Context, DateTime, Effect, Layer, Ref } from "effect";
-import { Array as EffectArray } from "effect";
+import { Context, DateTime, Effect, Layer, Ref, Array as EffectArray } from "effect";
 
 import type { GameSourceGame, GameSourceShape } from "#contexts/connections/GameSource.ts";
 import {

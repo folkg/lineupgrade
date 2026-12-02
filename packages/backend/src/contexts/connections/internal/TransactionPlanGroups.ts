@@ -1,5 +1,4 @@
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import { Array as EffectArray, Option as EffectOption } from "effect";
 
 import type {
   TransactionPlanGroupAction,
@@ -74,12 +73,9 @@ function groupReadOf(
   members: ReadonlyArray<TransactionPlanGroupMember>,
   steps: ReadonlyMap<TransactionMoveId, ReadonlyArray<StoredMoveStep>>,
 ): TransactionPlanGroupRead {
-  const actions = EffectArray.flatMap(members, (member) => {
-    const flatMapped1 = EffectArray.map(steps.get(member.move.id) ?? [], (step) =>
-      actionOf(member.move, step),
-    );
-    return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-  });
+  const actions = EffectArray.flatMap(members, (member) =>
+    EffectArray.map(steps.get(member.move.id) ?? [], (step) => actionOf(member.move, step)),
+  );
   const failed = EffectOption.getOrUndefined(
     EffectArray.findFirst(
       actions,
@@ -211,14 +207,13 @@ function blockedDetail(input: {
 }
 
 function failedDetail(members: ReadonlyArray<TransactionPlanGroupMember>): string {
-  const attempted = EffectArray.flatMap(members, (member) => {
-    const flatMapped2 = EffectArray.map(
+  const attempted = EffectArray.flatMap(members, (member) =>
+    EffectArray.map(
       member.move.attempts,
       (attempt) =>
         `${attempt.kind === "claim" ? "Claim" : "Fallback"} ${attempt.player.name ?? attempt.player.key}: ${attempt.reason}`,
-    );
-    return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-  });
+    ),
+  );
   return sentence(
     "This group ended failed.",
     "All choices failed.",

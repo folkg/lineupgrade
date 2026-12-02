@@ -10,8 +10,8 @@ import {
   Schema,
   Stream,
   Tracer,
+  Array as EffectArray,
 } from "effect";
-import { Array as EffectArray } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 import { HttpClient, HttpClientError } from "effect/http";
 

@@ -1,8 +1,14 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Schema, SchemaParser } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Arbitrary,
+  DateTime,
+  Effect,
+  Schema,
+  SchemaParser,
+  Array as EffectArray,
+  Order as EffectOrder,
+  Option as EffectOption,
+} from "effect";
 
 import { decodeTeamId } from "#contexts/connections/FantasyTeam.ts";
 import { LineupId } from "#contexts/connections/LineupRun.ts";

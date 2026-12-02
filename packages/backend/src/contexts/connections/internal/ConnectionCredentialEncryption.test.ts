@@ -1,8 +1,15 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import type { Tracer } from "effect";
-import { Context, Effect, Layer, Redacted, Schema, Tracer as EffectTracer } from "effect";
-import { Array as EffectArray } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Redacted,
+  Schema,
+  Tracer as EffectTracer,
+  Array as EffectArray,
+} from "effect";
 
 import { decodeUserId } from "#contexts/auth/User.ts";
 import { decodeConnectionId } from "#contexts/connections/Connection.ts";

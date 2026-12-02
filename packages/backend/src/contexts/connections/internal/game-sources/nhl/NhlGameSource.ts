@@ -1,5 +1,4 @@
-import { DateTime, Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Schema, Array as EffectArray } from "effect";
 
 import type {
   GameSourceGame,

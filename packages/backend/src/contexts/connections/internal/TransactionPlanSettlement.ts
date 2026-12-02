@@ -1,5 +1,4 @@
-import { Array as EffectArray, DateTime, Effect } from "effect";
-import { Option as EffectOption } from "effect";
+import { Array as EffectArray, DateTime, Effect, Option as EffectOption } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import { TeamId } from "#contexts/connections/FantasyTeam.ts";

@@ -1,6 +1,4 @@
-import { DateTime } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import { DateTime, Array as EffectArray, Order as EffectOrder } from "effect";
 import { dual } from "effect/Function";
 
 import type { ProfessionalGame } from "#contexts/connections/ProfessionalGame.ts";

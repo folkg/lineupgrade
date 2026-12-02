@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Array as EffectArray } from "effect";
 
 import { chunked } from "./collections.ts";
 

@@ -1,7 +1,14 @@
 import { assert, it } from "@effect/vitest";
-import { Effect, Exit, Layer, Redacted, Schema, Tracer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  Effect,
+  Exit,
+  Layer,
+  Redacted,
+  Schema,
+  Tracer,
+  Array as EffectArray,
+  Order as EffectOrder,
+} from "effect";
 
 import { safeTracerLayer } from "./Observability.ts";
 import { makeWideEventTracer } from "./WideEventTracer.ts";

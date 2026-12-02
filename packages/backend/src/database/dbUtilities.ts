@@ -6,10 +6,14 @@ import { getTableConfig, pgTable } from "drizzle-orm/pg-core";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import type { PgEffectDatabase } from "drizzle-orm/pg-core/effect/db";
 import type { PgQueryResultHKT } from "drizzle-orm/pg-core/session";
-import { Array, Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Array,
+  Effect,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
+} from "effect";
 import { dual } from "effect/Function";
 
 function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {

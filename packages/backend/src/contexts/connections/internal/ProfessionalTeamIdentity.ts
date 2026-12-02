@@ -1,5 +1,4 @@
-import { Array } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, Array as EffectArray } from "effect";
 
 import type { TeamIdentity } from "./ScheduleObservationRepository.ts";
 function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {

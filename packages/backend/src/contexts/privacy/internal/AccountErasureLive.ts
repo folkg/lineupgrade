@@ -1,5 +1,4 @@
-import { Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Layer, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import { AccountErasure } from "#contexts/privacy/AccountErasure.ts";

@@ -1,9 +1,16 @@
 import { readFileSync } from "node:fs";
 
 import { assert, it } from "@effect/vitest";
-import { Array, DateTime, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption, Order as EffectOrder } from "effect";
+import {
+  Array,
+  DateTime,
+  Effect,
+  Layer,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { GameSourceRegistry, gameSourceRegistryOf } from "#contexts/connections/GameSource.ts";

@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { DateTime, Schema } from "effect";
+import { Effect, DateTime, Schema } from "effect";
 
 import { LineupTargetPeriod } from "#contexts/connections/LineupRun.ts";
 import type { LineupTargetPeriod as TargetPeriod } from "#contexts/connections/LineupRun.ts";

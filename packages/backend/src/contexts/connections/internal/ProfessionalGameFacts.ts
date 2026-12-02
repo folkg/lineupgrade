@@ -1,6 +1,4 @@
-import { DateTime, Effect, Option } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import { DateTime, Effect, Option, Array as EffectArray, Order as EffectOrder } from "effect";
 
 import type { FantasyLeague } from "#contexts/connections/FantasyTeam.ts";
 import type {

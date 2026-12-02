@@ -9,9 +9,9 @@ import {
   Tracer,
   Cause,
   Exit,
+  Array as EffectArray,
+  Record as EffectRecord,
 } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
 import { OtlpExporter, OtlpSerialization, OtlpTracer } from "effect/observability";
 
 import { appEnvironmentConfig, type AppEnvironment } from "#config/AppEnvironment.ts";

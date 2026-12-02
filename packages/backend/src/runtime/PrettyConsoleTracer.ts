@@ -1,7 +1,13 @@
-import { Duration, Exit, Option, Redacted, Tracer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Duration,
+  Exit,
+  Option,
+  Redacted,
+  Tracer,
+  Array as EffectArray,
+  Order as EffectOrder,
+  Record as EffectRecord,
+} from "effect";
 
 function sortWithComparator<A>(
   self: ReadonlyArray<A>,

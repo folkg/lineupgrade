@@ -10,8 +10,8 @@ import {
   Option,
   Redacted,
   Tracer,
+  Array as EffectArray,
 } from "effect";
-import { Array as EffectArray } from "effect";
 
 import { safeTracerLayer } from "./Observability.ts";
 import { makePrettyConsoleTracer } from "./PrettyConsoleTracer.ts";

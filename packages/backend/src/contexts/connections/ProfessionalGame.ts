@@ -1,5 +1,4 @@
-import { DateTime, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Schema, Array as EffectArray } from "effect";
 
 import { FantasyLeague } from "./FantasyTeam.ts";
 

@@ -1,6 +1,5 @@
 import { and, eq, exists, isNull, lte, not, or } from "drizzle-orm";
-import { Array, DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import { AccountRetention } from "#contexts/auth/AccountRetention.ts";
 import type { LineupRunStatus } from "#contexts/connections/LineupRun.ts";

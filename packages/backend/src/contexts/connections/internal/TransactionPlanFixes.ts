@@ -1,7 +1,4 @@
-import { Effect } from "effect";
-import { Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import { Effect, Schema, Array as EffectArray, Option as EffectOption } from "effect";
 
 import { rosterOccupancy, slotPlacement } from "#contexts/connections/RosterSlots.ts";
 import type { RosterRule } from "#contexts/connections/RosterSlots.ts";

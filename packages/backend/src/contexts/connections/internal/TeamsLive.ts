@@ -1,5 +1,4 @@
-import { DateTime, Effect, Layer, Option } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Layer, Option, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import { checkAgentNote } from "#contexts/connections/AgentNote.ts";

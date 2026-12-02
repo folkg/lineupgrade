@@ -1,6 +1,4 @@
-import { Context } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import { Context, Array as EffectArray, Record as EffectRecord } from "effect";
 
 export class AuthorizationScopes extends Context.Service<
   AuthorizationScopes,

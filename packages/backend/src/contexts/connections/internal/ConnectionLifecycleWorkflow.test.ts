@@ -1,6 +1,13 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Exit, Schema, SchemaParser } from "effect";
-import { Array as EffectArray } from "effect";
+import {
+  Arbitrary,
+  DateTime,
+  Effect,
+  Exit,
+  Schema,
+  SchemaParser,
+  Array as EffectArray,
+} from "effect";
 
 import { ConnectionCredentialGeneration } from "#contexts/connections/Connection.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";

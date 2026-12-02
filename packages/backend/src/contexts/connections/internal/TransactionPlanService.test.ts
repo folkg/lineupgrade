@@ -3,9 +3,16 @@ import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import type { UserId } from "@lineupkeep/backend/auth/User";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
-import { DateTime, Effect, Fiber, Layer, Option, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  DateTime,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { decodeTeamId } from "#contexts/connections/FantasyTeam.ts";
@@ -1941,10 +1948,7 @@ it.effect("pages the timeline by run day, team, position, and move", () =>
       ],
     );
     assert.deepStrictEqual(
-      EffectArray.flatMap(pages, (page) => {
-        const flatMapped2 = EffectArray.map(page.moves, ({ move }) => move);
-        return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-      }),
+      EffectArray.flatMap(pages, (page) => EffectArray.map(page.moves, ({ move }) => move)),
       EffectArray.map(full.moves, ({ move }) => move),
     );
     assert.deepStrictEqual(

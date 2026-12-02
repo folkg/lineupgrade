@@ -1,6 +1,4 @@
-import { Effect, Redacted, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import { Effect, Redacted, Schema, Array as EffectArray, Record as EffectRecord } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { planAssignments } from "#contexts/connections/internal/LineupPlanning.ts";

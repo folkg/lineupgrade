@@ -1,7 +1,13 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Schema, SchemaParser } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  Arbitrary,
+  DateTime,
+  Effect,
+  Schema,
+  SchemaParser,
+  Array as EffectArray,
+  Order as EffectOrder,
+} from "effect";
 
 import { decodeUserId } from "#contexts/auth/User.ts";
 import { plan, snapshotOf } from "#utilities/machine.ts";

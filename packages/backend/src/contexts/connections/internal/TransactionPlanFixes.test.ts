@@ -1,7 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Schema, Array as EffectArray } from "effect";
 
 import { rosterRuleOf } from "#contexts/connections/RosterSlots.ts";
 

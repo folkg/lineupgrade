@@ -1,9 +1,12 @@
 import { assert, it } from "@effect/vitest";
-import { Effect } from "effect";
-import { DateTime, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  Effect,
+  DateTime,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+} from "effect";
 
 import { rosterRuleOf } from "#contexts/connections/RosterSlots.ts";
 

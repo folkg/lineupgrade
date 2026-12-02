@@ -1,8 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { Array, DateTime, Effect, Layer, Redacted } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, DateTime, Effect, Layer, Redacted, Array as EffectArray } from "effect";
 
 import { Connections } from "#contexts/connections/Connections.ts";
 import { FantasyQueries } from "#contexts/connections/FantasyQueries.ts";

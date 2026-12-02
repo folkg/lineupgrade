@@ -1,8 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { Array, DateTime, Effect, Layer, Redacted, Ref } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, DateTime, Effect, Layer, Redacted, Ref, Array as EffectArray } from "effect";
 
 import { UserDirectory } from "#contexts/auth/UserDirectory.ts";
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";

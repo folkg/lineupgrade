@@ -6,8 +6,7 @@ import { PgliteClient } from "@effect/sql-pglite";
 import { describe, expect, it } from "@effect/vitest";
 import { getTableColumns, getTableName, is } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { Effect, Exit, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Exit, Schema, Array as EffectArray } from "effect";
 
 const migrationsFolder = "packages/backend/migrations";
 const targetMigration = "20261028220000_hosted_linking_connection_on_success";

@@ -1,6 +1,5 @@
 import { and, asc, eq, gt } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer, Option, Stream } from "effect";
-import { Array as EffectArray } from "effect";
+import { Context, DateTime, Effect, Layer, Option, Stream, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import type { ConnectionId } from "#contexts/connections/Connection.ts";

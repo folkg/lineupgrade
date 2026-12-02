@@ -1,6 +1,12 @@
-import { DateTime, Effect, Layer, Option, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Array as EffectArray,
+  Order as EffectOrder,
+} from "effect";
 
 import { FantasyLeague } from "#contexts/connections/FantasyTeam.ts";
 import { GameSourceRegistry } from "#contexts/connections/GameSource.ts";

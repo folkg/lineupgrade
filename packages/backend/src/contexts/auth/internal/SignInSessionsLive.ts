@@ -1,5 +1,4 @@
-import { Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Layer, Array as EffectArray } from "effect";
 
 import { SignInSessions } from "#contexts/auth/SignInSessions.ts";
 import type { SignInSessionId, SignInSessionSummary } from "#contexts/auth/SignInSessions.ts";

@@ -8,8 +8,8 @@ import {
   Option,
   Redacted,
   Schema,
+  Array as EffectArray,
 } from "effect";
-import { Array as EffectArray } from "effect";
 import { Aead, Kdf, Mac, SecureRandom } from "effect/crypto";
 
 import type { UserId } from "#contexts/auth/User.ts";

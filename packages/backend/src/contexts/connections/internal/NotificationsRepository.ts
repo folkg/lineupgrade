@@ -1,7 +1,6 @@
 import { and, eq, lte } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { Array, DateTime, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, DateTime, Effect, Layer, Schema, Array as EffectArray } from "effect";
 
 import { UserId } from "#contexts/auth/User.ts";
 import { UserDirectory } from "#contexts/auth/UserDirectory.ts";

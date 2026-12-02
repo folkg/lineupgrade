@@ -1,5 +1,4 @@
-import { Effect } from "effect";
-import { DateTime, Schema } from "effect";
+import { Effect, DateTime, Schema } from "effect";
 import { dual } from "effect/Function";
 
 import { fantasyDayLabel } from "#contexts/connections/FantasyDay.ts";

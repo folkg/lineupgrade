@@ -1,7 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, Effect, Exit } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import { Arbitrary, Effect, Exit, Array as EffectArray, Record as EffectRecord } from "effect";
 
 import {
   TransactionMoveStatus,

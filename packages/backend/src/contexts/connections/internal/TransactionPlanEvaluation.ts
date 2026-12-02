@@ -1,6 +1,4 @@
-import { DateTime } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import { DateTime, Array as EffectArray, Option as EffectOption } from "effect";
 
 import { placeIntentItems } from "#contexts/connections/ProposalOrder.ts";
 import type { ProposalPlacementInput } from "#contexts/connections/ProposalOrder.ts";

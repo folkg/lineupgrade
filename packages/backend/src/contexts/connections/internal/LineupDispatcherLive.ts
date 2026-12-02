@@ -1,5 +1,4 @@
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import type { LineupRequestId, LineupRunId } from "#contexts/connections/LineupRun.ts";
 import { LineupDispatcher } from "#contexts/connections/LineupWork.ts";

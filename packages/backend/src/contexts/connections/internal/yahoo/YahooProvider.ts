@@ -1,6 +1,14 @@
-import { DateTime, Duration, Effect, Option, Redacted, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption, Order as EffectOrder } from "effect";
+import {
+  DateTime,
+  Duration,
+  Effect,
+  Option,
+  Redacted,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+} from "effect";
 
 import { fantasyDayLabel } from "#contexts/connections/FantasyDay.ts";
 import type { FantasySport, TeamScoringFormat } from "#contexts/connections/FantasyTeam.ts";
@@ -149,10 +157,6 @@ function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
   return value === undefined || value === null ? undefined : f(value);
 }
 
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
-
 const supportedLeagues = ["nfl", "nhl"] as const;
 const leagueSport = {
   nfl: "football",
@@ -207,8 +211,8 @@ export const yahooProvider = Effect.gen(function* () {
         (left, right) =>
           supportedLeagues.indexOf(left.gameKey) - supportedLeagues.indexOf(right.gameKey),
       ),
-      (league) => {
-        const flatMapped1 = EffectArray.map(league.teams, (team): ProviderTeam => {
+      (league) =>
+        EffectArray.map(league.teams, (team): ProviderTeam => {
           const providerUrl = teamProviderUrl(team, league.gameKey);
           return {
             provider: key,
@@ -225,9 +229,7 @@ export const yahooProvider = Effect.gen(function* () {
               league.settings.settings.statModifiers.length,
             ),
           };
-        });
-        return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-      },
+        }),
     );
     yield* Effect.annotateCurrentSpan("provider.team_count", teams.length);
     return teams;
@@ -1060,13 +1062,12 @@ export const yahooProvider = Effect.gen(function* () {
       input.providerTeamKeys,
     );
     yield* Effect.annotateCurrentSpan("provider.draft_pick_team_count", teams.length);
-    return EffectArray.flatMap(teams, (team) => {
-      const flatMapped2 = EffectArray.map(team.picks, ({ round }) => ({
+    return EffectArray.flatMap(teams, (team) =>
+      EffectArray.map(team.picks, ({ round }) => ({
         providerTeamKey: team.teamKey,
         round,
-      }));
-      return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-    });
+      })),
+    );
   });
 
   return {

@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Layer, Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 
 import { AuthDatabase } from "./internal/AuthDatabase.ts";

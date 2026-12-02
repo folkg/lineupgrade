@@ -1,7 +1,14 @@
 import * as Yahoo from "@lineupkeep/yahoo-sdk";
-import { Context, Effect, Layer, Option, Schema, Tracer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Tracer,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 import { dual } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";

@@ -1,7 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import { DateTime, Effect, Layer, Array as EffectArray, Record as EffectRecord } from "effect";
 
 import type { AuthorizationScope } from "#contexts/auth/AuthorizationScopes.ts";
 

@@ -12,8 +12,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { Array as EffectArray, Effect, Exit, Schema } from "effect";
-import { Order as EffectOrder } from "effect";
+import { Array as EffectArray, Effect, Exit, Schema, Order as EffectOrder } from "effect";
 import { expect, expectTypeOf } from "vitest";
 
 import { maxInsertRows, mutateRows, unnestRows } from "./dbUtilities.ts";

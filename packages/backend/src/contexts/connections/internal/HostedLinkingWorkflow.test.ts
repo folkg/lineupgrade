@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Arbitrary, DateTime, Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Arbitrary, DateTime, Effect, Schema, Array as EffectArray } from "effect";
 
 import { UserId } from "#contexts/auth/User.ts";
 import { decodeConnectionId } from "#contexts/connections/Connection.ts";

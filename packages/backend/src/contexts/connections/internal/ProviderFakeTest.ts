@@ -1,6 +1,16 @@
-import { Context, DateTime, Deferred, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Ref,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 
 import type { FantasySport } from "#contexts/connections/FantasyTeam.ts";
 import {

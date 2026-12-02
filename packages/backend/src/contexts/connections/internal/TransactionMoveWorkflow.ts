@@ -1,5 +1,4 @@
-import { Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Schema, Array as EffectArray } from "effect";
 
 import {
   TransactionDecisionActor,

@@ -1,15 +1,18 @@
 import { assert, it } from "@effect/vitest";
-import { Cause, Effect, Exit, Fiber, Option, Tracer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Cause,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  Tracer,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { publicInternetProcess } from "./public-internet/transport/node/PublicInternetProcess.ts";
 import { PublicInternet } from "./PublicInternet.ts";
-
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
 
 it.effect("rejects non-HTTPS and special-use destinations on process", () =>
   Effect.gen(function* () {
@@ -103,16 +106,13 @@ it.effect(
       ]);
 
       const exported = EffectArray.join(
-        EffectArray.flatMap(spans, (span) => {
-          const flatMapped1 = [
-            span.name,
-            ...EffectArray.map([...span.attributes].flat(), String),
-            span.status._tag === "Ended" && Exit.isFailure(span.status.exit)
-              ? Cause.pretty(span.status.exit.cause)
-              : "",
-          ];
-          return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-        }),
+        EffectArray.flatMap(spans, (span) => [
+          span.name,
+          ...EffectArray.map([...span.attributes].flat(), String),
+          span.status._tag === "Ended" && Exit.isFailure(span.status.exit)
+            ? Cause.pretty(span.status.exit.cause)
+            : "",
+        ]),
         "\n",
       );
       for (const secret of [

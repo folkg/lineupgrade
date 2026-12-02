@@ -1,6 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Context, DateTime, Effect, Layer, Schema, Array as EffectArray } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import type { TeamAgentNote } from "#contexts/connections/AgentNote.ts";

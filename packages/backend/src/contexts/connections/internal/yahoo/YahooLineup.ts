@@ -1,7 +1,9 @@
-import { Effect } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Effect,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
+} from "effect";
 import { dual } from "effect/Function";
 
 import type { FantasySport } from "#contexts/connections/FantasyTeam.ts";

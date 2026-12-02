@@ -2,10 +2,20 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, beforeEach, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import { eq } from "drizzle-orm";
-import { Array, Config, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
-import { DateTime, Duration } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Array,
+  Config,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Ref,
+  Schema,
+  DateTime,
+  Duration,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { AccountRetention } from "#contexts/auth/AccountRetention.ts";

@@ -6,9 +6,14 @@ import type {
   EffectPostgresQueryEffectHKT,
   EffectPostgresQueryResultHKT,
 } from "drizzle-orm/postgres/effect";
-import { Context, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Context,
+  Effect,
+  Layer,
+  Schema,
+  Array as EffectArray,
+  Record as EffectRecord,
+} from "effect";
 
 type PrivacyQueryResult = {
   readonly rows: ReadonlyArray<Record<string, unknown>>;

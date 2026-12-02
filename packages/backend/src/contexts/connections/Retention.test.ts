@@ -1,8 +1,17 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, beforeEach, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { Array, Config, DateTime, Effect, Layer, Option, Redacted, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import {
+  Array,
+  Config,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+  Array as EffectArray,
+} from "effect";
 
 import { AccountRetentionLive } from "#contexts/auth/internal/AccountRetentionLive.ts";
 import { AccountRetentionRepository } from "#contexts/auth/internal/AccountRetentionRepository.ts";

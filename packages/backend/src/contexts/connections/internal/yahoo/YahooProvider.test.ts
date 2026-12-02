@@ -10,10 +10,11 @@ import {
   Redacted,
   Schema,
   Tracer as EffectTracer,
+  Array as EffectArray,
+  Option as EffectOption,
+  Order as EffectOrder,
+  Record as EffectRecord,
 } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption, Order as EffectOrder } from "effect";
-import { Record as EffectRecord } from "effect";
 import { TestClock } from "effect/testing";
 
 import yahooNflFreeAgentPoolEmpty from "#contexts/connections/fixtures/yahoo-nfl-free-agent-pool-2026-11-10.json";
@@ -146,10 +147,6 @@ function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
   f: (value: A) => B,
 ): B | undefined {
   return value === undefined || value === null ? undefined : f(value);
-}
-
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
 }
 
 it.effect("validates a session with one exact read request", () => {
@@ -1171,10 +1168,10 @@ it.effect("records a transaction write with its outcome and no credential in the
       faabBid: undefined,
     });
     const exported = EffectArray.join(
-      EffectArray.flatMap(spans, (span) => {
-        const flatMapped1 = [span.name, ...EffectArray.map([...span.attributes].flat(), String)];
-        return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-      }),
+      EffectArray.flatMap(spans, (span) => [
+        span.name,
+        ...EffectArray.map([...span.attributes].flat(), String),
+      ]),
       "\n",
     );
     assert.include(
@@ -1378,16 +1375,13 @@ it.effect("keeps cookies, crumbs, and raw payloads out of spans", () => {
     yield* Effect.exit(provider.validateSession(sessionInput));
 
     const exported = EffectArray.join(
-      EffectArray.flatMap(spans, (span) => {
-        const flatMapped2 = [
-          span.name,
-          ...EffectArray.map([...span.attributes].flat(), String),
-          span.status._tag === "Ended" && Exit.isFailure(span.status.exit)
-            ? Cause.pretty(span.status.exit.cause)
-            : "",
-        ];
-        return arrayValueIsArray(flatMapped2) ? flatMapped2 : [flatMapped2];
-      }),
+      EffectArray.flatMap(spans, (span) => [
+        span.name,
+        ...EffectArray.map([...span.attributes].flat(), String),
+        span.status._tag === "Ended" && Exit.isFailure(span.status.exit)
+          ? Cause.pretty(span.status.exit.cause)
+          : "",
+      ]),
       "\n",
     );
     assert.include(
@@ -4717,13 +4711,12 @@ it.effect("keeps the rotisserie fixture's published, empty, and unscored stat id
       sortWithComparator([...categories, ...unscored], (left, right) => left - right),
     );
     assert.deepStrictEqual(
-      EffectArray.flatMap(standings.teams, (team) => {
-        const flatMapped3 = EffectArray.map(
+      EffectArray.flatMap(standings.teams, (team) =>
+        EffectArray.map(
           EffectArray.filter(team.categoryPoints, (entry) => entry.value === null),
           (entry) => entry.statId,
-        );
-        return arrayValueIsArray(flatMapped3) ? flatMapped3 : [flatMapped3];
-      }),
+        ),
+      ),
       [22, 25, 24, 22, 25, 24, 22, 25, 24],
     );
     assert.isTrue(

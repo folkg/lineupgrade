@@ -1,7 +1,12 @@
-import { Exit, Option, Redacted, Tracer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Exit,
+  Option,
+  Redacted,
+  Tracer,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
+} from "effect";
 
 const maximumAttributes = 64;
 const maximumAttributeLength = 512;

@@ -1,5 +1,4 @@
-import { Config, Effect, Option, Redacted, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Config, Effect, Option, Redacted, Schema, Array as EffectArray } from "effect";
 import { dual } from "effect/Function";
 
 import {

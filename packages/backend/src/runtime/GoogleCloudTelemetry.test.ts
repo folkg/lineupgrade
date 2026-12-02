@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Effect, Exit } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Exit, Array as EffectArray } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import { googleCloudTelemetryClient } from "./GoogleCloudTelemetry.ts";

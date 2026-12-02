@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Schema, Array as EffectArray } from "effect";
 
 import { NarrowingResult, QueryPage } from "#contexts/connections/QueryValues.ts";
 

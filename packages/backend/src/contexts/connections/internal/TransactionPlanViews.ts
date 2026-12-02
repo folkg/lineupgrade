@@ -1,5 +1,4 @@
-import { Array as EffectArray, DateTime } from "effect";
-import { Option as EffectOption } from "effect";
+import { Array as EffectArray, DateTime, Option as EffectOption } from "effect";
 
 import { TeamId } from "#contexts/connections/FantasyTeam.ts";
 import { rosterOccupancy } from "#contexts/connections/RosterSlots.ts";
@@ -1062,10 +1061,9 @@ function namedPlayers(
 ): ReadonlyArray<string> {
   return [
     ...new Set(
-      EffectArray.flatMap(moves, (move) => {
-        const flatMapped19 = EffectArray.map([...move.adds, ...move.fallbacks], (add) => add.key);
-        return arrayValueIsArray(flatMapped19) ? flatMapped19 : [flatMapped19];
-      }),
+      EffectArray.flatMap(moves, (move) =>
+        EffectArray.map([...move.adds, ...move.fallbacks], (add) => add.key),
+      ),
     ),
   ];
 }
@@ -1073,10 +1071,7 @@ function namedPlayers(
 function draftPlayers(drafts: ReadonlyArray<TransactionPlanMoveDraft>): ReadonlyArray<string> {
   return [
     ...new Set(
-      EffectArray.flatMap(drafts, (draft) => {
-        const flatMapped20 = [...(draft.adds ?? []), ...(draft.fallbacks ?? [])];
-        return arrayValueIsArray(flatMapped20) ? flatMapped20 : [flatMapped20];
-      }),
+      EffectArray.flatMap(drafts, (draft) => [...(draft.adds ?? []), ...(draft.fallbacks ?? [])]),
     ),
   ];
 }

@@ -7,8 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as PgliteDrizzle from "drizzle-orm/postgres/client/effect/pglite";
-import { Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Layer, Array as EffectArray } from "effect";
 
 const migrationsFolderPath = fileURLToPath(new URL("../../../migrations", import.meta.url));
 const cacheDirectoryPath = fileURLToPath(

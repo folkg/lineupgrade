@@ -2,10 +2,20 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import { eq } from "drizzle-orm";
-import { Array, Cause, DateTime, Effect, Layer, Option, Redacted, Ref, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  Array,
+  Cause,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Ref,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { GameSourceRegistry, gameSourceRegistryOf } from "#contexts/connections/GameSource.ts";
@@ -81,10 +91,6 @@ function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
   f: (value: A) => B,
 ): B | undefined {
   return value === undefined || value === null ? undefined : f(value);
-}
-
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
 }
 
 it.effect("reuses provider reads across one cached query composition", () =>
@@ -1241,10 +1247,9 @@ it.effect("publishes the site's starting status on team roster rows and the summ
       return;
     }
     assert.deepStrictEqual(
-      EffectArray.flatMap(leagueRoster.teams, (entry) => {
-        const flatMapped1 = EffectArray.map(entry.players, (player) => player.startingStatus);
-        return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-      }),
+      EffectArray.flatMap(leagueRoster.teams, (entry) =>
+        EffectArray.map(entry.players, (player) => player.startingStatus),
+      ),
       ["not_requested", "not_requested", "not_requested"],
     );
   }).pipe(Effect.provide(QueriesTestLayer)),

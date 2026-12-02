@@ -2,8 +2,7 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { signInCodeQuotaKeyFor } from "@lineupkeep/backend/auth/SignInCodeQuotaKey";
 import { sql } from "drizzle-orm";
-import { Duration, Effect, Exit, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Duration, Effect, Exit, Layer, Array as EffectArray } from "effect";
 import { Digest } from "effect/crypto";
 import { TestClock } from "effect/testing";
 

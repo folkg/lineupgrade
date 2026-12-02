@@ -1,7 +1,5 @@
 import { setupEffect } from "@xstate/effect";
-import { Effect, Equal, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Record as EffectRecord } from "effect";
+import { Effect, Equal, Schema, Array as EffectArray, Record as EffectRecord } from "effect";
 import { dual } from "effect/Function";
 import { isUnhandled, type StateSchema as XStateSchema } from "xstate";
 

@@ -61,8 +61,7 @@ import type {
 } from "./LineupRunTables.ts";
 
 export type { LineupWriteIntentRecord };
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import { Array as EffectArray, Option as EffectOption } from "effect";
 
 import { toLineupRun } from "./LineupRunViewRepository.ts";
 import {

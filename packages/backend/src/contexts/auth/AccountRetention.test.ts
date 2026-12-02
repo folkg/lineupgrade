@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import { AccountRetention } from "./AccountRetention.ts";
 import { AccountRetentionLive } from "./internal/AccountRetentionLive.ts";

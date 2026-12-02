@@ -7,8 +7,8 @@ import {
   Layer,
   Option,
   Schema,
+  Option as EffectOption,
 } from "effect";
-import { Option as EffectOption } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import type { UserId } from "#contexts/auth/User.ts";
@@ -2103,13 +2103,10 @@ export const TransactionPlanServiceLive = Layer.effect(
             yield* Effect.gen(function* () {
               const players = [
                 ...new Set([
-                  ...EffectArray.flatMap(owned, (move) => {
-                    const flatMapped6 = [
-                      ...EffectArray.map(move.adds, (player) => player.key),
-                      ...EffectArray.map(move.fallbacks, (player) => player.key),
-                    ];
-                    return arrayValueIsArray(flatMapped6) ? flatMapped6 : [flatMapped6];
-                  }),
+                  ...EffectArray.flatMap(owned, (move) => [
+                    ...EffectArray.map(move.adds, (player) => player.key),
+                    ...EffectArray.map(move.fallbacks, (player) => player.key),
+                  ]),
                   ...namedPlayers(open),
                 ]),
               ];

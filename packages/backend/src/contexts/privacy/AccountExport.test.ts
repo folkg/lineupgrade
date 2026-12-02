@@ -2,9 +2,15 @@ import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { AccountErasure } from "@lineupkeep/backend/privacy/AccountErasure";
 import { AccountExport, AccountExportDocument } from "@lineupkeep/backend/privacy/AccountExport";
-import { DateTime, Duration, Effect, Layer, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Order as EffectOrder } from "effect";
+import {
+  DateTime,
+  Duration,
+  Effect,
+  Layer,
+  Schema,
+  Array as EffectArray,
+  Order as EffectOrder,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { AccountDataRepository } from "./internal/AccountDataRepository.ts";

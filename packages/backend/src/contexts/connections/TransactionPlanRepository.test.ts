@@ -3,9 +3,16 @@ import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupkeep/backend/auth/User";
 import type { UserId } from "@lineupkeep/backend/auth/User";
 import { eq } from "drizzle-orm";
-import { Array, DateTime, Effect, Layer, Option, Schema } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
+import {
+  Array,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Schema,
+  Array as EffectArray,
+  Option as EffectOption,
+} from "effect";
 
 import { decodeTeamId } from "./FantasyTeam.ts";
 import type { TeamId } from "./FantasyTeam.ts";

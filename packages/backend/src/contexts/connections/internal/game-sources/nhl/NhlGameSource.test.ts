@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 
 import { assert, it } from "@effect/vitest";
-import { DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
-import { Option as EffectOption } from "effect";
-import { Record as EffectRecord } from "effect";
+import {
+  DateTime,
+  Effect,
+  Layer,
+  Array as EffectArray,
+  Option as EffectOption,
+  Record as EffectRecord,
+} from "effect";
 
 import {
   GameSourceRequestFailed,
@@ -13,10 +17,6 @@ import {
 import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 import { nhlGameSource } from "./NhlGameSource.ts";
-
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
 
 const leagueWeek = fixture("league-week.json");
 const relocatedWeek = fixture("relocated-week.json");
@@ -42,10 +42,7 @@ it.effect("reads a whole league week as games with identifiers, times, venues an
     );
     assert.strictEqual(
       new Set(
-        EffectArray.flatMap(week.games, (game) => {
-          const flatMapped1 = [game.home.abbreviation, game.away.abbreviation];
-          return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-        }),
+        EffectArray.flatMap(week.games, (game) => [game.home.abbreviation, game.away.abbreviation]),
       ).size,
       32,
     );

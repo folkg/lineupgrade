@@ -12,8 +12,7 @@ import {
   not,
   notExists,
 } from "drizzle-orm";
-import { Array, Context, DateTime, Effect, Layer } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Array as EffectArray } from "effect";
 
 import { AuthenticationUnavailable } from "#contexts/auth/Auth.ts";
 import { acceptedScopeNames } from "#contexts/auth/AuthorizationScopes.ts";

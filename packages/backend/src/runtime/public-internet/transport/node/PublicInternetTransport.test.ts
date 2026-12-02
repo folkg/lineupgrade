@@ -6,8 +6,7 @@ import type { LookupFunction } from "node:net";
 
 import { isPublicRoutableHost } from "@better-auth/core/utils/host";
 import { assert, it } from "@effect/vitest";
-import { Effect, Exit, Fiber, Schema } from "effect";
-import { Array as EffectArray } from "effect";
+import { Effect, Exit, Fiber, Schema, Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 import { Agent } from "undici";
 
