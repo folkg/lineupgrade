@@ -18,6 +18,7 @@ import { FantasyQueriesLive } from "./internal/FantasyQueriesLive.ts";
 import { planAssignments } from "./internal/LineupPlanning.ts";
 import { resolveTarget } from "./internal/LineupTarget.ts";
 import { ProfessionalCalendarLive } from "./internal/ProfessionalCalendarLive.ts";
+import { ProfessionalTeamKeyResolver } from "./internal/ProfessionalTeamMap.ts";
 import { QueryRepository } from "./internal/QueryRepository.ts";
 import { QueryTokens } from "./internal/QueryTokens.ts";
 import { ScheduleObservationRepository } from "./internal/ScheduleObservationRepository.ts";
@@ -43,6 +44,7 @@ const EmptyGameSourceTest = Layer.succeed(GameSourceRegistry)(gameSourceRegistry
 const ProfessionalCalendarTest = ProfessionalCalendarLive.pipe(
   Layer.provideMerge(ScheduleObservationRepositoryTest),
   Layer.provide(EmptyGameSourceTest),
+  Layer.provide(Layer.succeed(ProfessionalTeamKeyResolver)(() => undefined)),
 );
 
 const SecondProviderTestLayer = FantasyQueriesLive.pipe(

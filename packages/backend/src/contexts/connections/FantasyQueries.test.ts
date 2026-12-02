@@ -34,6 +34,7 @@ import { QueryTokens } from "./internal/QueryTokens.ts";
 import { declaredRosterConstraints } from "./internal/RosterConstraintsTest.ts";
 import { ScheduleObservationRepository } from "./internal/ScheduleObservationRepository.ts";
 import { TransactionPlanRepository } from "./internal/TransactionPlanRepository.ts";
+import { YahooProfessionalTeamKeyResolverLayer } from "./internal/yahoo/YahooProfessionalTeamMap.ts";
 import { ProfessionalCalendar } from "./ProfessionalCalendar.ts";
 import type {
   ProviderAcquisitionUsage,
@@ -8831,6 +8832,7 @@ const queriesTestLayer = (
   const calendar = ProfessionalCalendarLive.pipe(
     Layer.provideMerge(ScheduleObservationRepositoryTest),
     Layer.provide(gameSource),
+    Layer.provide(YahooProfessionalTeamKeyResolverLayer),
   );
   return FantasyQueriesLive.pipe(
     Layer.provide(TransactionPlanRepository.layer.pipe(Layer.provide(ConnectionsDatabaseTest))),

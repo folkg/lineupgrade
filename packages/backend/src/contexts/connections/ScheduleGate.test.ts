@@ -25,6 +25,7 @@ import { decideScheduleGate, nextLineupTick } from "./internal/ScheduleGateDecis
 import { ScheduleGateLive } from "./internal/ScheduleGateLive.ts";
 import { ScheduleObservationRepository } from "./internal/ScheduleObservationRepository.ts";
 import { scheduleObservations } from "./internal/ScheduleObservationTables.ts";
+import { YahooProfessionalTeamKeyResolverLayer } from "./internal/yahoo/YahooProfessionalTeamMap.ts";
 import { LineupRunId } from "./LineupRun.ts";
 import type { ProfessionalGame } from "./ProfessionalGame.ts";
 import type { Provider, ProviderRosterSchedule, ProviderUnregistered } from "./Provider.ts";
@@ -47,6 +48,7 @@ const GameSourceTest = fakeGameSourceLayer(6);
 const CalendarTest = ProfessionalCalendarLive.pipe(
   Layer.provideMerge(ScheduleObservationRepositoryTest),
   Layer.provideMerge(GameSourceTest),
+  Layer.provide(YahooProfessionalTeamKeyResolverLayer),
 );
 const GateTest = ScheduleGateLive.pipe(
   Layer.provideMerge(ScheduleObservationRepositoryTest),
@@ -60,6 +62,7 @@ const EmptySourceTest = Layer.succeed(GameSourceRegistry)(gameSourceRegistryOf([
 const NoSourceCalendarTest = ProfessionalCalendarLive.pipe(
   Layer.provideMerge(ScheduleObservationRepositoryTest),
   Layer.provideMerge(EmptySourceTest),
+  Layer.provide(YahooProfessionalTeamKeyResolverLayer),
 );
 const NoSourceGateTest = ScheduleGateLive.pipe(
   Layer.provideMerge(ScheduleObservationRepositoryTest),

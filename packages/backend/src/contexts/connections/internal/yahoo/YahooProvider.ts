@@ -867,7 +867,6 @@ export const yahooProvider = Effect.gen(function* () {
     readonly session: Redacted.Redacted<string>;
     readonly providerLeagueKey: string;
     readonly providerTeamKey: string;
-    readonly pitcherSlot: string | undefined;
   }) {
     yield* Effect.annotateCurrentSpan("provider.operation", "read_games_played");
     const cookie = yield* sessionCookie(input, "read_games_played");
@@ -1121,7 +1120,6 @@ export const yahooProvider = Effect.gen(function* () {
             session: input.session,
             providerLeagueKey: input.providerLeagueKey,
             providerTeamKey: input.providerTeamKey,
-            pitcherSlot: pitcherSlotOf(input.league),
           }).pipe(
             Effect.map((usage) => {
               const pitcherSlot = pitcherSlotOf(input.league);

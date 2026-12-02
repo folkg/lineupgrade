@@ -26,7 +26,7 @@ import type {
 import { professionalGameIsFresh } from "#contexts/connections/ProfessionalGame.ts";
 import type { QueryPersistenceFailed } from "#contexts/connections/QueryValues.ts";
 
-import type { ProfessionalTeamMatch } from "./ProfessionalTeamMap.ts";
+import type { ProfessionalTeamMatch, ResolveProviderTeamKey } from "./ProfessionalTeamMap.ts";
 import { matchProfessionalTeam } from "./ProfessionalTeamMap.ts";
 import type {
   ScheduleObservationRepository,
@@ -47,10 +47,6 @@ function sortWithComparator<A>(
   );
 }
 
-function arrayValueIsArray<A>(value: A | ReadonlyArray<A>): value is ReadonlyArray<A> {
-  return EffectArray.isArray(value);
-}
-
 export function readProfessionalGameWeek(input: {
   readonly store: ScheduleObservationRepository["Service"];
   readonly source: GameSourceShape;
@@ -58,6 +54,7 @@ export function readProfessionalGameWeek(input: {
   readonly weekStart: string;
   readonly freshness: ProfessionalGameFreshness;
   readonly notBefore?: DateTime.Utc;
+  readonly resolveProviderTeamKey: ResolveProviderTeamKey;
 }): Effect.Effect<
   ProfessionalGameWeek,
   ProfessionalGameFactStale | GameSourceFailure | QueryPersistenceFailed
@@ -96,6 +93,7 @@ export function readProfessionalGameWeek(input: {
         weekStart: input.weekStart,
         weekEnd,
         source: input.source.key,
+        resolveProviderTeamKey: input.resolveProviderTeamKey,
       });
     }
 
@@ -136,6 +134,7 @@ export function readProfessionalGameWeek(input: {
       weekStart: input.weekStart,
       weekEnd,
       source: input.source.key,
+      resolveProviderTeamKey: input.resolveProviderTeamKey,
     });
   });
   return read();
@@ -180,10 +179,16 @@ function servedWeek(input: {
   readonly weekStart: string;
   readonly weekEnd: string;
   readonly source: GameSourceKey;
+  readonly resolveProviderTeamKey: ResolveProviderTeamKey;
 }): ProfessionalGameWeek {
   const served = sortWithComparator(
     EffectArray.map(input.observations, (observation) =>
-      servedGame({ league: input.league, source: input.source, observation }),
+      servedGame({
+        league: input.league,
+        source: input.source,
+        observation,
+        resolveProviderTeamKey: input.resolveProviderTeamKey,
+      }),
     ),
     (left, right) =>
       left.fact.game.date.localeCompare(right.fact.game.date) ||
@@ -196,10 +201,7 @@ function servedWeek(input: {
     source: input.source,
     observedAt: input.observedAt,
     games: EffectArray.map(served, (entry) => entry.fact),
-    unresolvedTeams: EffectArray.flatMap(served, (entry) => {
-      const flatMapped1 = entry.unresolvedTeams;
-      return arrayValueIsArray(flatMapped1) ? flatMapped1 : [flatMapped1];
-    }),
+    unresolvedTeams: EffectArray.flatMap(served, (entry) => entry.unresolvedTeams),
   };
 }
 
@@ -207,9 +209,18 @@ function servedGame(input: {
   readonly league: FantasyLeague;
   readonly source: GameSourceKey;
   readonly observation: ObservedGame;
+  readonly resolveProviderTeamKey: ResolveProviderTeamKey;
 }): ServedGame {
-  const home = resolveSide(input.league, input.observation.value.home);
-  const away = resolveSide(input.league, input.observation.value.away);
+  const home = resolveSide(
+    input.league,
+    input.observation.value.home,
+    input.resolveProviderTeamKey,
+  );
+  const away = resolveSide(
+    input.league,
+    input.observation.value.away,
+    input.resolveProviderTeamKey,
+  );
   return {
     fact: {
       game: { ...input.observation.value, home: home.team, away: away.team },
@@ -224,12 +235,17 @@ function servedGame(input: {
   };
 }
 
-function resolveSide(league: FantasyLeague, team: PublishedProfessionalGameTeam): ResolvedSide {
+function resolveSide(
+  league: FantasyLeague,
+  team: PublishedProfessionalGameTeam,
+  resolveProviderTeamKey: ResolveProviderTeamKey,
+): ResolvedSide {
   const match = matchProfessionalTeam({
     league,
     identifier: team.sourceTeamIdentifier,
     abbreviation: team.sourceTeamAbbreviation,
     name: team.sourceTeamName,
+    resolveProviderTeamKey,
   });
   return {
     team: {

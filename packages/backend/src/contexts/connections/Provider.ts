@@ -289,7 +289,6 @@ export type ProviderShape = {
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
       readonly providerTeamKey: string;
-      readonly pitcherSlot: string | undefined;
     },
   ) => Effect.Effect<ProviderGamesPlayedUsage, ProviderReadFailure>;
 

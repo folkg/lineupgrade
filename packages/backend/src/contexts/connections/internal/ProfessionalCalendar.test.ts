@@ -22,6 +22,7 @@ import { countGamesForTeam, isLeagueOffNight, leagueGamesByDate } from "./League
 import { ProfessionalCalendarLive } from "./ProfessionalCalendarLive.ts";
 import { ScheduleObservationRepository } from "./ScheduleObservationRepository.ts";
 import { scheduleObservations } from "./ScheduleObservationTables.ts";
+import { YahooProfessionalTeamKeyResolverLayer } from "./yahoo/YahooProfessionalTeamMap.ts";
 
 function sortWithComparator<A>(
   self: ReadonlyArray<A>,
@@ -748,6 +749,7 @@ function calendarLayer(
   return ProfessionalCalendarLive.pipe(
     Layer.provideMerge(ScheduleObservationRepositoryTest),
     Layer.provide(sources),
+    Layer.provide(YahooProfessionalTeamKeyResolverLayer),
     Layer.provideMerge(ConnectionsDatabaseTest),
     Layer.orDie,
   );

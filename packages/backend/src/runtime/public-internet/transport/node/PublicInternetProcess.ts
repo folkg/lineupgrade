@@ -28,11 +28,15 @@ export function makePublicInternetProcess(
     const hostname = url.hostname.replace(/^\[|\]$/gu, "");
     const addresses = await network.resolve(hostname);
     init.signal.throwIfAborted();
-    const pinned = addresses[0];
     if (
-      pinned === undefined ||
+      addresses.length === 0 ||
       EffectArray.some(addresses, ({ address }) => !isPublicRoutableHost(address))
     ) {
+      throw new Error("Public DNS answers required");
+    }
+    const ordered = [...addresses].sort((left, right) => left.family - right.family);
+    const primary = ordered[0];
+    if (primary === undefined) {
       throw new Error("Public DNS answers required");
     }
     const headers = EffectRecord.fromEntries(webRequest.headers);
@@ -57,9 +61,9 @@ export function makePublicInternetProcess(
 
           lookup: (_hostname, options, callback) => {
             if (options.all === true) {
-              callback(null, [pinned]);
+              callback(null, ordered);
             } else {
-              callback(null, pinned.address, pinned.family);
+              callback(null, primary.address, primary.family);
             }
           },
         },

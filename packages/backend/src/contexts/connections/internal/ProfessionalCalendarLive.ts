@@ -9,6 +9,7 @@ import { ProfessionalCalendar } from "#contexts/connections/ProfessionalCalendar
 import { professionalGameFreshness } from "#contexts/connections/ProfessionalGame.ts";
 
 import { readProfessionalGameWeek } from "./ProfessionalGameFacts.ts";
+import { ProfessionalTeamKeyResolver } from "./ProfessionalTeamMap.ts";
 import { ScheduleObservationRepository } from "./ScheduleObservationRepository.ts";
 
 function sortWithComparator<A>(
@@ -52,6 +53,7 @@ export const ProfessionalCalendarLive = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ScheduleObservationRepository;
     const sources = yield* GameSourceRegistry;
+    const resolveProviderTeamKey = yield* ProfessionalTeamKeyResolver;
 
     const readLeagueWeek: ProfessionalCalendar["Service"]["readLeagueWeek"] = Effect.fn(
       "ProfessionalCalendar.readLeagueWeek",
@@ -84,6 +86,7 @@ export const ProfessionalCalendarLive = Layer.effect(
         league: input.league,
         weekStart,
         freshness: input.freshness,
+        resolveProviderTeamKey,
         ...(input.notBefore === undefined ? {} : { notBefore: input.notBefore }),
       });
     });
@@ -131,6 +134,7 @@ export const ProfessionalCalendarLive = Layer.effect(
             league: input.league,
             weekStart,
             freshness: input.freshness,
+            resolveProviderTeamKey,
             ...(input.notBefore === undefined ? {} : { notBefore: input.notBefore }),
           }),
         { concurrency: maximumWeekReadConcurrency },

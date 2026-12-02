@@ -1611,12 +1611,20 @@ function yahooSdkHttpClient(internet: PublicInternet["Service"]): HttpClient.Htt
       );
       return HttpClientResponse.fromWeb(request, response);
     }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new HttpClientError.HttpClientError({
-            reason: new HttpClientError.TransportError({ request, cause }),
-          }),
-      ),
+      Effect.mapError((cause) => {
+        if (cause instanceof HttpClientError.HttpClientError) {
+          return cause;
+        }
+        const description =
+          cause === "body_unavailable"
+            ? "Yahoo response body could not be read"
+            : cause._tag === "PublicInternetUnavailable" && cause.reason === "blocked_redirect"
+              ? "Yahoo request followed a blocked redirect"
+              : "Public internet transport failed for Yahoo request";
+        return new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({ request, cause, description }),
+        });
+      }),
     ),
   );
 }

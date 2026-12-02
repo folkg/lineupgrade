@@ -51,6 +51,7 @@ import { TransactionPlanFactsLive } from "#contexts/connections/internal/Transac
 import { TransactionPlanRepository } from "#contexts/connections/internal/TransactionPlanRepository.ts";
 import { TransactionPlanServiceLive } from "#contexts/connections/internal/TransactionPlanService.ts";
 import { TransactionPlanWritesLive } from "#contexts/connections/internal/TransactionPlanWritesLive.ts";
+import { YahooProfessionalTeamKeyResolverLayer } from "#contexts/connections/internal/yahoo/YahooProfessionalTeamMap.ts";
 import { yahooProvider } from "#contexts/connections/internal/yahoo/YahooProvider.ts";
 import type { LineupRuns } from "#contexts/connections/LineupRuns.ts";
 import type { LineupDispatcher, LineupWorker } from "#contexts/connections/LineupWork.ts";
@@ -157,6 +158,7 @@ const ScheduleObservationRepositoryLayer = ScheduleObservationRepository.layer.p
 const ProfessionalCalendarLayer = ProfessionalCalendarLive.pipe(
   Layer.provide(ScheduleObservationRepositoryLayer),
   Layer.provide(GameSourceLayer),
+  Layer.provide(YahooProfessionalTeamKeyResolverLayer),
 );
 const QueriesLayer = FantasyQueriesLive.pipe(
   Layer.provide(TransactionPlanRepositoryLayer),

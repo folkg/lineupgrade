@@ -6,7 +6,16 @@ import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 
-import { hockeyProfessionalTeamMap, matchProfessionalTeam } from "./ProfessionalTeamMap.ts";
+import {
+  hockeyProfessionalTeams,
+  matchProfessionalTeam,
+  ProfessionalTeamKeyResolver,
+} from "./ProfessionalTeamMap.ts";
+import { YahooProfessionalTeamKeyResolverLayer } from "./yahoo/YahooProfessionalTeamMap.ts";
+
+const yahooProfessionalTeamKey = Effect.runSync(
+  Effect.provide(ProfessionalTeamKeyResolver, YahooProfessionalTeamKeyResolverLayer),
+);
 
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
@@ -78,40 +87,46 @@ const leagueClubs = new Map(
 );
 
 it("covers every club of the league once, with one provider key and one league identifier each", () => {
-  assert.strictEqual(hockeyProfessionalTeamMap.length, 32);
+  assert.strictEqual(hockeyProfessionalTeams.length, 32);
   assert.strictEqual(leagueClubs.size, 32);
-  assert.isTrue(EffectArray.every(hockeyProfessionalTeamMap, (entry) => entry.league === "nhl"));
-  assert.strictEqual(
-    new Set(EffectArray.map(hockeyProfessionalTeamMap, (entry) => entry.providerTeamKey)).size,
-    hockeyProfessionalTeamMap.length,
+  assert.isTrue(EffectArray.every(hockeyProfessionalTeams, (entry) => entry.league === "nhl"));
+  const yahooKeys = EffectArray.map(hockeyProfessionalTeams, (entry) =>
+    yahooProfessionalTeamKey({ league: entry.league, sourceIdentifier: entry.sourceIdentifier }),
   );
+  assert.isTrue(EffectArray.every(yahooKeys, (key) => key !== undefined));
+  assert.strictEqual(new Set(yahooKeys).size, hockeyProfessionalTeams.length);
   assert.strictEqual(
-    new Set(EffectArray.map(hockeyProfessionalTeamMap, (entry) => entry.sourceIdentifier)).size,
-    hockeyProfessionalTeamMap.length,
+    new Set(EffectArray.map(hockeyProfessionalTeams, (entry) => entry.sourceIdentifier)).size,
+    hockeyProfessionalTeams.length,
   );
   assert.deepStrictEqual(
-    EffectArray.map(hockeyProfessionalTeamMap, (entry) => entry.sourceIdentifier).sort(),
+    EffectArray.map(hockeyProfessionalTeams, (entry) => entry.sourceIdentifier).sort(),
     [...leagueClubs.keys()].sort(),
   );
 });
 
 it("pairs every club with the provider's own team key as the provider pool read published it", () => {
-  assert.strictEqual(ProviderTeamRead.teams.length, hockeyProfessionalTeamMap.length);
-  assert.strictEqual(providerTeams.size, hockeyProfessionalTeamMap.length);
+  assert.strictEqual(ProviderTeamRead.teams.length, hockeyProfessionalTeams.length);
+  assert.strictEqual(providerTeams.size, hockeyProfessionalTeams.length);
 
-  for (const entry of hockeyProfessionalTeamMap) {
-    const published = providerTeams.get(entry.providerTeamKey);
-    assert.isDefined(published, `${entry.providerTeamKey} is not in the provider read`);
+  for (const entry of hockeyProfessionalTeams) {
+    const providerTeamKey = yahooProfessionalTeamKey({
+      league: entry.league,
+      sourceIdentifier: entry.sourceIdentifier,
+    });
+    assert.isDefined(providerTeamKey, `${entry.sourceIdentifier} has no Yahoo team key`);
+    const published = providerTeams.get(providerTeamKey);
+    assert.isDefined(published, `${providerTeamKey} is not in the provider read`);
     assert.strictEqual(
       plain(published.displayName),
       plain(entry.displayName),
-      `${entry.providerTeamKey} names a different club in the two reads`,
+      `${providerTeamKey} names a different club in the two reads`,
     );
   }
 });
 
 it("names every club as the league's own week read published it", () => {
-  for (const entry of hockeyProfessionalTeamMap) {
+  for (const entry of hockeyProfessionalTeams) {
     const club = leagueClubs.get(entry.sourceIdentifier);
     assert.isDefined(club, `league identifier ${entry.sourceIdentifier} is in no game`);
     assert.strictEqual(club.abbrev, entry.sourceAbbreviation);
@@ -121,10 +136,14 @@ it("names every club as the league's own week read published it", () => {
 
 it("spells four abbreviations differently from the league, which an abbreviation join would miss", () => {
   const differently = optionalArrayValue(
-    EffectArray.map(hockeyProfessionalTeamMap, (entry) => [
-      entry.sourceAbbreviation,
-      providerTeams.get(entry.providerTeamKey)?.abbreviation ?? "",
-    ]),
+    EffectArray.map(hockeyProfessionalTeams, (entry) => {
+      const providerTeamKey =
+        yahooProfessionalTeamKey({
+          league: entry.league,
+          sourceIdentifier: entry.sourceIdentifier,
+        }) ?? "";
+      return [entry.sourceAbbreviation, providerTeams.get(providerTeamKey)?.abbreviation ?? ""];
+    }),
     (value) => EffectArray.filter(value, ([league, provider]) => league !== provider),
   );
 
@@ -138,7 +157,7 @@ it("spells four abbreviations differently from the league, which an abbreviation
 
 it("matches a club by its league identifier and refuses a pair the recorded read no longer names", () => {
   const toronto = EffectOption.getOrUndefined(
-    EffectArray.findFirst(hockeyProfessionalTeamMap, (entry) => entry.sourceAbbreviation === "TOR"),
+    EffectArray.findFirst(hockeyProfessionalTeams, (entry) => entry.sourceAbbreviation === "TOR"),
   );
   assert.isDefined(toronto);
   const club = leagueClubs.get(toronto.sourceIdentifier);
@@ -148,6 +167,7 @@ it("matches a club by its league identifier and refuses a pair the recorded read
     identifier: toronto.sourceIdentifier,
     abbreviation: club.abbrev,
     name: clubName(club),
+    resolveProviderTeamKey: yahooProfessionalTeamKey,
   };
 
   assert.deepStrictEqual(matchProfessionalTeam(observed), {

@@ -182,14 +182,12 @@ it.effect("caches readGamesPlayed and ignores object key order in cache keys", (
       session: Redacted.make("session-token"),
       providerLeagueKey: "atlas.l.900",
       providerTeamKey: "atlas.l.900.t.1",
-      pitcherSlot: undefined,
     });
     yield* wrapped.readGamesPlayed({
       providerTeamKey: "atlas.l.900.t.1",
       providerLeagueKey: "atlas.l.900",
       provider: secondProviderKey,
       session: Redacted.make("session-token"),
-      pitcherSlot: undefined,
     });
 
     expect(leagueCalls).toBe(1);

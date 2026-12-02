@@ -4016,7 +4016,6 @@ it.effect("reads one team's published games and innings usage through the SDK", 
       ...sessionInput,
       providerLeagueKey: "466.l.4000",
       providerTeamKey: "466.l.4000.t.1",
-      pitcherSlot: "P",
     });
 
     assert.deepStrictEqual(usage, {

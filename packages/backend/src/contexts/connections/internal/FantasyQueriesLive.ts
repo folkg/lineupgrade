@@ -3428,7 +3428,6 @@ export const FantasyQueriesLive = Layer.effect(
                 ...providerIdentity(context),
                 providerLeagueKey: context.owned.team.providerLeagueKey,
                 providerTeamKey: context.owned.team.providerTeamKey,
-                pitcherSlot: undefined,
               }),
             )
           : undefined;
