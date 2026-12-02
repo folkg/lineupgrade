@@ -4,6 +4,8 @@ import { productName } from "@lineupkeep/brand/product";
 import { Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
+import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
+import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
@@ -80,6 +82,124 @@ function currentRawSearch(): string {
   return typeof globalThis.location === "undefined" ? "" : globalThis.location.search;
 }
 
+const AppRouteView = Html.component({
+  name: "LineupgradeRouteView",
+  props: Schema.Struct({
+    route: AppRoute,
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => {
+    const lazyFallback = (result: Component.Lazy.Result): View.Content<never> =>
+      h.main
+        .class("mx-auto max-w-3xl px-6 py-16")
+        .children(
+          h.h1
+            .class("text-xl font-semibold text-[var(--color-ink)]")
+            .children(result._tag === "Failure" ? "Could not load page" : "Loading"),
+          h.p
+            .class("mt-2 text-sm text-[var(--color-ink-muted)]")
+            .children(
+              result._tag === "Failure" ? "Reload the page to try again." : "Preparing this view…",
+            ),
+        );
+
+    switch (h.props.route._tag) {
+      case "Landing":
+        return LandingPage(h, { key: "page-landing", fallback: lazyFallback });
+      case "Auth": {
+        const search = h.props.route.search;
+        return AuthPage(h, {
+          key: "page-auth",
+          props: {
+            rawQuery: currentRawSearch(),
+            ...(search.redirect === undefined ? {} : { redirect: search.redirect }),
+            ...(search.error === undefined ? {} : { googleError: search.error }),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      case "Consent": {
+        const raw = currentRawSearch();
+        return ConsentPage(h, {
+          key: "page-consent",
+          props: { query: raw.startsWith("?") ? raw.slice(1) : raw },
+          fallback: lazyFallback,
+        });
+      }
+      case "Erased":
+        return AccountErasedPage(h, { key: "page-erased", fallback: lazyFallback });
+      case "Connections": {
+        const provider = h.props.route.search.connect;
+        if (provider === undefined) {
+          return AccountPage(h, { key: "page-account", fallback: lazyFallback });
+        }
+        return ConnectionsPage(h, {
+          key: `page-connections-${provider}`,
+          props: {
+            provider,
+            ...(h.props.route.search.connection === undefined
+              ? {}
+              : { connectionId: h.props.route.search.connection }),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      case "Account":
+        return AccountPage(h, { key: "page-account", fallback: lazyFallback });
+      case "Feedback": {
+        const search = h.props.route.search;
+        return FeedbackPage(h, {
+          key: "page-feedback",
+          props: {
+            ...(search.surface === undefined ? {} : { surface: search.surface }),
+            ...(search.team === undefined ? {} : { team: search.team }),
+            ...(search.teamName === undefined ? {} : { teamName: search.teamName }),
+          },
+          fallback: lazyFallback,
+        });
+      }
+      case "Teams":
+        return TeamsPage(h, { key: "page-teams", fallback: lazyFallback });
+      case "TeamDetail":
+        return TeamDetailPage(h, {
+          key: `page-team-${h.props.route.params.teamId}`,
+          props: { teamId: h.props.route.params.teamId },
+          fallback: lazyFallback,
+        });
+      case "RunDetail":
+        return RunDetailPage(h, {
+          key: `page-run-${h.props.route.params.runId}`,
+          props: { runId: h.props.route.params.runId },
+          fallback: lazyFallback,
+        });
+      case "Transactions":
+        return TransactionsPage(h, { key: "page-transactions", fallback: lazyFallback });
+      case "NotFound":
+        return AppShell(h, {
+          key: "page-not-found",
+          props: { route: h.props.route, hideFooter: true },
+          slots: {
+            body: Page(h, {
+              title: "Page not found",
+              lede: "That page does not exist in Lineupgrade.",
+              children: Text(h, {
+                children: [
+                  "Return to ",
+                  TextLink(h, { href: AppRoute.print(AppRoute.Landing()), children: "home" }),
+                  ".",
+                ],
+              }),
+            }),
+          },
+        });
+    }
+  },
+});
+
 export const App = Html.component({
   name: "LineupgradeApp",
   props: Schema.Struct({
@@ -102,110 +222,17 @@ export const App = Html.component({
     AppMessage.match(message, {
       RouteChanged: ({ route }) => $.evolve({ route }),
     }),
-  view: (h, model) => {
-    const lazyFallback = (result: Component.Lazy.Result): View.Content<typeof AppMessage.Type> =>
-      h.main
-        .class("mx-auto max-w-3xl px-6 py-16")
-        .children(
-          h.h1
-            .class("text-xl font-semibold text-[var(--color-ink)]")
-            .children(result._tag === "Failure" ? "Could not load page" : "Loading"),
-          h.p
-            .class("mt-2 text-sm text-[var(--color-ink-muted)]")
-            .children(
-              result._tag === "Failure" ? "Reload the page to try again." : "Preparing this view…",
-            ),
-        );
-
-    switch (model.route._tag) {
-      case "Landing":
-        return LandingPage(h, { key: "page-landing", fallback: lazyFallback });
-      case "Auth": {
-        const search = model.route.search;
-        return AuthPage(h, {
-          key: "page-auth",
-          props: {
-            rawQuery: currentRawSearch(),
-            ...(search.redirect === undefined ? {} : { redirect: search.redirect }),
-            ...(search.error === undefined ? {} : { googleError: search.error }),
-          },
-          fallback: lazyFallback,
-        });
-      }
-      case "Consent": {
-        const raw = currentRawSearch();
-        return ConsentPage(h, {
-          key: "page-consent",
-          props: { query: raw.startsWith("?") ? raw.slice(1) : raw },
-          fallback: lazyFallback,
-        });
-      }
-      case "Erased":
-        return AccountErasedPage(h, { key: "page-erased", fallback: lazyFallback });
-      case "Connections": {
-        const provider = model.route.search.connect;
-        if (provider === undefined) {
-          return AccountPage(h, { key: "page-account", fallback: lazyFallback });
-        }
-        return ConnectionsPage(h, {
-          key: `page-connections-${provider}`,
-          props: {
-            provider,
-            ...(model.route.search.connection === undefined
-              ? {}
-              : { connectionId: model.route.search.connection }),
-          },
-          fallback: lazyFallback,
-        });
-      }
-      case "Account":
-        return AccountPage(h, { key: "page-account", fallback: lazyFallback });
-      case "Feedback": {
-        const search = model.route.search;
-        return FeedbackPage(h, {
-          key: "page-feedback",
-          props: {
-            ...(search.surface === undefined ? {} : { surface: search.surface }),
-            ...(search.team === undefined ? {} : { team: search.team }),
-            ...(search.teamName === undefined ? {} : { teamName: search.teamName }),
-          },
-          fallback: lazyFallback,
-        });
-      }
-      case "Teams":
-        return TeamsPage(h, { key: "page-teams", fallback: lazyFallback });
-      case "TeamDetail":
-        return TeamDetailPage(h, {
-          key: `page-team-${model.route.params.teamId}`,
-          props: { teamId: model.route.params.teamId },
-          fallback: lazyFallback,
-        });
-      case "RunDetail":
-        return RunDetailPage(h, {
-          key: `page-run-${model.route.params.runId}`,
-          props: { runId: model.route.params.runId },
-          fallback: lazyFallback,
-        });
-      case "Transactions":
-        return TransactionsPage(h, { key: "page-transactions", fallback: lazyFallback });
-      case "NotFound":
-        return AppShell(h, {
-          key: "page-not-found",
-          props: { route: model.route, hideFooter: true },
-          slots: {
-            body: Page(h, {
-              title: "Page not found",
-              lede: "That page does not exist in Lineupgrade.",
-              children: Text(h, {
-                children: [
-                  "Return to ",
-                  TextLink(h, { href: AppRoute.print(AppRoute.Landing()), children: "home" }),
-                  ".",
-                ],
-              }),
+  view: (h, model) =>
+    ThemeProvider(h, {
+      key: "theme",
+      view: () =>
+        UnsavedChangesProvider(h, {
+          key: "unsaved",
+          view: () =>
+            AppRouteView(h, {
+              key: "route-view",
+              props: { route: model.route },
             }),
-          },
-        });
-    }
-  },
+        }),
+    }),
 });
