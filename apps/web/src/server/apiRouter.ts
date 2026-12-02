@@ -133,6 +133,7 @@ const defaultHandlers: ApiRouterHandlers = {
 
 export function isApiRouterPath(pathname: string): boolean {
   return (
+    pathname === "/healthz" ||
     pathname === "/mcp" ||
     pathname === "/.well-known" ||
     pathname.startsWith("/.well-known/") ||
@@ -343,6 +344,7 @@ export function makeApiRouterLayer(
         "/api/app/transactions/confirm",
         fromPostUseCase(handlers.confirmTransactionMoves),
       );
+      yield* router.add("GET", "/healthz", HttpServerResponse.text("ok", { status: 200 }));
       yield* router.add("GET", "/api/app/feedback", fromGetUseCase(handlers.listFeedback));
       yield* router.add("POST", "/api/app/feedback", fromPostUseCase(handlers.submitFeedback));
       yield* router.add(

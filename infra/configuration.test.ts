@@ -90,7 +90,7 @@ it("keeps Cloud Run request-billed with CPU allocated only during requests", () 
 
 it("probes the web service every second so readiness is not delayed by a probe cycle", () => {
   expect(webContainer().startupProbe).toEqual({
-    httpGet: { path: "/", port: 8080 },
+    httpGet: { path: "/healthz", port: 8080 },
     periodSeconds: 1,
     failureThreshold: 60,
   });

@@ -40,6 +40,7 @@
     "build:node": "DEPLOY_TARGET=node bun run build",
     "build:all": "bun run build:node",
     "architecture": "depcruise packages/backend/src packages/brand/src packages/hosted-browser/src packages/lineup-solver/src packages/machine-test/src packages/yahoo-sdk/src apps/web/src apps/hosted-browser/src e2e infra tools scripts --output-type err-long && bun --filter @lineupkeep/backend architecture",
+    "clean:artifacts": "rm -rf .artifacts",
     "checks": "time sh -c 'bun run fix && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all'",
     "checks:ci": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all",
     "checks:ci:main": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test:node:main && bun run test:chromium && bun run build:all",

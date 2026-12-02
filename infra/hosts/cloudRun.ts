@@ -14,7 +14,7 @@ import { buildNodeImage } from "#infra/build/node.ts";
 import { HostDeployment } from "#infra/services/HostDeployment.ts";
 import type { HostEnvironment } from "#infra/services/HostDeployment.ts";
 
-const retainedSecretVersions = 1;
+const retainedSecretVersions = 2;
 
 export function cloudRunHost(
   environment: HostEnvironment,
@@ -168,7 +168,7 @@ export function cloudRunHost(
               ...cloudRunContainer(),
               image,
               env: [
-                ...runtimeEnv,
+                ...runtimeEnv.filter((entry) => entry.name !== "BETTER_AUTH_SECRET"),
                 ...telemetryEnvironment,
                 { name: "LINEUP_WORKER_ENABLED", value: "true" },
                 { name: "LINEUP_CLOUD_TASKS_QUEUE", value: queue.name },
@@ -318,9 +318,18 @@ export function cloudRunHost(
           ],
         },
       });
+      const deployedRevisions = Output.map(
+        Output.all(
+          service.latestReadyRevision,
+          worker.latestReadyRevision,
+          browser.latestReadyRevision,
+        ),
+        ([webRevision, workerRevision, browserRevision]) =>
+          `${webRevision ?? "unknown"},${workerRevision ?? "unknown"},${browserRevision ?? "unknown"}`,
+      );
       yield* Effect.forEach(
         [...secretEntries, descriptorSecret],
-        (secret) => pruneSecretVersions(secret, service.latestReadyRevision),
+        (secret) => pruneSecretVersions(secret, deployedRevisions),
         { concurrency: 1 },
       );
       const webUrl = Output.map(service.urls, (urls) => deterministicRunUrl(urls, region, "web"));
@@ -437,7 +446,11 @@ export function cloudRunContainer(): {
       { name: "NODE_ENV", value: "production" },
     ],
     resources: { limits: { cpu: "1", memory: "512Mi" }, cpuIdle: true, startupCpuBoost: true },
-    startupProbe: { httpGet: { path: "/", port: 8080 }, periodSeconds: 5, failureThreshold: 12 },
+    startupProbe: {
+      httpGet: { path: "/healthz", port: 8080 },
+      periodSeconds: 5,
+      failureThreshold: 12,
+    },
   };
 }
 

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs the Stately native model checker over the maintained verification models.
 # The checker ships with the Stately skill and is not a runtime dependency.
-set -u
+set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 SKILL=${STATELY_SKILL_DIR:-"$HOME/.agents/skills/stately"}
@@ -30,11 +30,16 @@ for model in "$ROOT"/verification/stately/models/*/concurrent/Flow.json \
   rm -rf "$out"
   echo
   echo "== $name =="
-  sh "$CHECK" check "$model" --rules "$dir/Flow.rules.json" --out "$out" --json >/dev/null
+  status=0
+  sh "$CHECK" check "$model" --rules "$dir/Flow.rules.json" --out "$out" --json >/dev/null || status=$?
   if [ -f "$out/compact-report.md" ]; then
     sed -n '1,80p' "$out/compact-report.md"
   else
     echo "No report written to $out" >&2
     exit 1
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo "Stately check failed for $name (exit $status)" >&2
+    exit "$status"
   fi
 done
