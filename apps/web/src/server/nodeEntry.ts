@@ -1,8 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
-import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import type { PreparedHostedLinkingStream } from "#server/hostedLinking/hostedLinkingStream.ts";
@@ -26,11 +26,14 @@ const contentTypes: Readonly<Record<string, string>> = {
 type SsrHandlerModule = {
   readonly handler: (request: Request) => Promise<Response>;
   readonly dispose: () => Promise<void>;
-  readonly prepareHostedLinkingStream: (
-    request: Request,
-    sessionId: string,
-  ) => Promise<PreparedHostedLinkingStream>;
 };
+
+type PrepareHostedLinkingStream = (
+  request: Request,
+  sessionId: string,
+) => Promise<PreparedHostedLinkingStream>;
+
+const hostedLinkingStreamKey = Symbol.for("@lineupkeep/web/prepareHostedLinkingStream");
 
 const currentDir = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = resolve(currentDir, "../public");
@@ -42,19 +45,31 @@ function isSsrHandlerModule(value: unknown): value is SsrHandlerModule {
     "handler" in value &&
     typeof value.handler === "function" &&
     "dispose" in value &&
-    typeof value.dispose === "function" &&
-    "prepareHostedLinkingStream" in value &&
-    typeof value.prepareHostedLinkingStream === "function"
+    typeof value.dispose === "function"
   );
 }
 
-async function loadSsrModule(): Promise<SsrHandlerModule> {
+function isPrepareHostedLinkingStream(value: unknown): value is PrepareHostedLinkingStream {
+  return typeof value === "function";
+}
+
+async function loadSsrModule(): Promise<
+  SsrHandlerModule & { readonly prepareHostedLinkingStream: PrepareHostedLinkingStream }
+> {
   const ssrEntryUrl = new URL("./ssr/index.js", import.meta.url).href;
   const loaded: unknown = await import(ssrEntryUrl);
   if (!isSsrHandlerModule(loaded)) {
-    throw new Error("SSR module does not export handler, dispose, and prepareHostedLinkingStream");
+    throw new Error("SSR module does not export handler and dispose");
   }
-  return loaded;
+  const prepare: unknown = Reflect.get(globalThis, hostedLinkingStreamKey);
+  if (!isPrepareHostedLinkingStream(prepare)) {
+    throw new Error("SSR module did not register prepareHostedLinkingStream");
+  }
+  return {
+    handler: loaded.handler,
+    dispose: loaded.dispose,
+    prepareHostedLinkingStream: prepare,
+  };
 }
 
 async function tryServeStatic(
@@ -100,15 +115,18 @@ async function tryServeStatic(
   }
 }
 
-function toRequestBody(req: IncomingMessage): BodyInit {
-  const stream: unknown = Readable.toWeb(req);
-  if (stream instanceof ReadableStream) {
-    return stream;
+async function readRequestBody(req: IncomingMessage): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Array<Buffer> = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
   }
-  throw new Error("Expected web ReadableStream from IncomingMessage");
+  const combined = Buffer.concat(chunks);
+  const copy = new Uint8Array(new ArrayBuffer(combined.byteLength));
+  copy.set(combined);
+  return copy;
 }
 
-function incomingToRequest(req: IncomingMessage): Request {
+async function incomingToRequest(req: IncomingMessage): Promise<Request> {
   const host = req.headers.host ?? "127.0.0.1";
   const proto =
     typeof req.headers["x-forwarded-proto"] === "string"
@@ -125,19 +143,17 @@ function incomingToRequest(req: IncomingMessage): Request {
       headers.set(key, value);
     }
   }
+  if (!headers.has("x-request-id")) {
+    headers.set("x-request-id", randomUUID());
+  }
   const method = req.method ?? "GET";
   const hasBody = method !== "GET" && method !== "HEAD";
-  const init: RequestInit & { duplex?: "half" } = {
+  const body = hasBody ? await readRequestBody(req) : undefined;
+  return new Request(url, {
     method,
     headers,
-    ...(hasBody
-      ? {
-          body: toRequestBody(req),
-          duplex: "half",
-        }
-      : {}),
-  };
-  return new Request(url, init);
+    ...(body !== undefined ? { body } : {}),
+  });
 }
 
 async function writeWebResponse(webResponse: Response, res: ServerResponse): Promise<void> {
@@ -174,8 +190,22 @@ const server = createServer((req, res) => {
       if (await tryServeStatic(parsed.pathname, req.method ?? "GET", res)) {
         return;
       }
-      const webRequest = incomingToRequest(req);
+      const webRequest = await incomingToRequest(req);
       const webResponse = await ssr.handler(webRequest);
+      const requestId = webRequest.headers.get("x-request-id");
+      if (requestId !== null && !webResponse.headers.has("x-request-id")) {
+        const headers = new Headers(webResponse.headers);
+        headers.set("x-request-id", requestId);
+        await writeWebResponse(
+          new Response(webResponse.body, {
+            status: webResponse.status,
+            statusText: webResponse.statusText,
+            headers,
+          }),
+          res,
+        );
+        return;
+      }
       await writeWebResponse(webResponse, res);
     } catch {
       if (!res.headersSent) {

@@ -373,6 +373,43 @@ export function handleApiRequest(request: Request): Promise<Response> {
   return cachedWebHandler.handler(request);
 }
 
+function toRequestHeaders(request: HttpServerRequest.HttpServerRequest): Headers {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    headers.set(key, value);
+  }
+  return headers;
+}
+
+function toAbsoluteUrl(request: HttpServerRequest.HttpServerRequest, headers: Headers): string {
+  if (request.url.startsWith("http://") || request.url.startsWith("https://")) {
+    return request.url;
+  }
+  const host = headers.get("host") ?? "127.0.0.1";
+  const proto = headers.get("x-forwarded-proto") ?? "http";
+  return `${proto}://${host}${request.url}`;
+}
+
+function toMetadataWebRequest(request: HttpServerRequest.HttpServerRequest): Request {
+  const headers = toRequestHeaders(request);
+  const url = toAbsoluteUrl(request, headers);
+  return new Request(url, { method: "GET", headers });
+}
+
+function toFullWebRequest(request: HttpServerRequest.HttpServerRequest): Effect.Effect<Request> {
+  return Effect.gen(function* () {
+    const headers = toRequestHeaders(request);
+    const url = toAbsoluteUrl(request, headers);
+    const method = request.method;
+    if (method === "GET" || method === "HEAD") {
+      return new Request(url, { method, headers });
+    }
+    const bodyResult = yield* Effect.result(request.arrayBuffer);
+    const body = bodyResult._tag === "Success" ? bodyResult.success : new ArrayBuffer(0);
+    return new Request(url, { method, headers, body });
+  });
+}
+
 function fromWebHandler(
   handler: (request: Request) => Promise<Response>,
 ): Effect.Effect<
@@ -382,7 +419,7 @@ function fromWebHandler(
 > {
   return Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const webRequest = yield* HttpServerRequest.toWeb(request).pipe(Effect.orDie);
+    const webRequest = yield* toFullWebRequest(request);
     const response = yield* Effect.promise(() =>
       handler(webRequest).catch((error: unknown) => {
         if (error instanceof Response) {
@@ -402,7 +439,21 @@ function fromGetUseCase<A>(
   never,
   HttpServerRequest.HttpServerRequest
 > {
-  return fromWebHandler((request) => handler(request).then((data) => jsonUseCaseResponse(data)));
+  return Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const webRequest = toMetadataWebRequest(request);
+    const response = yield* Effect.promise(() =>
+      handler(webRequest)
+        .then((data) => jsonUseCaseResponse(data))
+        .catch((error: unknown) => {
+          if (error instanceof Response) {
+            return error;
+          }
+          throw error;
+        }),
+    );
+    return HttpServerResponse.fromWeb(response);
+  });
 }
 
 function fromPostRequest(
@@ -416,7 +467,7 @@ function fromPostRequest(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const jsonResult = yield* Effect.result(request.json);
     const data = jsonResult._tag === "Success" ? jsonResult.success : undefined;
-    const webRequest = yield* HttpServerRequest.toWeb(request).pipe(Effect.orDie);
+    const webRequest = toMetadataWebRequest(request);
     const response = yield* Effect.promise(() =>
       run({ request: webRequest, data }).catch((error: unknown) => {
         if (error instanceof Response) {

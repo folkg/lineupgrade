@@ -260,6 +260,30 @@ class NavigateExternalCommand extends Command.Service<NavigateExternalCommand>()
   );
 }
 
+class FocusEmailInputCommand extends Command.Service<FocusEmailInputCommand>()(
+  "auth/FocusEmailInputCommand",
+  {
+    args: {},
+    success: Schema.Void,
+    error: Schema.Never,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.sync(() => {
+        if (typeof document !== "undefined" && typeof requestAnimationFrame === "function") {
+          requestAnimationFrame(() => {
+            const input = document.querySelector('input[name="email"]');
+            if (input instanceof HTMLElement) {
+              input.focus();
+            }
+          });
+        }
+      }),
+    ),
+  );
+}
+
 const EmailOutcomeSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("returnedFromGoogle"), error: Schema.String }),
   Schema.Struct({
@@ -596,7 +620,11 @@ const AuthPageBase = Html.component({
       },
       SessionNotSignedIn: () => $.evolve({ phase: "code", codeOutcome: { type: "notSignedIn" } }),
       UseDifferentEmail: () =>
-        $.model.phase === "code" ? $.evolve({ phase: "email", emailOutcome: undefined }) : $.model,
+        $.model.phase === "code"
+          ? $.evolve({ phase: "email", emailOutcome: undefined }).run(
+              FocusEmailInputCommand.make({}).pipe(Command.asNoop),
+            )
+          : $.model,
       ResendTick: () =>
         $.model.resendSeconds > 0
           ? $.evolve({ resendSeconds: $.model.resendSeconds - 1 })
@@ -882,6 +910,7 @@ export const AuthPage = AuthPageBase.pipe(
       SignInGoogleCommand.layer,
       CheckSessionCommand.layer,
       NavigateExternalCommand.layer,
+      FocusEmailInputCommand.layer,
     ),
   ),
 );

@@ -248,7 +248,7 @@ function hasContext(context: FeedbackContextView): boolean {
 }
 
 function initialFeedbackTitle(teamName: string | undefined): string {
-  return teamName === undefined || teamName.trim() === "" ? "" : `${teamName.trim()}: `;
+  return teamName === undefined || teamName.trim() === "" ? "" : `Problem with ${teamName.trim()}`;
 }
 
 const FeedbackContentBase = Html.component({
@@ -412,7 +412,7 @@ const FeedbackContentBase = Html.component({
               ...(model.feedback.needsSignIn
                 ? {
                     recovery: {
-                      label: "Sign in",
+                      label: "Sign in again",
                       onPress: FeedbackContentMessage.GoToSignIn(),
                     },
                   }

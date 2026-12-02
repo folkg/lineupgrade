@@ -6,8 +6,11 @@ import { document } from "virtual:@effect/ui/document";
 
 import { makeApiRouterLayer } from "#server/apiRouter.ts";
 import { readAuthSession } from "#server/appUseCases.ts";
-export { prepareHostedLinkingStream } from "#server/hostedLinking/hostedLinkingStream.ts";
+import { prepareHostedLinkingStream } from "#server/hostedLinking/hostedLinkingStream.ts";
 import { makeSsrAppApiLayer } from "#server/ssrAppApi.ts";
+
+const hostedLinkingStreamKey = Symbol.for("@lineupkeep/web/prepareHostedLinkingStream");
+Reflect.set(globalThis, hostedLinkingStreamKey, prepareHostedLinkingStream);
 import { App } from "#ui/App.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppRoute } from "#ui/routes.ts";

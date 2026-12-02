@@ -464,7 +464,7 @@ const TeamDetailContentBase = Html.component({
             ...(stored.needsSignIn
               ? {
                   recovery: {
-                    label: "Sign in",
+                    label: "Sign in again",
                     onPress: TeamDetailMessage.GoToSignIn(),
                   },
                 }

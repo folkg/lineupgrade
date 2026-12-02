@@ -446,7 +446,7 @@ const TransactionsPageBase = Html.component({
             ...(model.feedback.needsSignIn
               ? {
                   recovery: {
-                    label: "Sign in",
+                    label: "Sign in again",
                     onPress: TransactionsPageMessage.GoToSignIn(),
                   },
                 }
@@ -479,7 +479,7 @@ const TransactionsPageBase = Html.component({
                       ? "Your session ended before your moves could be read. Sign in again to continue."
                       : "We could not load your open moves. Try again.",
                     recovery: loadIsAuthError
-                      ? { label: "Sign in", onPress: TransactionsPageMessage.GoToSignIn() }
+                      ? { label: "Sign in again", onPress: TransactionsPageMessage.GoToSignIn() }
                       : { label: "Try again", onPress: TransactionsPageMessage.Refresh() },
                   },
                 })

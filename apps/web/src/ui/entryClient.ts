@@ -29,6 +29,14 @@ function readEmbeddedState(): Renderer.State | undefined {
   return decoded._tag === "Some" ? decoded.value : undefined;
 }
 
+function preserveServerTextareaValues(container: HTMLElement): void {
+  for (const element of container.querySelectorAll("textarea")) {
+    if (element.defaultValue !== "" && element.value === element.defaultValue) {
+      element.value = element.defaultValue;
+    }
+  }
+}
+
 const container = document.getElementById("app");
 if (container !== null) {
   const appLayers = Layer.mergeAll(
@@ -41,6 +49,9 @@ if (container !== null) {
   );
 
   const state = readEmbeddedState();
+  if (state !== undefined) {
+    preserveServerTextareaValues(container);
+  }
   const rootLayer =
     state !== undefined
       ? HtmlHydrate.hydrate(App, Router.props(AppRoute), container, state).pipe(

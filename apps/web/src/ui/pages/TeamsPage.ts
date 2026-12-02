@@ -1,6 +1,6 @@
 import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Layer, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
@@ -49,7 +49,19 @@ const TeamsPageFeedbackSchema = Schema.Struct({
   needsSignIn: Schema.Boolean,
 });
 
+class EnableTeamCardsCommand extends Command.Service<EnableTeamCardsCommand>()(
+  "teams/EnableTeamCardsCommand",
+  {
+    args: {},
+    success: Schema.Void,
+    error: Schema.Never,
+  },
+) {
+  static readonly layer = this.toLayer(Effect.succeed(() => Effect.void));
+}
+
 const TeamsPageModel = Schema.Struct({
+  cardsEnabled: Schema.Boolean,
   refreshState: Schema.Literals(["idle", "working", "done"]),
   pendingControlTeamId: Schema.optional(Schema.String),
   pendingControlAction: Schema.optional(TeamActionSchema),
@@ -57,6 +69,7 @@ const TeamsPageModel = Schema.Struct({
 });
 
 const TeamsPageMessage = UiSchema.TaggedEnum({
+  CardsEnabled: {},
   RefreshTeams: {},
   RefreshSucceeded: {},
   RefreshFailed: { message: Schema.String, needsSignIn: Schema.Boolean },
@@ -78,13 +91,17 @@ const TeamsPageBase = Html.component({
     },
     cards: {
       query: TeamCardsQuery,
-      args: () => ({}),
+      args: ({ model }) => (model.cardsEnabled ? {} : undefined),
     },
   },
 }).make({
-  init: () => ({ refreshState: "idle" }),
+  init: ($) =>
+    $.set({ cardsEnabled: false, refreshState: "idle" }).run(
+      EnableTeamCardsCommand.make({}).pipe(Command.as(TeamsPageMessage.CardsEnabled())),
+    ),
   update: ($, message) =>
     TeamsPageMessage.match(message, {
+      CardsEnabled: () => $.evolve({ cardsEnabled: true }),
       RefreshTeams: () =>
         $.model.refreshState === "working"
           ? $.model
@@ -167,7 +184,7 @@ const TeamsPageBase = Html.component({
             ...(model.feedback.needsSignIn
               ? {
                   recovery: {
-                    label: "Sign in",
+                    label: "Sign in again",
                     onPress: TeamsPageMessage.GoToSignIn(),
                   },
                 }
@@ -399,6 +416,7 @@ const TeamsPageBase = Html.component({
 export const TeamsPage = TeamsPageBase.pipe(
   Component.provide(
     Layer.mergeAll(
+      EnableTeamCardsCommand.layer,
       TeamsQuery.layer,
       TeamCardsQuery.layer,
       ControlTeamCommand.layer,

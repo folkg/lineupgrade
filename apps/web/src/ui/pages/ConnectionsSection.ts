@@ -229,7 +229,7 @@ const ConnectionsSectionBase = Html.component({
             ...(model.feedback.needsSignIn
               ? {
                   recovery: {
-                    label: "Sign in",
+                    label: "Sign in again",
                     onPress: ConnectionsSectionMessage.GoToSignIn(),
                   },
                 }

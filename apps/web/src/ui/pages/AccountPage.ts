@@ -456,7 +456,7 @@ const AccountContentBase = Html.component({
         ...(stored.needsSignIn
           ? {
               recovery: {
-                label: "Sign in",
+                label: "Sign in again",
                 onPress: AccountContentMessage.GoToSignIn(),
               },
             }
