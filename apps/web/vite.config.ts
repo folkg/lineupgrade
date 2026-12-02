@@ -1,10 +1,5 @@
-import { fileURLToPath } from "node:url";
-
-import solidPlugin from "@solidjs/vite-plugin";
+import { plugin as effectUiServer } from "@effect/ui/html/HtmlServerVite";
 import tailwindcss from "@tailwindcss/vite";
-import { tanstackStart } from "@tanstack/solid-start/plugin/vite";
-import { nitro } from "nitro/vite";
-import Icons from "unplugin-icons/vite";
 import { defineConfig, type PluginOption } from "vite";
 
 import { clientBoundary } from "./deploy/verifyComposition.ts";
@@ -20,41 +15,29 @@ export default defineConfig(({ command }) => {
           cacheDir: "../../.artifacts/development/vite-cache",
         }
       : {}),
-    ssr: {
-      noExternal: ["@solidjs/signals"],
+    build: {
+      outDir: ".output/public",
+      emptyOutDir: true,
     },
+    ...(command === "build"
+      ? {
+          ssr: {
+            external: ["playwright", "playwright-core"],
+            noExternal: /^(?!node:|playwright)/u,
+          },
+        }
+      : {}),
     plugins: [
-      tanstackStart(),
+      effectUiServer({
+        entry: "/src/server/uiServerEntry.ts",
+        serverOutDir: ".output/server/ssr",
+      }),
       hostedBrowserStreamPlugin(),
       clientBoundary(),
-      ...(command === "build"
-        ? [
-            nitro({
-              preset: "node-server",
-              features: { websocket: true },
-              handlers: [
-                {
-                  route: "/api/linking/session/:sessionId/stream",
-                  handler: fileURLToPath(
-                    new URL("./src/server/hostedLinking/nitroStream.ts", import.meta.url),
-                  ),
-                },
-              ],
-            }),
-          ]
-        : []),
       tailwindcss(),
-      solidPlugin({ ssr: true, observe: true }),
-      Icons({
-        compiler: "solid",
-        iconCustomizer: (_collection, _icon, props) => {
-          props["aria-hidden"] = "true";
-        },
-      }),
     ],
     resolve: {
       alias: {
-        "solid-js/store": "solid-js",
         ...(process.env["E2E_TEST_COMPOSITION"] === "true"
           ? {
               "#backend-runtime": new URL("../../e2e/testRuntime.ts", import.meta.url).pathname,
@@ -70,7 +53,9 @@ export default defineConfig(({ command }) => {
     },
   };
 });
+
 const hostedBrowserUpgradeServers = new WeakSet<object>();
+
 function hostedBrowserStreamPlugin(): PluginOption {
   return {
     name: "lineupkeep:hosted-browser-stream",
@@ -100,24 +85,30 @@ function hostedBrowserStreamPlugin(): PluginOption {
     },
   };
 }
+
 type HostedLinkingStream = {
   readonly prepareHostedLinkingStream: (
     request: Request,
     sessionId: string,
   ) => Promise<PreparedHostedLinkingStream>;
 };
+
 type Runner = {
   readonly import: (id: string) => Promise<unknown>;
 };
+
 function isRunner(value: unknown): value is Runner {
   return isRecord(value) && typeof value["import"] === "function";
 }
+
 function isHostedLinkingStream(value: unknown): value is HostedLinkingStream {
   return isRecord(value) && typeof value["prepareHostedLinkingStream"] === "function";
 }
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
+
 function assertNodeDeploymentTarget(): void {
   const name = process.env["DEPLOY_TARGET"];
   if (name !== undefined && name !== "" && name !== "node") {

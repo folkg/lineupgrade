@@ -13,7 +13,7 @@ const permittedContextImports = {
 };
 
 const backendRoot = "^packages/backend/src/";
-const browserRoot = "^apps/web/src/browser/";
+const uiRoot = "^apps/web/src/ui/";
 const featureInfrastructure = "^infra/features/([^/]+)/";
 const provisioningPackages =
   "(?:^|(?:^|/)node_modules/)(?:alchemy|@alchemy\\.run|@distilled\\.cloud|@google-cloud|@aws-sdk|@azure|@pulumi|@neondatabase/api-client|cloudflare)(?:/|$)";
@@ -22,22 +22,6 @@ const providerScoring = "^packages/backend/src/contexts/connections/internal/pro
 const providerAdapters = "^packages/backend/src/contexts/connections/internal/yahoo/";
 const gameSourceAdapters = "^packages/backend/src/contexts/connections/internal/game-sources/";
 
-const browserPlatform = [
-  "app-shell",
-  "brand-ui",
-  "navigation",
-  "query",
-  "session",
-  "shared-ui",
-  "telemetry",
-  "timing",
-  "workflow",
-];
-
-const browserViews = `${browserRoot}(?!shared-ui/|brand-ui/).+\\.tsx$`;
-const browserControllers = `${browserRoot}.+/use[A-Z][^/]*\\.ts$`;
-const browserWorkflows = `${browserRoot}[^/]+/(?!use[A-Z])[^/]+Workflow\\.ts$`;
-const browserRequests = `${browserRoot}.+(?:Remote|Queries|Mutations)\\.ts$`;
 const databaseConstruction = [
   `${backendRoot}database/DatabaseConnection\\.ts$`,
   `${backendRoot}database/internal/PostgresLive\\.ts$`,
@@ -245,13 +229,10 @@ export default {
     ),
     forbid(
       "oauth-client-only-in-session-adapter",
-      "OAuth client plugins outside the session adapter split sign-in composition; use browser/session/authClient.ts and register the plugin there.",
+      "OAuth client plugins outside the session adapter split sign-in composition; use ui/session/authClient.ts and register the plugin there.",
       {
         path: "^(?:apps/web|packages/backend)/src/",
-        pathNot: [
-          "^apps/web/src/browser/session/authClient\\.ts$",
-          "^apps/web/src/ui/session/authClient\\.ts$",
-        ],
+        pathNot: ["^apps/web/src/ui/session/authClient\\.ts$"],
       },
       { path: "(?:^|/)@better-auth/oauth-provider/(?:dist/)?client(?:\\.|/|$)" },
     ),
@@ -260,7 +241,10 @@ export default {
       "Direct network primitives bypass public-destination validation and address pinning; use PublicInternet and keep sockets and DNS in runtime/public-internet/transport/node/.",
       {
         path: "^(?:apps/web|packages/backend)/src/",
-        pathNot: "^packages/backend/src/runtime/public-internet/transport/node/",
+        pathNot: [
+          "^packages/backend/src/runtime/public-internet/transport/node/",
+          "^apps/web/src/server/nodeEntry\\.ts$",
+        ],
       },
       {
         path: "^(?:node:)?(?:dns|https?|net|tls)(?:/|$)",
@@ -368,96 +352,30 @@ export default {
     ),
     forbid(
       "server-implementations-only-used-by-server-adapters",
-      "A server implementation import crosses the universal execution boundary; call a browser Remote backed by a server function or delegate protocol work from its route.",
+      "A server implementation import crosses the universal execution boundary; call AppApi or delegate protocol work from apps/web/src/server.",
       {
         path: "^apps/web/src/",
-        pathNot: [
-          "^apps/web/src/server/",
-          "^apps/web/src/server\\.ts$",
-          "^apps/web/src/server-functions/",
-          "^apps/web/src/routes/api/",
-          "^apps/web/src/routes/-server/",
-          "^apps/web/src/routes/.+/-server/",
-          "^apps/web/src/routes/(?:mcp|\\[\\.\\]well-known\\.\\$)\\.ts$",
-          "^apps/web/src/routeTree\\.gen\\.ts$",
-        ],
+        pathNot: ["^apps/web/src/server/"],
       },
       {
         path: [
-          "^apps/web/src/(?:server/|server\\.ts$|routes/api/)",
+          "^apps/web/src/server/",
           `${backendRoot}(?:runtime|database|config|email|observability)/`,
           `${backendRoot}contexts/[^/]+/.*internal/`,
         ],
       },
     ),
     forbid(
-      "server-functions-only-invoked-by-remotes",
-      "Direct server-function imports bypass the injected browser seam; invoke them only in *Remote.ts and inject remotes into queries and mutations (.agents/skills/web-interactions/references/data-flow.md).",
-      { path: "^apps/web/src/", pathNot: "^apps/web/src/browser/.+Remote\\.ts$" },
-      { path: "^apps/web/src/server-functions/" },
-    ),
-    forbid(
-      "browser-features-are-isolated",
-      "Cross-feature or platform-to-feature imports couple independent browser slices; compose shared browser platform modules and join features at a route.",
-      { path: `${browserRoot}([^/]+)/` },
-      {
-        path: browserRoot,
-        pathNot: [`${browserRoot}$1/`, `${browserRoot}(?:${browserPlatform.join("|")})/`],
-      },
-    ),
-    forbid(
-      "views-render-controller-models",
-      "Queries, writes, workflows, and navigation in views split orchestration; move them into a use*.ts controller and render its model and intents (.agents/skills/web-interactions/references/data-flow.md).",
-      { path: browserViews },
-      {
-        dependencyTypesNot: ["type-only"],
-        path: [
-          browserRequests,
-          browserWorkflows,
-          `${browserRoot}workflow/`,
-          "(?:^|/)node_modules/(?:@tanstack/solid-query|@tanstack/solid-router|xstate)/",
-        ],
-      },
-    ),
-    forbid(
-      "workflows-are-pure-transitions",
-      "Runtime dependencies make workflows impure; keep xstate/fsm transitions driven by events and let a use*.ts controller run work (.agents/skills/web-interactions/references/data-flow.md).",
-      { path: browserWorkflows },
-      {
-        dependencyTypesNot: ["type-only"],
-        path: ["(?:^|/)node_modules/", "^apps/web/src/"],
-        pathNot: [
-          "(?:^|/)node_modules/xstate/",
-          "^apps/web/src/contracts/",
-          `${browserRoot}[^/]+/[a-z][^/]*\\.ts$`,
-        ],
-      },
-    ),
-    forbid(
-      "workflows-import-no-requests-or-controllers",
-      "Request or controller imports make workflow transitions depend on orchestration; send event data into the workflow and run work in a use*.ts controller.",
-      { path: browserWorkflows },
-      { path: [browserRequests, browserControllers, `${browserRoot}timing/`] },
-    ),
-    forbid(
-      "controllers-alone-run-workflows-and-writes",
-      "Running workflows or writes outside controllers splits orchestration; start them in a use*.ts controller and expose intents to views.",
-      { pathNot: browserControllers },
-      {
-        path: [browserWorkflows, `${browserRoot}workflow/`, `${browserRoot}.+Mutations\\.ts$`],
-      },
-    ),
-    forbid(
       "shared-ui-is-neutral",
       "Application or brand dependencies make neutral primitives feature-specific; pass models and callbacks to shared-ui and compose identity in brand-ui or callers.",
-      { path: `${browserRoot}shared-ui/` },
-      { path: browserRoot, pathNot: `${browserRoot}(?:shared-ui|timing)/` },
+      { path: `${uiRoot}shared-ui/` },
+      { path: uiRoot, pathNot: `${uiRoot}shared-ui/` },
     ),
     forbid(
       "brand-ui-composes-shared-ui",
       "Application dependencies couple brand compositions to features; build brand-ui from shared-ui and pass feature data and callbacks from callers.",
-      { path: `${browserRoot}brand-ui/` },
-      { path: browserRoot, pathNot: `${browserRoot}(?:brand-ui|shared-ui)/` },
+      { path: `${uiRoot}brand-ui/` },
+      { path: uiRoot, pathNot: `${uiRoot}(?:brand-ui|shared-ui)/` },
     ),
     forbid(
       "domain-limits-have-no-runtime-dependencies",
@@ -466,21 +384,8 @@ export default {
       { dependencyTypesNot: ["type-only"] },
     ),
     forbid(
-      "server-functions-use-public-backend-contracts",
-      "Persistence and provisioning in RPC declarations bypass use cases; call public backend services inside compiler-erased handlers and keep storage in owned repositories.",
-      { path: "^apps/web/src/server-functions/" },
-      {
-        path: [
-          `${backendRoot}contexts/[^/]+/.*internal/`,
-          `${backendRoot}database/`,
-          "^infra/",
-          "^alchemy",
-        ],
-      },
-    ),
-    forbid(
       "contracts-do-not-depend-on-execution-environments",
-      "Execution-environment imports make web contracts unsafe to serialize or share; define plain interfaces in contracts/ and implement behavior in browser/ or server/.",
+      "Execution-environment imports make web contracts unsafe to serialize or share; define plain interfaces in contracts/ and implement behavior in ui/ or server/.",
       { path: "^apps/web/src/contracts/" },
       { path: "^apps/web/src/", pathNot: "^apps/web/src/contracts/" },
     ),
@@ -497,13 +402,13 @@ export default {
       {
         couldNotResolve: true,
 
-        pathNot: ["^~icons/lucide/", "^virtual:solid-diagnostics/client$"],
+        pathNot: ["^virtual:@effect/ui/document$"],
       },
     ),
     forbid(
       "no-circular-dependencies",
       "A dependency cycle couples module initialization and ownership; extract a shared contract or inject a dependency to restore one-way imports.",
-      { pathNot: "^apps/web/src/(?:router\\.tsx|routeTree\\.gen\\.ts)$" },
+      {},
       { circular: true },
     ),
     forbid(

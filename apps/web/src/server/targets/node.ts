@@ -1,12 +1,11 @@
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+
 import { longRunningProcess } from "@lineupkeep/backend/runtime/BackendPlatform";
 
 import { BackendRuntime } from "#backend-runtime";
 import { cloudRunIdentityToken } from "#server/hostedLinking/cloudRunIdentity.ts";
 import type { HostedBrowserFactory } from "#server/hostedLinking/HostedBrowser.ts";
-import {
-  chromiumInstalled,
-  playwrightHostedBrowser,
-} from "#server/hostedLinking/playwrightHostedBrowser.ts";
 import {
   createRemoteHostedBrowser,
   usesLocalHostedBrowserTransport,
@@ -15,6 +14,47 @@ import {
 import type { DeploymentTarget } from "./DeploymentTarget";
 
 const backend = BackendRuntime.make(longRunningProcess());
+
+const localPlaywrightHostedBrowser: HostedBrowserFactory = {
+  open: async (session, callbacks) => {
+    const mod = await import("#server/hostedLinking/playwrightHostedBrowser.ts");
+    return mod.playwrightHostedBrowser.open(session, callbacks);
+  },
+  closeAll: async () => {
+    try {
+      const mod = await import("#server/hostedLinking/playwrightHostedBrowser.ts");
+      await mod.playwrightHostedBrowser.closeAll();
+    } catch {
+      return;
+    }
+  },
+};
+
+function isExecutablePathFn(value: unknown): value is () => unknown {
+  return typeof value === "function";
+}
+
+function isLocalChromiumInstalled(): boolean {
+  try {
+    const require = createRequire(import.meta.url);
+    const pw: unknown = require("playwright");
+    if (typeof pw === "object" && pw !== null && "chromium" in pw) {
+      const chromium: unknown = pw.chromium;
+      if (
+        typeof chromium === "object" &&
+        chromium !== null &&
+        "executablePath" in chromium &&
+        isExecutablePathFn(chromium.executablePath)
+      ) {
+        const path = chromium.executablePath();
+        return typeof path === "string" && existsSync(path);
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 export const deploymentTarget: DeploymentTarget = {
   backend,
@@ -28,7 +68,7 @@ export const deploymentTarget: DeploymentTarget = {
 function hostedBrowserFactory(): HostedBrowserFactory | undefined {
   const url = process.env["HOSTED_BROWSER_URL"];
   if (url === undefined || url === "") {
-    return chromiumInstalled() ? playwrightHostedBrowser : undefined;
+    return isLocalChromiumInstalled() ? localPlaywrightHostedBrowser : undefined;
   }
   const descriptorKey = process.env["HOSTED_BROWSER_DESCRIPTOR_KEY"];
   if (descriptorKey === undefined || descriptorKey === "") {

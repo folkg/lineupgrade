@@ -114,9 +114,9 @@ export type LineupRunView = {
   };
 };
 
-export type TeamPendingAction = "enable" | "disable" | "pause" | "resume" | "refresh";
+type TeamPendingAction = "enable" | "disable" | "pause" | "resume" | "refresh";
 
-export type TeamPendingView = {
+type TeamPendingView = {
   readonly action: TeamPendingAction;
   readonly automation: TeamAutomationView;
   readonly lastRun?: LineupRunView;

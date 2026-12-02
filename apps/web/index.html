@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Lineupgrade sets fantasy lineups for football and hockey teams and shows what changed after each check."
+    />
+    <link rel="icon" type="image/svg+xml" href="/brand/lineupgrade-mark.svg" />
+    <script>
+      (() => {
+        try {
+          const p = localStorage.getItem("lineupgrade:theme");
+          const dark =
+            p === "dark" ||
+            ((p !== "light" || p === null) && matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.classList.toggle("dark", dark);
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"><!--app-html--></div>
+    <script type="module" src="/src/ui/entryClient.ts"></script>
+  </body>
+</html>

@@ -535,111 +535,13 @@ it.concurrent("rejects aliased repository calls without matching variable names"
   expect(result.output).toContain("repository(no-per-item-service-calls)");
 });
 
-it.concurrent("rejects state kept by a view", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NoteEditor.tsx": `
-      import { createSignal } from "solid-js";
-      export function NoteEditor() {
-        const [title] = createSignal("");
-        return <>{title()}</>;
-      }`,
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("repository(no-state)");
-  expect(result.output).toContain("controller and expose a model or intent");
-});
-
-it.concurrent("rejects browser APIs inside a workflow", async () => {
-  const files = {
-    "apps/web/src/browser/notes/noteEditorWorkflow.ts":
-      "export const requestId = () => crypto.randomUUID();",
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("no-restricted-globals");
-  expect(result.output).toContain("pass them as event data");
-});
-
 it.concurrent.each([
-  ["a feature", "apps/web/src/browser/notes/NoteCard.tsx"],
-
-  ["a route", "apps/web/src/routes/notes.tsx"],
-])("rejects intrinsic elements in %s", async (_, path) => {
-  const files = { [path]: "export const View = () => <section>Notes</section>;" };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("repository(no-intrinsic-elements)");
-  expect(result.output).toContain("browser/shared-ui or browser/brand-ui");
-});
-
-it.concurrent("rejects namespaced intrinsic elements outside the design system", async () => {
-  const files = {
-    "apps/web/src/browser/notes/Mark.tsx": "export const Mark = () => <svg:rect />;",
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("repository(no-intrinsic-elements)");
-  expect(result.output).toContain("browser/shared-ui or browser/brand-ui");
-});
-
-it.concurrent("rejects rendering intrinsic elements through dynamic components outside the design system", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NoteCard.tsx":
-      'import { dynamic } from "@solidjs/web"; export const Tag = dynamic(() => "div");',
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("no-restricted-imports");
-});
-
-it.concurrent.each(["class", "className", "classList", "style"])(
-  "rejects the %s prop on components outside the design system",
-  async (prop) => {
-    const files = {
-      "apps/web/src/browser/notes/NoteCard.tsx": `import { Button } from "#browser/shared-ui/Button.tsx"; export const View = () => <Button ${prop}={undefined}>Save</Button>;`,
-      "apps/web/src/browser/shared-ui/Button.tsx":
-        "export const Button = (props: { readonly children: string }) => <button>{props.children}</button>;",
-    };
-
-    const result = await checkLint(files);
-
-    expect(result.status).toBeGreaterThan(0);
-    expect(result.output).toContain("repository(no-style-props)");
-    expect(result.output).toContain("variant, tone, size, or gap");
-  },
-);
-
-it.concurrent.each([
-  ["shared-ui", "apps/web/src/browser/shared-ui/Panel.tsx"],
-  ["brand-ui", "apps/web/src/browser/brand-ui/Panel.tsx"],
-])("permits markup and layout classes in %s", async (_, path) => {
+  ["shared-ui", "apps/web/src/ui/shared-ui/Panel.ts"],
+  ["brand-ui", "apps/web/src/ui/brand-ui/Panel.ts"],
+])("permits layout classes in %s", async (_, path) => {
   const files = {
     [path]:
-      'export const Panel = (): import("@solidjs/web").JSX.Element => <section class="grid min-h-[150px] gap-[clamp(24px,4vw,50px)] [writing-mode:vertical-rl] text-control bg-panel duration-quick md:grid-cols-[minmax(0,1fr)_auto]">Panel</section>;',
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status, result.output).toBe(0);
-});
-
-it.concurrent("permits document elements in the root route and stub markup in tests", async () => {
-  const files = {
-    "apps/web/src/routes/__root.tsx":
-      'export const Document = (): import("@solidjs/web").JSX.Element => <html lang="en"><head /><body /></html>;',
-    "apps/web/src/browser/notes/NotesPage.browser.test.tsx":
-      'export const Stub = (): import("@solidjs/web").JSX.Element => <p class="stub">Home page</p>;',
+      'export const panelClass = "grid min-h-[150px] gap-[clamp(24px,4vw,50px)] [writing-mode:vertical-rl] text-control bg-panel duration-quick md:grid-cols-[minmax(0,1fr)_auto]";',
   };
 
   const result = await checkLint(files);
@@ -661,8 +563,8 @@ it.concurrent.each([
   ["an arbitrary delay", "hover:delay-[40ms]"],
 ])("rejects %s in design-system classes", async (_, utility) => {
   const files = {
-    "apps/web/src/browser/shared-ui/Panel.tsx": `const panelClass = "grid gap-2 ${utility}"; export const Panel = (): import("@solidjs/web").JSX.Element => <section class={panelClass}>Panel</section>;`,
-    "apps/web/src/browser/brand-ui/Badge.tsx": `export const Badge = () => <span class={\`grid \${"x"} ${utility}\`}>Badge</span>;`,
+    "apps/web/src/ui/shared-ui/Panel.ts": `export const panelClass = "grid gap-2 ${utility}";`,
+    "apps/web/src/ui/brand-ui/Badge.ts": `export const badgeClass = \`grid \${"x"} ${utility}\`;`,
   };
 
   const result = await checkLint(files);
@@ -670,35 +572,6 @@ it.concurrent.each([
   expect(result.status).toBeGreaterThan(0);
   expect(result.output.match(/repository\(token-values\)/g)).toHaveLength(2);
   expect(result.output).toContain("add a token to brand-theme.css and design-system.css");
-});
-
-it.concurrent.each([
-  "window.setTimeout",
-  "globalThis.setInterval",
-  'window["setTimeout"]',
-  'globalThis["setTimeout"]',
-  "self.setInterval",
-])("rejects qualified browser timing through %s in an unlisted domain", async (timer) => {
-  const result = await checkLint({
-    "apps/web/src/browser/calendar/useCalendar.ts": `export const later = (): void => { ${timer}(() => {}, 10); };`,
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("Timers obscure request completion");
-});
-
-it.concurrent("permits timing helpers without dropping implicit-global protection", async () => {
-  const accepted = await checkLint({
-    "apps/web/src/browser/timing/delay.ts":
-      "export const later = (): void => { window.setTimeout(() => {}, 10); };",
-  });
-  const rejected = await checkLint({
-    "apps/web/src/browser/timing/delay.ts": "export const value = event;",
-  });
-
-  expect(accepted.status, accepted.output).toBe(0);
-  expect(rejected.status).toBeGreaterThan(0);
-  expect(rejected.output).toContain("Implicit global event");
 });
 
 it.concurrent.each(["Calendar.test.ts"])("rejects unbound instance methods in %s", async (file) => {
@@ -731,25 +604,12 @@ it.concurrent("permits schema and type pairing in an unlisted domain", async () 
 
 it.concurrent("retains SQL restrictions in shared UI", async () => {
   const result = await checkLint({
-    "apps/web/src/browser/shared-ui/helper.ts":
+    "apps/web/src/ui/shared-ui/helper.ts":
       'import { sql } from "drizzle-orm"; export const value = sql;',
   });
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("no-restricted-imports");
-});
-
-it.concurrent.each([
-  "window.Date.now()",
-  "globalThis.Math.random()",
-  "globalThis.crypto.randomUUID()",
-])("rejects qualified ambient workflow access through %s", async (expression) => {
-  const result = await checkLint({
-    "apps/web/src/browser/calendar/CalendarWorkflow.ts": `export const transition = () => ${expression};`,
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("nondeterministic");
 });
 
 it.concurrent.each(["fetch", "globalThis.fetch"])(
@@ -773,7 +633,7 @@ it.concurrent.each(["fetch", "globalThis.fetch"])(
 
 it.concurrent("applies Effect lifecycle diagnostics to the actual server entry", async () => {
   const result = await checkLint({
-    "apps/web/src/server.ts": `
+    "apps/web/src/server/uiServerEntry.ts": `
       import { Effect } from "effect";
       export const example = Effect.gen(function* () {
         return new AbortController();
@@ -785,84 +645,13 @@ it.concurrent("applies Effect lifecycle diagnostics to the actual server entry",
   expect(result.output).toContain("abort-controller-in-effect");
 });
 
-it.concurrent("applies Effect lifecycle diagnostics inside compiler-erased RPC handlers", async () => {
-  const result = await checkLint({
-    "apps/web/src/server-functions/example.ts": `
-      import { createServerFn } from "@tanstack/solid-start";
-      import { Effect } from "effect";
-      export const example = createServerFn().handler(() => Effect.runPromise(Effect.gen(function* () {
-        const controller = new AbortController();
-        yield* Effect.succeed(controller.signal);
-        return "ready";
-      })));
-    `,
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("abort-controller-in-effect");
-});
-
-it.concurrent("accepts Effect-owned RPC programs inside erased handlers", async () => {
-  const result = await checkLint({
-    "apps/web/src/server-functions/example.ts": `
-      import { createServerFn } from "@tanstack/solid-start";
-      import { Effect } from "effect";
-      export const example = createServerFn().handler(() => Effect.runPromise(Effect.succeed("ready")));
-    `,
-  });
-
-  expect(result.status, result.output).toBe(0);
-});
-
 it.concurrent("accepts Effect-owned cancellation in the server entry", async () => {
   const result = await checkLint({
-    "apps/web/src/server.ts":
+    "apps/web/src/server/uiServerEntry.ts":
       'import { Effect } from "effect"; export const example = Effect.succeed("ready");',
   });
 
   expect(result.status, result.output).toBe(0);
-});
-
-it.concurrent.each([
-  "export const leaked = Schema.String;",
-  'export const leaked = Effect.succeed("visible");',
-  "const alias = Schema; export const leaked = alias.String;",
-  "export function leaked() { return Schema.String; }",
-  'export { Schema } from "effect";',
-  'export * from "effect";',
-  'import "effect";',
-  'export const leaked = import("effect");',
-  "const fake = { handler: (run: () => unknown) => run() }; export const leaked = fake.handler(() => Schema.String);",
-  "export const leaked = createIsomorphicFn().client(() => Schema.String);",
-])("rejects surviving server code: %s", async (source) => {
-  const result = await checkLint({
-    "apps/web/src/server-functions/inventory.ts": `
-      import { createIsomorphicFn } from "@tanstack/solid-start";
-      import { Schema, Effect } from "effect";
-      ${source}
-    `,
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("erased-server-code");
-  expect(result.output).toContain("compiler-erased validator/handler");
-});
-
-it.concurrent.each([
-  "drizzle-orm",
-  "alchemy",
-  "@lineupkeep/backend/inventory/internal/InventoryRepository",
-])("rejects persistence and construction in server functions through %s", async (source) => {
-  const result = await checkLint({
-    "apps/web/src/server-functions/inventory.ts": `
-        import { createServerFn } from "@tanstack/solid-start";
-        import * as implementation from "${source}";
-        export const reserve = createServerFn().handler(() => implementation);
-      `,
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("invoke public backend services");
 });
 
 it.concurrent.each(["`notes.${request.url}`", '"Notes.Create"', '"notes.create.private"'])(
@@ -1084,16 +873,6 @@ it.concurrent("rejects notInArray in backend contexts", async () => {
   expect(result.output).toContain("anyOf");
 });
 
-it.concurrent("rejects #server runtime references outside erased handlers in server functions", async () => {
-  const result = await checkLint({
-    "apps/web/src/server-functions/notes.ts":
-      'import { runBackend } from "#server/backendEntry.ts"; export const leaked = runBackend;',
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("erased-server-code");
-});
-
 it.concurrent.each([
   ["Math.random()", "export const pick = Math.random();"],
   ["performance.now()", "export const now = performance.now();"],
@@ -1104,31 +883,6 @@ it.concurrent.each([
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("no-restricted-properties");
-});
-
-it.concurrent("rejects direct query-client access in web modules", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NoteCard.tsx":
-      'import { useQueryClient } from "@tanstack/solid-query"; export const NoteCard = useQueryClient;',
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("no-restricted-imports");
-});
-
-it.concurrent("rejects timers in browser modules", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NoteCard.tsx":
-      "export function later(run: () => void): void { setTimeout(run, 0); }",
-  };
-
-  const result = await checkLint(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("no-restricted-globals");
-  expect(result.output).toContain("wait on Query, router state, or onSettled");
 });
 
 it.concurrent("rejects raw execution through a repository database handle", async () => {

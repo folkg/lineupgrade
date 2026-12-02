@@ -4,75 +4,6 @@ import { expect, it } from "vitest";
 
 import { checkArchitecture, checkLint } from "./architectureFixture.ts";
 
-it("permits a view, its controller, and a pure workflow", async () => {
-  const lint = await checkLint(referenceFeature);
-  const architecture = await checkArchitecture(referenceFeature);
-
-  expect(lint.status, lint.output).toBe(0);
-  expect(architecture.status, architecture.output).toBe(0);
-});
-
-it.each([
-  ["a query", 'import { useQuery } from "@tanstack/solid-query";', "useQuery"],
-  ["a write", 'import { noteMutations } from "./noteMutations.ts";', "noteMutations"],
-  [
-    "a workflow",
-    'import { noteEditorWorkflow } from "./noteEditorWorkflow.ts";',
-    "noteEditorWorkflow",
-  ],
-  ["navigation", 'import { useNavigate } from "@tanstack/solid-router";', "useNavigate"],
-])("rejects %s started by a view", async (_name, statement, binding) => {
-  const files = {
-    ...referenceFeature,
-    "apps/web/src/browser/notes/NoteEditor.tsx": `${statement}
-      export function NoteEditor() {
-        return <>{String(${binding})}</>;
-      }`,
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("views-render-controller-models");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain("move them into a use*.ts controller");
-});
-
-it.each([
-  ["Solid", 'import { createSignal } from "solid-js";', "createSignal"],
-  ["a remote", 'import { noteRemote } from "./noteRemote.ts";', "noteRemote"],
-  ["a controller", 'import { useNoteEditor } from "./useNoteEditor.ts";', "useNoteEditor"],
-])("rejects a workflow that depends on %s", async (_name, statement, binding) => {
-  const files = {
-    ...referenceFeature,
-    "apps/web/src/browser/notes/noteRemote.ts": "export const noteRemote = 1;",
-    "apps/web/src/browser/notes/noteEditorWorkflow.ts": `${statement}
-      export const noteEditorWorkflow = ${binding};`,
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toMatch(
-    /workflows-(?:are-pure-transitions|import-no-requests-or-controllers)/,
-  );
-});
-
-it("rejects running a workflow outside a controller, even through a helper", async () => {
-  const files = {
-    ...referenceFeature,
-    "apps/web/src/browser/notes/editorHelper.ts": `
-      import { useWorkflow } from "#browser/workflow/useWorkflow.ts";
-      import { noteEditorWorkflow } from "./noteEditorWorkflow.ts";
-      export const runEditor = () => useWorkflow(noteEditorWorkflow);`,
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("controllers-alone-run-workflows-and-writes");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain("start them in a use*.ts controller");
-});
-
 it.each(["infra/stage.ts", "infra/alchemy.run.ts"])(
   "accepts feature infrastructure selected by %s",
   async (path) => {
@@ -219,33 +150,11 @@ it("rejects runtime Test resources through wildcard package exports", async () =
   expect(result.output).not.toContain("no-unresolved-imports");
 });
 
-it("permits temporal helpers in controllers and primitives but not workflows", async () => {
-  const helper = "apps/web/src/browser/timing/delay.ts";
-  const files = { [helper]: "export const delay = 1;" };
-  const accepted = await checkArchitecture({
-    ...files,
-    "apps/web/src/browser/calendar/useCalendar.ts":
-      'export { delay } from "#browser/timing/delay.ts";',
-    "apps/web/src/browser/shared-ui/Spinner.ts":
-      'export { delay } from "#browser/timing/delay.ts";',
-  });
-  const rejected = await checkArchitecture({
-    ...files,
-    "apps/web/src/browser/calendar/CalendarWorkflow.ts":
-      'export { delay } from "#browser/timing/delay.ts";',
-  });
-
-  expect(accepted.status, accepted.output).toBe(0);
-  expect(rejected.status).toBeGreaterThan(0);
-  expect(rejected.output).toContain("workflows-import-no-requests-or-controllers");
-});
-
-it("permits server helpers in excluded protocol directories but not universal helpers", async () => {
+it("permits server helpers in server modules but not universal helpers", async () => {
   const base = { "apps/web/src/server/calendar/read.ts": "export const read = 1;" };
   const accepted = {
     ...base,
-    "apps/web/src/routes/calendar/-server/read.ts":
-      'export { read } from "#server/calendar/read.ts";',
+    "apps/web/src/server/calendar/route.ts": 'export { read } from "#server/calendar/read.ts";',
   };
   const rejected = {
     ...base,
@@ -448,15 +357,15 @@ it.each([
 
 it("confines the documented OAuth client plugin to the session client adapter", async () => {
   const rejected = await checkArchitecture({
-    "apps/web/src/browser/notes/Foreign.ts": 'import "@better-auth/oauth-provider/client";',
+    "apps/web/src/ui/pages/Foreign.ts": 'import "@better-auth/oauth-provider/client";',
   });
   const accepted = await checkArchitecture({
-    "apps/web/src/browser/session/authClient.ts": 'import "@better-auth/oauth-provider/client";',
+    "apps/web/src/ui/session/authClient.ts": 'import "@better-auth/oauth-provider/client";',
   });
 
   expect(rejected.output).toContain("oauth-client-only-in-session-adapter");
   expect(rejected.output.replaceAll(/\s+/g, " ")).toContain(
-    "use browser/session/authClient.ts and register the plugin",
+    "use ui/session/authClient.ts and register the plugin",
   );
   expect(accepted.status, accepted.output).toBe(0);
 });
@@ -551,52 +460,6 @@ it("permits apiRouter and Effect tools delegating to a public backend use case",
 
   expect(architecture.status, architecture.output).toBe(0);
   expect(lint.status, lint.output).toBe(0);
-});
-
-it("accepts a previously unnamed domain inside erased validators and handlers", async () => {
-  const files = {
-    "apps/web/src/server/backendEntry.ts": `
-      import type { Effect } from "effect";
-      export declare function runUseCase<A, E, R>(program: Effect.Effect<A, E, R>): Promise<A>;
-    `,
-    "packages/backend/src/contexts/inventory/Inventory.ts": `
-      import { Context, Effect, Schema } from "effect";
-      export const InventoryInput = Schema.Struct({ id: Schema.String });
-      export class Inventory extends Context.Service<Inventory, {
-        readonly reserve: (input: ReadonlyArray<typeof InventoryInput.Type>) => Effect.Effect<void>;
-      }>()("@lineupkeep/backend/contexts/inventory/Inventory") {}
-    `,
-    "apps/web/src/server-functions/inventory.ts": `
-      import { createServerFn } from "@tanstack/solid-start";
-      import { Schema, Effect } from "effect";
-      import { InventoryInput, Inventory } from "@lineupkeep/backend/inventory/Inventory";
-      import { runUseCase } from "#server/backendEntry.ts";
-      export const reserve = createServerFn({ method: "POST" })
-        .validator((raw: typeof InventoryInput.Encoded) => Schema.decodeResult(InventoryInput)(raw))
-        .handler(({ data }) => runUseCase(Effect.flatMap(Effect.fromResult(data), (input) => Inventory.use((inventory) => inventory.reserve([input])))));
-    `,
-  };
-
-  const result = await checkLint(files);
-  const architecture = await checkArchitecture(files);
-
-  expect(result.status, result.output).toBe(0);
-  expect(architecture.status, architecture.output).toBe(0);
-});
-
-it("rejects repository dependencies from server functions in the module graph", async () => {
-  const result = await checkArchitecture({
-    "packages/backend/src/contexts/inventory/internal/InventoryRepository.ts":
-      "export const repository = 1;",
-    "apps/web/src/server-functions/inventory.ts":
-      'import { repository } from "@lineupkeep/backend/inventory/internal/InventoryRepository"; export const reserve = () => repository;',
-  });
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("server-functions-use-public-backend-contracts");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
-    "call public backend services inside compiler-erased handlers",
-  );
 });
 
 it("rejects runtime dependencies in shared domain limits", async () => {
@@ -714,10 +577,9 @@ it("rejects importing fixture implementations into a scenario helper", async () 
   );
 });
 
-it("rejects dynamic server imports through a TSX helper", async () => {
+it("rejects dynamic server imports from UI modules", async () => {
   const files = {
-    "apps/web/src/shared/read.tsx":
-      'export const View = () => <div />; export const read = import("#server/read.ts");',
+    "apps/web/src/ui/read.ts": 'export const read = import("#server/read.ts");',
     "apps/web/src/server/read.ts": "export const read = 1;",
   };
 
@@ -725,17 +587,14 @@ it("rejects dynamic server imports through a TSX helper", async () => {
 
   expect(result.status).toBeGreaterThan(0);
   expect(result.output).toContain("server-implementations-only-used-by-server-adapters");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain("call a browser Remote backed by");
+  expect(result.output.replaceAll(/\s+/g, " ")).toContain("call AppApi or delegate protocol work");
 });
 
-it("permits backend domain types and server-function and API-handler adapters", async () => {
+it("permits backend domain types in UI modules and server adapters", async () => {
   const files = {
     "packages/backend/src/contexts/auth/User.ts": "export type UserId = string;",
-    "apps/web/src/browser/auth/sessionRemote.ts":
-      'export type { UserId } from "@lineupkeep/backend/auth/User"; export { read } from "#server-functions/read.ts";',
-    "apps/web/src/server-functions/read.ts":
-      'import { createServerFn } from "@tanstack/solid-start"; import { read as serverRead } from "#server/read.ts"; export const read = createServerFn().handler(() => serverRead);',
-    "apps/web/src/routes/api/read.ts": 'export { read } from "#server/read.ts";',
+    "apps/web/src/ui/api/session.ts":
+      'export type { UserId } from "@lineupkeep/backend/auth/User";',
     "apps/web/src/server/read.ts": "export const read = 1;",
   };
 
@@ -746,57 +605,11 @@ it("permits backend domain types and server-function and API-handler adapters", 
   expect(architecture.status, architecture.output).toBe(0);
 });
 
-it("rejects server-function invocation outside browser remotes", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NoteCard.tsx":
-      'import { read } from "#server-functions/read.ts"; export const NoteCard = () => read;',
-    "apps/web/src/server-functions/read.ts": "export const read = 1;",
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("server-functions-only-invoked-by-remotes");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain("invoke them only in *Remote.ts and");
-});
-
-it("rejects imports between browser features", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NotesPage.tsx":
-      'import { AuthForm } from "#browser/auth/AuthForm.tsx"; export const NotesPage = AuthForm;',
-    "apps/web/src/browser/auth/AuthForm.tsx": "export const AuthForm = 1;",
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("browser-features-are-isolated");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
-    "compose shared browser platform modules and",
-  );
-});
-
-it("rejects browser platform modules depending on features", async () => {
-  const files = {
-    "apps/web/src/browser/app-shell/AppShell.tsx":
-      'import { NotesPage } from "#browser/notes/NotesPage.tsx"; export const AppShell = NotesPage;',
-    "apps/web/src/browser/notes/NotesPage.tsx": "export const NotesPage = 1;",
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status).toBeGreaterThan(0);
-  expect(result.output).toContain("browser-features-are-isolated");
-  expect(result.output.replaceAll(/\s+/g, " ")).toContain(
-    "compose shared browser platform modules and",
-  );
-});
-
 it("rejects neutral primitives depending on application composition", async () => {
   const files = {
-    "apps/web/src/browser/shared-ui/Button.tsx":
-      'import { useSignInRecovery } from "#browser/session/signInRecovery.ts"; export const Button = useSignInRecovery;',
-    "apps/web/src/browser/session/signInRecovery.ts": "export const useSignInRecovery = 1;",
+    "apps/web/src/ui/shared-ui/Button.ts":
+      'import { signInPathFor } from "#ui/session/signInRecovery.ts"; export const Button = signInPathFor;',
+    "apps/web/src/ui/session/signInRecovery.ts": "export const signInPathFor = 1;",
   };
 
   const result = await checkArchitecture(files);
@@ -806,24 +619,10 @@ it("rejects neutral primitives depending on application composition", async () =
   expect(result.output.replaceAll(/\s+/g, " ")).toContain("pass models and callbacks to shared-ui");
 });
 
-it("permits features to compose browser platform modules", async () => {
-  const files = {
-    "apps/web/src/browser/notes/NotesPage.tsx":
-      'import { AppShell } from "#browser/app-shell/AppShell.tsx"; import { Button } from "#browser/shared-ui/Button.tsx"; export const NotesPage = [AppShell, Button];',
-    "apps/web/src/browser/app-shell/AppShell.tsx":
-      'import { Button } from "#browser/shared-ui/Button.tsx"; export const AppShell = Button;',
-    "apps/web/src/browser/shared-ui/Button.tsx": "export const Button = 1;",
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status, result.output).toBe(0);
-});
-
-it("permits browser and backend modules to share literal product identity", async () => {
+it("permits UI and backend modules to share literal product identity", async () => {
   const result = await checkArchitecture({
     "packages/brand/src/product.ts": 'export const productName = "Example";',
-    "apps/web/src/browser/app-shell/AppShell.tsx":
+    "apps/web/src/ui/shell/AppShell.ts":
       'import { productName } from "@lineupkeep/brand/product"; export const AppShell = productName;',
     "packages/backend/src/contexts/auth/internal/Adapter.ts":
       'import { productName } from "@lineupkeep/brand/product"; export const name = productName;',
@@ -849,9 +648,9 @@ it.each(["effect", "node:fs"])(
 
 it("rejects neutral primitives depending on brand compositions", async () => {
   const files = {
-    "apps/web/src/browser/shared-ui/Page.tsx":
-      'import { Badge } from "#browser/brand-ui/Badge.tsx"; export const Page = Badge;',
-    "apps/web/src/browser/brand-ui/Badge.tsx": "export const Badge = 1;",
+    "apps/web/src/ui/shared-ui/Page.ts":
+      'import { Badge } from "#ui/brand-ui/Badge.ts"; export const Page = Badge;',
+    "apps/web/src/ui/brand-ui/Badge.ts": "export const Badge = 1;",
   };
 
   const result = await checkArchitecture(files);
@@ -863,9 +662,9 @@ it("rejects neutral primitives depending on brand compositions", async () => {
 
 it("rejects brand compositions depending on anything but neutral primitives", async () => {
   const files = {
-    "apps/web/src/browser/brand-ui/Panel.tsx":
-      'import { useSignInRecovery } from "#browser/session/signInRecovery.ts"; export const Panel = useSignInRecovery;',
-    "apps/web/src/browser/session/signInRecovery.ts": "export const useSignInRecovery = 1;",
+    "apps/web/src/ui/brand-ui/Panel.ts":
+      'import { signInPathFor } from "#ui/session/signInRecovery.ts"; export const Panel = signInPathFor;',
+    "apps/web/src/ui/session/signInRecovery.ts": "export const signInPathFor = 1;",
   };
 
   const result = await checkArchitecture(files);
@@ -875,16 +674,16 @@ it("rejects brand compositions depending on anything but neutral primitives", as
   expect(result.output.replaceAll(/\s+/g, " ")).toContain("build brand-ui from shared-ui and pass");
 });
 
-it("permits features and app-shell to compose brand compositions built on neutral primitives", async () => {
+it("permits pages and shell to compose brand compositions built on neutral primitives", async () => {
   const files = {
-    "apps/web/src/browser/notes/NoteCard.tsx":
-      'import { Entry } from "#browser/brand-ui/Entry.tsx"; export const NoteCard = Entry;',
-    "apps/web/src/browser/app-shell/AppShell.tsx":
-      'import { BrandLink } from "#browser/brand-ui/BrandLink.tsx"; export const AppShell = BrandLink;',
-    "apps/web/src/browser/brand-ui/Entry.tsx":
-      'import { Text } from "#browser/shared-ui/Text.tsx"; export const Entry = Text;',
-    "apps/web/src/browser/brand-ui/BrandLink.tsx": "export const BrandLink = 1;",
-    "apps/web/src/browser/shared-ui/Text.tsx": "export const Text = 1;",
+    "apps/web/src/ui/pages/NotesPage.ts":
+      'import { Entry } from "#ui/brand-ui/Entry.ts"; export const NotesPage = Entry;',
+    "apps/web/src/ui/shell/AppShell.ts":
+      'import { BrandLink } from "#ui/brand-ui/BrandLink.ts"; export const AppShell = BrandLink;',
+    "apps/web/src/ui/brand-ui/Entry.ts":
+      'import { Text } from "#ui/shared-ui/Text.ts"; export const Entry = Text;',
+    "apps/web/src/ui/brand-ui/BrandLink.ts": "export const BrandLink = 1;",
+    "apps/web/src/ui/shared-ui/Text.ts": "export const Text = 1;",
   };
 
   const result = await checkArchitecture(files);
@@ -944,24 +743,11 @@ it("allows public backend services and the owned database observer", async () =>
   expect(result.status, result.output).toBe(0);
 });
 
-it("permits the generated route tree's Router type cycle", async () => {
+it("rejects circular dependencies between web modules", async () => {
   const files = {
-    "apps/web/src/router.tsx":
-      'import type { RouteTree } from "./routeTree.gen.ts"; export type Router = { tree: RouteTree };',
-    "apps/web/src/routeTree.gen.ts":
-      'import type { Router } from "./router.tsx"; export type RouteTree = { router: Router };',
-  };
-
-  const result = await checkArchitecture(files);
-
-  expect(result.status, result.output).toBe(0);
-});
-
-it("rejects cycles through a helper even when they include the generated route tree", async () => {
-  const files = {
-    "apps/web/src/router.tsx": 'import "./routeTree.gen.ts"; export const router = 1;',
-    "apps/web/src/routeTree.gen.ts": 'import "./helper.ts"; export const routeTree = 1;',
-    "apps/web/src/helper.ts": 'import "./router.tsx"; export const helper = 1;',
+    "apps/web/src/ui/a.ts": 'import "./b.ts"; export const a = 1;',
+    "apps/web/src/ui/b.ts": 'import "./helper.ts"; export const b = 1;',
+    "apps/web/src/ui/helper.ts": 'import "./a.ts"; export const helper = 1;',
   };
 
   const result = await checkArchitecture(files);
@@ -1335,50 +1121,6 @@ it("permits structured queries, local storage definitions, and type-only SQL con
   expect(lint.status, lint.output).toBe(0);
   expect(architecture.status, architecture.output).toBe(0);
 });
-
-const referenceFeature = {
-  "apps/web/src/browser/notes/NoteEditor.tsx": `
-    import { Show, onSettled } from "solid-js";
-    import type { NoteRemote } from "./noteRemote.ts";
-    import { useNoteEditor } from "./useNoteEditor.ts";
-    export function NoteEditor(props: { readonly remote: NoteRemote }): import("@solidjs/web").JSX.Element {
-      const editor = useNoteEditor(props);
-      return <Show when={editor.isSaving()}>{onSettled.name}</Show>;
-    }`,
-  "apps/web/src/browser/notes/useNoteEditor.ts": `
-    import { useMutation } from "@tanstack/solid-query";
-    import { useWorkflow } from "#browser/workflow/useWorkflow.ts";
-    import { noteMutations } from "./noteMutations.ts";
-    import type { NoteRemote } from "./noteRemote.ts";
-    import { noteEditorWorkflow } from "./noteEditorWorkflow.ts";
-    export function useNoteEditor(props: { readonly remote: NoteRemote }): { readonly isSaving: () => boolean } {
-      const save = useMutation(() => noteMutations.save(props.remote));
-      const editor = useWorkflow(noteEditorWorkflow);
-      return { isSaving: () => save.isPending && editor.state().value === "saving" };
-    }`,
-  "apps/web/src/browser/notes/noteEditorWorkflow.ts": `
-    import { createFSM } from "xstate/fsm";
-    import type { NoteView } from "#contracts/notes/noteContract.ts";
-    import { describeNoteFailure } from "./noteFailure.ts";
-    export const noteEditorWorkflow = createFSM({ initial: "editing", states: { editing: {}, saving: {} } });
-    export type Saved = NoteView | ReturnType<typeof describeNoteFailure>;`,
-  "apps/web/src/browser/notes/noteEditorWorkflow.test.ts": `
-    import { noteEditorWorkflow } from "./noteEditorWorkflow.ts";
-    export declare const exploreWorkflow: (workflow: unknown) => void;
-    export declare const fc: { assert: (property: unknown) => void; property: (predicate: () => boolean) => unknown };
-    exploreWorkflow(noteEditorWorkflow);
-    fc.assert(fc.property(() => true));`,
-  "apps/web/src/browser/notes/noteFailure.ts":
-    "export const describeNoteFailure = (): number => 1;",
-  "apps/web/src/browser/notes/noteMutations.ts": `
-    import type { NoteRemote } from "./noteRemote.ts";
-    export const noteMutations = { save: (remote: NoteRemote) => ({ mutationFn: remote.save }) };`,
-  "apps/web/src/browser/notes/noteRemote.ts":
-    "export type NoteRemote = { readonly save: () => Promise<void> };",
-  "apps/web/src/browser/workflow/useWorkflow.ts":
-    "export const useWorkflow = (workflow: unknown): { readonly state: () => { readonly value: string } } => ({ state: () => ({ value: String(workflow) }) });",
-  "apps/web/src/contracts/notes/noteContract.ts": "export type NoteView = { readonly id: string };",
-};
 
 const featureModule = "infra/features/uploads/cloudRun.ts";
 

@@ -43,6 +43,7 @@ import { handleFakeProvider } from "#server/hostedLinking/fakeProvider.ts";
 import { handleLineupWorkerRequest } from "#server/lineupWorker.ts";
 import { handleMcpRequest } from "#server/mcp/mcpServer.ts";
 import { handleTelemetryRequest } from "#server/telemetry/telemetryServer.ts";
+import { verificationRoute } from "#verification-route";
 
 export type ApiRouterHandlers = {
   readonly handleAuthRequest: (request: Request) => Promise<Response>;
@@ -344,6 +345,15 @@ export function makeApiRouterLayer(
       );
       yield* router.add("GET", "/api/app/feedback", fromGetUseCase(handlers.listFeedback));
       yield* router.add("POST", "/api/app/feedback", fromPostUseCase(handlers.submitFeedback));
+      yield* router.add(
+        "*",
+        "/__verification/services",
+        fromWebHandler((request) =>
+          verificationRoute(request).then(
+            (response) => response ?? new Response("Not Found", { status: 404 }),
+          ),
+        ),
+      );
     }),
   );
 }

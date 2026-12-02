@@ -96,36 +96,24 @@ const storageImports: ImportPolicy = {
 const universalImports: ImportPolicy = {
   paths: [
     {
-      name: "@tanstack/solid-query",
-      importNames: ["useQueryClient"],
-      message:
-        "Direct cache access bypasses single-flight data flow; read with useQuery, write with mutationOptions, and leave other cache operations to routes (.agents/skills/web-interactions/references/data-flow.md).",
-    },
-    {
       name: "drizzle-orm",
       message:
-        "Drizzle in browser or universal modules exposes persistence; call a Remote and server function backed by an owned backend repository instead.",
+        "Drizzle in browser or universal modules exposes persistence; call AppApi backed by an owned backend repository instead.",
     },
     {
       name: "drizzle-kit",
       message:
-        "Drizzle in browser or universal modules exposes persistence; call a Remote and server function backed by an owned backend repository instead.",
+        "Drizzle in browser or universal modules exposes persistence; call AppApi backed by an owned backend repository instead.",
     },
     {
       name: "better-auth",
       message:
-        "Better Auth server imports expose server authentication to universal code; use browser/session/authClient.ts or a server-only auth adapter instead.",
-    },
-    {
-      name: "@solidjs/web",
-      importNames: ["dynamic", "Dynamic"],
-      message:
-        "Dynamic elements outside the design system bypass shared markup and accessibility; compose browser/shared-ui or browser/brand-ui components instead.",
+        "Better Auth server imports expose server authentication to universal code; use ui/session/authClient.ts or a server-only auth adapter instead.",
     },
     {
       name: "@better-auth/drizzle-adapter",
       message:
-        "Better Auth server imports expose server authentication to universal code; use browser/session/authClient.ts or a server-only auth adapter instead.",
+        "Better Auth server imports expose server authentication to universal code; use ui/session/authClient.ts or a server-only auth adapter instead.",
     },
   ],
   patterns: [
@@ -144,17 +132,12 @@ const universalImports: ImportPolicy = {
     {
       group: ["drizzle-orm/*", "drizzle-kit/*"],
       message:
-        "Drizzle in browser or universal modules exposes persistence; call a Remote and server function backed by an owned backend repository instead.",
+        "Drizzle in browser or universal modules exposes persistence; call AppApi backed by an owned backend repository instead.",
     },
     {
-      group: [
-        "better-auth/*",
-        "!better-auth/solid",
-        "!better-auth/client",
-        "!better-auth/client/*",
-      ],
+      group: ["better-auth/*", "!better-auth/client", "!better-auth/client/*"],
       message:
-        "Better Auth server imports expose server authentication to universal code; use browser/session/authClient.ts or a server-only auth adapter instead.",
+        "Better Auth server imports expose server authentication to universal code; use ui/session/authClient.ts or a server-only auth adapter instead.",
     },
     {
       group: [
@@ -165,57 +148,12 @@ const universalImports: ImportPolicy = {
       ],
       allowTypeImports: true,
       message:
-        "Backend runtime imports cross the universal execution boundary; import domain types with import type and call runtime behavior through a Remote and server function.",
+        "Backend runtime imports cross the universal execution boundary; import domain types with import type and call runtime behavior through AppApi.",
     },
     {
-      group: [
-        "#server/**",
-        "#web/server.ts",
-        "#routes/api/**",
-        "**/server/**",
-        "**/server",
-        "**/server.ts",
-        "**/routes/api/**",
-      ],
+      group: ["#server/**", "**/server/**", "**/server"],
       message:
-        "Server imports in universal modules leak server-only code; call a browser Remote backed by a server function, or delegate protocol handling from an API route.",
-    },
-    {
-      group: ["@kobalte/core", "@kobalte/core/*"],
-      message:
-        "Direct Kobalte imports bypass shared accessibility and tokens; compose browser/shared-ui primitives and keep Kobalte inside that design system.",
-    },
-  ],
-};
-
-const adapterImports: ImportPolicy = {
-  patterns: [
-    {
-      group: [
-        "effect",
-        "effect/**",
-        "@effect/**",
-        "drizzle-orm",
-        "drizzle-orm/**",
-        "drizzle-kit",
-        "drizzle-kit/**",
-        "@better-auth/drizzle-adapter",
-        "@kobalte/core",
-        "@kobalte/core/**",
-      ],
-      message:
-        "Effect or persistence imports thicken cross-runtime adapters; delegate to apps/web/src/server implementations and keep server functions and protocol routes thin.",
-    },
-    {
-      group: ["better-auth", "better-auth/**", "!better-auth/solid"],
-      message:
-        "Authentication implementation imports thicken cross-runtime adapters; delegate authentication to apps/web/src/server implementations.",
-    },
-    {
-      group: ["@lineupkeep/backend", "@lineupkeep/backend/**", "**/packages/backend/src/**"],
-      allowTypeImports: true,
-      message:
-        "Backend runtime imports bypass the web adapter boundary; delegate through apps/web/src/server implementations and use import type for domain contracts.",
+        "Server imports in universal modules leak server-only code; call AppApi or delegate protocol handling from apps/web/src/server.",
     },
   ],
 };
@@ -264,25 +202,6 @@ const persistenceProperties: PropertyRestriction[] = [
       "Mutating SQL chunks bypasses structured persistence; compose structured Drizzle operations in the owned repository instead.",
   },
 ];
-
-const workflowMessage =
-  "Ambient APIs make workflow transitions nondeterministic; read platform values in a use*.ts controller and pass them as event data.";
-const workflowGlobals: GlobalRestriction[] = [
-  "window",
-  "document",
-  "navigator",
-  "location",
-  "history",
-  "localStorage",
-  "sessionStorage",
-  "fetch",
-  "crypto",
-  "Date",
-  "setTimeout",
-  "setInterval",
-  "queueMicrotask",
-  "requestAnimationFrame",
-].map((name) => ({ name, message: workflowMessage }));
 
 const correctnessRules = {
   "repository/package-imports": "error",
@@ -448,36 +367,6 @@ const correctnessRules = {
   "jsx-a11y/role-supports-aria-props": "error",
   "jsx-a11y/scope": "error",
   "jsx-a11y/tabindex-no-positive": "error",
-  "solid/components-return-once": "error",
-  "solid/event-handlers": "error",
-  "solid/imports": "error",
-  "solid/jsx-no-duplicate-props": "error",
-  "solid/jsx-no-script-url": "error",
-  "solid/jsx-no-undef": [
-    "error",
-    {
-      typescriptEnabled: true,
-    },
-  ],
-  "solid/jsx-uses-vars": "error",
-  "solid/no-array-handlers": "error",
-  "solid/no-destructure": "error",
-  "solid/no-innerhtml": "error",
-  "solid/no-proxy-apis": "error",
-  "solid/no-react-deps": "error",
-  "solid/no-react-specific-props": "error",
-  "solid/no-unknown-namespaces": "error",
-  "solid/prefer-classlist": "error",
-  "solid/prefer-for": "error",
-  "solid/prefer-show": "error",
-  "solid/reactivity": [
-    "error",
-    {
-      customReactiveFunctions: ["dynamic"],
-    },
-  ],
-  "solid/self-closing-comp": "error",
-  "solid/style-prop": "error",
 } satisfies Rules;
 
 const disabledEffectRules = new Set([
@@ -508,16 +397,9 @@ const effectRules = Object.fromEntries(
 
 const source = ["apps/web/src/**/*.{ts,tsx}"];
 const backend = ["packages/backend/src/**/*.ts"];
-const server = ["apps/web/src/server/**/*.ts", "apps/web/src/server.ts"];
-const protocols = [
-  "apps/web/src/routes/api/**/*.ts",
-  "apps/web/src/routes/**/-server/**/*.ts",
-  "apps/web/src/routes/mcp.ts",
-  "apps/web/src/routes/*well-known*.ts",
-];
-const adapters = ["apps/web/src/server-functions/**/*.ts", ...protocols];
-const primitives = ["apps/web/src/browser/shared-ui/**/*.{ts,tsx}"];
-const compositions = ["apps/web/src/browser/brand-ui/**/*.{ts,tsx}"];
+const server = ["apps/web/src/server/**/*.ts"];
+const primitives = ["apps/web/src/ui/shared-ui/**/*.ts"];
+const compositions = ["apps/web/src/ui/brand-ui/**/*.ts"];
 const tests = ["**/*.test.{ts,tsx}"];
 const lineupPure = [
   "packages/lineup-solver/src/**/*.ts",
@@ -557,33 +439,12 @@ const fixtureReadingTests = [
 ];
 const repositoryScanTests = ["packages/backend/src/database/RemovedTransactionStorage.test.ts"];
 const transportTests = ["packages/backend/src/runtime/public-internet/transport/**/*.test.ts"];
-const timing = ["apps/web/src/browser/timing/**"];
-const timerMessage =
-  "Timers obscure request completion and recovery; wait on Query, router state, or onSettled instead, or use a named helper in browser/timing/.";
-const timerGlobals = ["setTimeout", "setInterval"].map((name) => ({
-  name,
-  message: timerMessage,
-}));
-const timerProperties = ["window", "globalThis", "self"].flatMap((object) =>
-  timerGlobals.map(({ name, message }) => ({
-    object,
-    property: name,
-    message,
-  })),
-);
 export default defineConfig({
   options: { typeAware: true, typeCheck: true, maxWarnings: 0 },
   plugins: ["typescript", "unicorn", "oxc", "effecttsgo", "jsx-a11y"],
-  jsPlugins: ["./scripts/lintPlugin.ts", "eslint-plugin-solid"],
+  jsPlugins: ["./scripts/lintPlugin.ts"],
   env: { builtin: true, browser: false, node: true },
-  ignorePatterns: [
-    "node_modules/**/*",
-    "**/node_modules/**/*",
-    "**/dist/**/*",
-    "**/.tanstack/**/*",
-    "apps/web/src/routeTree.gen.ts",
-    "e2e/scratch/**/*",
-  ],
+  ignorePatterns: ["node_modules/**/*", "**/node_modules/**/*", "**/dist/**/*", "e2e/scratch/**/*"],
   rules: {
     ...correctnessRules,
     ...imports(),
@@ -602,7 +463,6 @@ export default defineConfig({
     { files: source, env: { node: false, browser: true } },
     { files: ["packages/hosted-browser/src/browser.ts"], env: { browser: true, node: true } },
     { files: server, env: { browser: false, node: true } },
-    { files: protocols, env: { browser: false, node: true } },
     { files: ["e2e/**/*.ts"], env: { browser: true, node: true } },
     {
       files: ["e2e/scenarios/**/*.ts", "e2e/scratch/**/*.ts"],
@@ -688,64 +548,13 @@ export default defineConfig({
     },
     {
       files: source,
-      excludeFiles: [...server, ...adapters, ...primitives],
+      excludeFiles: [...server],
       rules: imports(universalImports),
     },
     {
-      files: primitives,
-      rules: imports({
-        paths: universalImports.paths?.filter((restriction) => restriction.name !== "@solidjs/web"),
-        patterns: universalImports.patterns?.filter(
-          (restriction) => !restriction.group.includes("@kobalte/core"),
-        ),
-      }),
-    },
-    { files: protocols, rules: imports(adapterImports) },
-    {
-      files: ["apps/web/src/server-functions/**/*.ts"],
-      rules: {
-        ...imports({
-          patterns: [
-            {
-              group: [
-                "drizzle-orm",
-                "drizzle-orm/**",
-                "drizzle-kit",
-                "drizzle-kit/**",
-                "better-auth",
-                "better-auth/**",
-                "alchemy",
-                "alchemy/**",
-                "@alchemy.run/**",
-                "**/internal/**",
-                "**/database/**",
-                "#database/**",
-              ],
-              message:
-                "Persistence and provisioning bypass public use cases; invoke public backend services in erased handlers and keep construction in owned server Layers.",
-            },
-          ],
-        }),
-        "repository/erased-server-code": "error",
-      },
-    },
-    {
-      files: ["apps/web/src/server-functions/**/*.ts", ...server],
+      files: server,
       excludeFiles: ["apps/web/src/server/backendEntry.ts", ...tests],
       rules: { "repository/literal-operation": "error" },
-    },
-    {
-      files: ["apps/web/src/**/*.tsx"],
-      excludeFiles: [...primitives, ...compositions, "apps/web/src/routes/__root.tsx", ...tests],
-      rules: {
-        "repository/no-intrinsic-elements": "error",
-        "repository/no-style-props": "error",
-      },
-    },
-    {
-      files: ["apps/web/src/browser/**/*.tsx"],
-      excludeFiles: [...primitives, ...compositions, ...tests],
-      rules: { "repository/no-state": "error" },
     },
     {
       files: [...primitives, ...compositions],
@@ -769,7 +578,7 @@ export default defineConfig({
       },
     },
     {
-      files: [...backend, ...server, "apps/web/src/server-functions/**/*.ts"],
+      files: [...backend, ...server],
       excludeFiles: ["packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts"],
       rules: effectRules,
     },
@@ -778,12 +587,7 @@ export default defineConfig({
       rules: { "repository/literal-limits": "error" },
     },
     {
-      files: [
-        ...backend,
-        ...server,
-        "apps/web/src/server-functions/**/*.ts",
-        "e2e/scenarios/**/*.ts",
-      ],
+      files: [...backend, ...server, "e2e/scenarios/**/*.ts"],
       excludeFiles: tests,
       rules: { "repository/no-per-item-service-calls": "error" },
     },
@@ -818,8 +622,27 @@ export default defineConfig({
       },
     },
     {
+      files: ["apps/web/src/server/nodeEntry.ts"],
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/new-promise": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
+      },
+    },
+    {
       files: ["apps/web/src/server/targets/node.ts"],
-      rules: { "effecttsgo/process-env": "off" },
+      rules: {
+        "effecttsgo/async-function": "off",
+        "effecttsgo/node-builtin-import": "off",
+        "effecttsgo/process-env": "off",
+      },
+    },
+    {
+      files: ["apps/web/src/server/uiServerEntry.ts"],
+      rules: {
+        "effecttsgo/strict-effect-provide": "off",
+      },
     },
     {
       files: hostedBrowserShellTests,
@@ -841,28 +664,6 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/src/browser/**/*.{ts,tsx}"],
-      excludeFiles: [...timing, ...tests],
-      rules: { ...globals(timerGlobals), ...properties(timerProperties) },
-    },
-    {
-      files: ["apps/web/src/browser/**/*Workflow.ts"],
-      rules: {
-        ...globals(workflowGlobals),
-        ...properties(
-          timerProperties,
-          [{ object: "Math", property: "random", message: workflowMessage }],
-          ["globalThis", "window", "self"].flatMap((object) =>
-            [...workflowGlobals.map(({ name }) => name), "Math"].map((property) => ({
-              object,
-              property,
-              message: workflowMessage,
-            })),
-          ),
-        ),
-      },
-    },
-    {
       files: [...tests, "e2e/**/*.ts"],
       rules: { "repository/no-test-internals": "error" },
     },
@@ -871,12 +672,6 @@ export default defineConfig({
       rules: {
         "effecttsgo/strict-effect-provide": "off",
         "effecttsgo/async-function": "off",
-      },
-    },
-    {
-      files: ["packages/collections/src/**/*.ts"],
-      rules: {
-        "typescript/no-unsafe-type-assertion": "off",
       },
     },
     {

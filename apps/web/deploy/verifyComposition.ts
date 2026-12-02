@@ -34,7 +34,7 @@ export function assertClientModules(modules: ReadonlyArray<string>): void {
   for (const id of modules) {
     if (isServerModule(id)) {
       throw new Error(
-        `Server implementation reached the client bundle: ${id}. Keep backend and Effect values inside erased server-function validators/handlers; only primitive domain Limits modules may be shared.`,
+        `Server implementation reached the client bundle: ${id}. Keep server, backend, database, and Node runtime modules out of the client bundle; only primitive domain Limits modules may be shared.`,
       );
     }
   }
@@ -42,7 +42,9 @@ export function assertClientModules(modules: ReadonlyArray<string>): void {
 
 function isServerModule(id: string): boolean {
   return (
-    /(?:^|\/)(?:effect|@effect)\//u.test(id) ||
+    /(?:^|\/)(?:@effect\/(?:platform-node|platform-node-shared|opentelemetry|sql)|drizzle-orm|postgres|nodemailer|ws)\//u.test(
+      id,
+    ) ||
     /\/apps\/web\/src\/server(?:\/|\.ts)/u.test(id) ||
     (id.includes("/packages/backend/src/") && !/\/contexts\/[^/]+\/[^/]+Limits\.ts$/u.test(id))
   );

@@ -37,21 +37,24 @@ it("accepts a deployable server bundle", async () => {
 });
 
 it.each([
-  "/app/node_modules/effect/dist/Schema.js",
   "/app/node_modules/@effect/platform-node/dist/index.js",
+  "/app/node_modules/drizzle-orm/index.js",
   "/app/packages/backend/src/contexts/inventory/Inventory.ts",
   "/app/packages/backend/src/contexts/inventory/internal/InventoryLimits.ts",
   "/app/apps/web/src/server/inventory.ts",
 ])("rejects server implementation in a generated client chunk: %s", (id) => {
-  expect(() => assertClientModules([id])).toThrow("Keep backend and Effect values inside erased");
+  expect(() => assertClientModules([id])).toThrow(
+    "Keep server, backend, database, and Node runtime modules out of the client bundle",
+  );
 });
 
-it("accepts frontend modules and primitive public domain limits", () => {
+it("accepts frontend modules, Effect UI, and primitive public domain limits", () => {
   expect(() =>
     assertClientModules([
-      "/app/apps/web/src/browser/inventory/input.ts",
+      "/app/apps/web/src/ui/pages/AccountPage.ts",
       "/app/packages/backend/src/contexts/inventory/InventoryLimits.ts",
-      "/app/node_modules/@tanstack/start-client-core/dist/esm/createServerFn.js",
+      "/app/node_modules/effect/dist/Effect.js",
+      "/app/node_modules/@effect/ui/dist/index.js",
     ]),
   ).not.toThrow();
 });

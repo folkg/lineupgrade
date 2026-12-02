@@ -32,8 +32,7 @@ it("isolates architecture fixtures with the same paths without changing the work
 
 it("checks fixture types as well as architecture rules", async () => {
   const result = await checkLint({
-    "apps/web/src/browser/Foreign.ts":
-      'import "@kobalte/core"; export const count: number = "invalid";',
+    "apps/web/src/ui/Foreign.ts": 'import "drizzle-orm"; export const count: number = "invalid";',
   });
 
   expect(result.status).toBeGreaterThan(0);

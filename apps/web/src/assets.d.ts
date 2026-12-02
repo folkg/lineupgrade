@@ -1,12 +1,6 @@
 /// <reference types="vite/client" />
 
-declare module "*.css";
-
-declare module "virtual:solid-diagnostics/client";
-
-declare module "~icons/*" {
-  import type { JSX } from "@solidjs/web";
-
-  const component: (props: JSX.SVGSVGAttributes<SVGSVGElement>) => JSX.Element;
-  export default component;
+declare module "virtual:@effect/ui/document" {
+  import type { Rendered } from "@effect/ui/html/HtmlServer";
+  export const document: (rendered: Rendered<unknown>) => string;
 }

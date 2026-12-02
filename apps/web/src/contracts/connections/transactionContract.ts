@@ -124,12 +124,12 @@ export type TransactionMoveDayView = {
   readonly teams: ReadonlyArray<TransactionMoveTeamDayView>;
 };
 
-export type ReserveEligibilityView =
+type ReserveEligibilityView =
   | { readonly kind: "published_positions"; readonly positions: ReadonlyArray<string> }
   | { readonly kind: "injury_status" }
   | { readonly kind: "not_published"; readonly detail: string };
 
-export type ReserveListView = {
+type ReserveListView = {
   readonly name: string;
   readonly eligibility: ReserveEligibilityView;
   readonly capacity: number;
@@ -137,20 +137,20 @@ export type ReserveListView = {
   readonly free: number;
 };
 
-export type RosterPlacesView = {
+type RosterPlacesView = {
   readonly used: number;
   readonly maximum: number;
   readonly free: number;
 };
 
-export type TransactionTeamFactsView = {
+type TransactionTeamFactsView = {
   readonly team: string;
   readonly places: RosterPlacesView;
   readonly reserve: ReadonlyArray<ReserveListView>;
   readonly waiver?: TransactionWaiverRuleView | undefined;
 };
 
-export type TransactionWaiverRuleView = {
+type TransactionWaiverRuleView = {
   readonly rule?: string | undefined;
   readonly type?: string | undefined;
   readonly days?: number | undefined;

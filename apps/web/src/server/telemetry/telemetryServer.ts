@@ -1,28 +1,12 @@
 import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
-import { getRequestEvent, configureServerErrors } from "@solidjs/web";
-import { Effect, Option, Schema, Clock, Ref } from "effect";
-import { Array as EffectArray } from "effect";
+import { Array as EffectArray, Effect, Option, Schema, Clock, Ref } from "effect";
 import { dual } from "effect/Function";
-import { OBSERVE } from "solid-js";
 
 import type {
   TelemetryAccepted,
   TelemetryReportData,
 } from "#contracts/telemetry/telemetryContract.ts";
-import { deploymentTarget } from "#deployment-target";
 import { runBackend } from "#server/backendEntry.ts";
-
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined;
-function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
-  value: A | null | undefined,
-  f: (value: A) => B,
-): B | undefined {
-  return value === undefined || value === null ? undefined : f(value);
-}
 
 class TelemetryBodyUnreadable extends Schema.TaggedError<
   TelemetryBodyUnreadable,
@@ -118,22 +102,6 @@ function readBoundedTelemetryText(
 function decodeTelemetryText(text: string): Effect.Effect<unknown> {
   return Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(text).pipe(
     Effect.catch(() => Effect.undefined),
-  );
-}
-
-function reportServerError(request: Request, site: ServerErrorSite): void {
-  deploymentTarget.backend.runBackground(
-    recordServerFailure(site, serverErrorBudget),
-    request,
-    "telemetry.server_error",
-  );
-}
-
-function reportSlowBoundary(request: Request, boundary: SlowBoundary): void {
-  deploymentTarget.backend.runBackground(
-    recordSlowBoundary(boundary, slowBoundaryBudget),
-    request,
-    "telemetry.slow_boundary",
   );
 }
 
@@ -316,16 +284,7 @@ class TelemetryInputInvalid extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("TelemetryInputInvalid", { cause: Schema.Defect() }) {}
 
-const { clientReportBudget, serverErrorBudget, slowBoundaryBudget } = Effect.runSync(
-  Effect.all(
-    {
-      clientReportBudget: makeReportBudget({ limit: 100, windowMs: 60_000 }),
-      serverErrorBudget: makeReportBudget({ limit: 200, windowMs: 60_000 }),
-      slowBoundaryBudget: makeReportBudget({ limit: 200, windowMs: 60_000 }),
-    },
-    { concurrency: 1 },
-  ),
-);
+const clientReportBudget = Effect.runSync(makeReportBudget({ limit: 100, windowMs: 60_000 }));
 
 export function isExpectedHttpOutcome(error: unknown): boolean {
   return error instanceof Response && error.status < 500;
@@ -336,47 +295,6 @@ function returnExpectedHttpOutcome(error: unknown): Response {
     return error;
   }
   throw error;
-}
-
-export function installServerTelemetry(): void {
-  configureServerErrors({
-    onError: (error, context) => {
-      if (isExpectedHttpOutcome(error)) {
-        return undefined;
-      }
-      const request = context.event?.request ?? getRequestEvent()?.request;
-      if (request === undefined) {
-        return undefined;
-      }
-      const ref = request.headers.get("x-request-id") ?? "unknown";
-      reportServerError(request, {
-        kind: context.kind,
-        handling: context.handling,
-        ownerPath: optionalArrayValue(context.ownerPath, (value) => EffectArray.join(value, " › ")),
-        boundaryPath: optionalArrayValue(context.boundaryPath, (value) =>
-          EffectArray.join(value, " › "),
-        ),
-        functionId: context.functionId,
-        status: error instanceof Response ? error.status : undefined,
-      });
-      return new Error(`Something went wrong (ref ${ref})`);
-    },
-  });
-  OBSERVE?.records.subscribe("boundary", (event) => {
-    if (event.durationMs < 200) {
-      return;
-    }
-    const request = getRequestEvent()?.request;
-    if (request === undefined) {
-      return;
-    }
-    reportSlowBoundary(request, {
-      ownerPath: optionalArrayValue(event.ownerPath, (value) => EffectArray.join(value, " › ")),
-      durationMs: event.durationMs,
-      outcome: event.outcome,
-      passes: event.passes,
-    });
-  });
 }
 
 export function makeReportBudget(options: ReportBudgetOptions): Effect.Effect<ReportBudget> {

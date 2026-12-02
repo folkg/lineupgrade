@@ -3,10 +3,8 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#browser/*": "./src/browser/*",
     "#ui/*": "./src/ui/*",
     "#server/*": "./src/server/*",
-    "#server-functions/*": "./src/server-functions/*",
     "#contracts/*": "./src/contracts/*",
     "#web/*": "./src/*",
     "#deploy/*": "./deploy/*",
@@ -19,7 +17,7 @@
     "./server/*": "./src/server/*"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && bun build src/server/nodeEntry.ts --target=node --outfile=.output/server/index.mjs",
     "verify:node": "node deploy/node/verify.ts"
   },
   "dependencies": {
@@ -28,32 +26,17 @@
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
-    "@kobalte/core": "2.0.0-alpha.2",
     "@lineupkeep/backend": "workspace:*",
     "@lineupkeep/brand": "workspace:*",
-    "@lineupkeep/collections": "workspace:*",
     "@lineupkeep/hosted-browser": "workspace:*",
-    "@solidjs/vite-plugin": "catalog:",
-    "@solidjs/web": "catalog:",
     "@tailwindcss/vite": "catalog:",
-    "@tanstack/solid-query": "catalog:",
-    "@tanstack/solid-router": "catalog:",
-    "@tanstack/solid-router-ssr-query": "catalog:",
-    "@tanstack/solid-start": "catalog:",
     "better-auth": "catalog:",
     "effect": "catalog:",
-    "h3": "catalog:",
-    "solid-js": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
-    "ws": "catalog:",
-    "xstate": "catalog:"
+    "ws": "catalog:"
   },
   "devDependencies": {
-    "@lineupkeep/machine-test": "workspace:*",
-    "@solidjs/diagnostics": "catalog:",
-    "@types/ws": "catalog:",
-    "fast-check": "4.11.0",
-    "nitro": "catalog:"
+    "@types/ws": "catalog:"
   }
 }
