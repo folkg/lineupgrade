@@ -40,6 +40,7 @@ import {
   MatchupLeadLine,
   ScorePair,
   TeamAttention,
+  TeamControlsSkeleton,
   TeamControlsView,
   TeamProviderLink,
 } from "#ui/pages/teams/teamParts.ts";
@@ -790,7 +791,7 @@ const TeamDetailContentBase = Html.component({
                           fullWidth: true,
                           children: [
                             TextSkeleton(h, { type: "meta", width: "w-24" }),
-                            TextSkeleton(h, { type: "body-strong", width: "w-36" }),
+                            TeamControlsSkeleton(h),
                           ],
                         }),
                       ],

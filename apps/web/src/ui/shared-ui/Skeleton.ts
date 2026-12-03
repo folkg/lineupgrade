@@ -137,3 +137,23 @@ export function BadgeSkeleton<M>(h: Html.H<M>): View.Content<M> {
     .attr("aria-hidden", "true")
     .class("block h-6 w-20 animate-pulse bg-rule motion-reduce:animate-none");
 }
+
+export function SwitchSkeleton<M>(
+  h: Html.H<M>,
+  options: { readonly compact?: boolean | undefined } = {},
+): View.Content<M> {
+  return h.span
+    .attr("aria-hidden", "true")
+    .class("inline-flex min-h-tap-target items-center gap-2.5")
+    .children(
+      options.compact !== true && TextSkeleton(h, { type: "meta", width: "w-24" }),
+      h.span.class("h-6 w-11 shrink-0 animate-pulse bg-rule motion-reduce:animate-none"),
+    );
+}
+
+export function IconButtonSkeleton<M>(h: Html.H<M>): View.Content<M> {
+  return h.span
+    .attr("aria-hidden", "true")
+    .class("inline-flex -me-2 size-tap-target shrink-0 items-center justify-center")
+    .children(h.span.class("size-7 animate-pulse bg-rule motion-reduce:animate-none"));
+}

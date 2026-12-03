@@ -30,7 +30,7 @@ import { ExternalTextLink } from "#ui/shared-ui/ExternalTextLink.ts";
 import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { ArrowUpRightIcon, PauseIcon, PlayIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
-import { TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
+import { IconButtonSkeleton, SwitchSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Switch } from "#ui/shared-ui/Switch.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
@@ -318,6 +318,16 @@ export function TeamSeasonFacts<M>(
           }),
         }),
     ],
+  });
+}
+
+export function TeamControlsSkeleton<M>(
+  h: Html.H<M>,
+  options: { readonly compact?: boolean | undefined } = {},
+): View.Content<M> {
+  return Inline(h, {
+    gap: "sm",
+    children: [SwitchSkeleton(h, { compact: options.compact }), IconButtonSkeleton(h)],
   });
 }
 

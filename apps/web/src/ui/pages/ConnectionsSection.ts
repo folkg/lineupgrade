@@ -219,7 +219,6 @@ const ConnectionsSectionBase = Html.component({
       query._tag === "Success"
         ? query.value.filter((connection) => connection.status !== "disconnected")
         : [];
-    const hasConnection = connections.length > 0;
     const isLoading = query._tag === "Initial";
     const loadFailed = query._tag === "Failure";
 
@@ -245,31 +244,6 @@ const ConnectionsSectionBase = Html.component({
       labelledBy: "connections-title",
       children: [
         SectionTitle(h, { id: "connections-title", children: "Connections" }),
-        Text(h, {
-          type: "meta",
-          tone: "muted",
-          children: "Lineupgrade stores the encrypted sign-in session, not your password.",
-        }),
-        Inline(h, {
-          gap: "sm",
-          children:
-            isLoading || hasConnection
-              ? ButtonLink(h, {
-                  href: AppRoute.print(
-                    AppRoute.Connections({ search: { connect: defaultProviderKey } }),
-                  ),
-                  variant: "secondary",
-                  children: isLoading
-                    ? `Connect ${defaultProviderName()}`
-                    : "Connect another account",
-                })
-              : ButtonLink(h, {
-                  href: AppRoute.print(
-                    AppRoute.Connections({ search: { connect: defaultProviderKey } }),
-                  ),
-                  children: `Connect ${defaultProviderName()}`,
-                }),
-        }),
         isLoading
           ? LoadingState(h, {
               label: "Loading connections",
@@ -289,97 +263,140 @@ const ConnectionsSectionBase = Html.component({
             : connections.length === 0
               ? EmptyState(h, {
                   title: "No connections yet.",
-                  children: "Connect an account above to import its teams.",
+                  children: Stack(h, {
+                    gap: "md",
+                    align: "start",
+                    children: [
+                      Text(h, {
+                        type: "meta",
+                        tone: "muted",
+                        children: `Connect your ${defaultProviderName()} account to import its teams. Lineupgrade stores the encrypted sign-in session, not your password.`,
+                      }),
+                      ButtonLink(h, {
+                        href: AppRoute.print(
+                          AppRoute.Connections({ search: { connect: defaultProviderKey } }),
+                        ),
+                        children: `Connect ${defaultProviderName()}`,
+                      }),
+                    ],
+                  }),
                 })
-              : RuleList(h, {
-                  children: connections.map((connection) => {
-                    const timestamp = connection.approvedAt ?? connection.createdAt;
-                    const timeLabel = connection.approvedAt === undefined ? "Started" : "Connected";
-                    const providerName = providerDisplayName(connection.provider);
+              : Stack(h, {
+                  gap: "md",
+                  children: [
+                    RuleList(h, {
+                      children: connections.map((connection) => {
+                        const timestamp = connection.approvedAt ?? connection.createdAt;
+                        const timeLabel =
+                          connection.approvedAt === undefined ? "Started" : "Connected";
+                        const providerName = providerDisplayName(connection.provider);
 
-                    return RuleListItem(h, {
-                      key: connection.id,
-                      dense: true,
-                      layout: "columns",
-                      children: [
-                        Stack(h, {
-                          gap: "sm",
+                        return RuleListItem(h, {
+                          key: connection.id,
+                          dense: true,
+                          layout: "columns",
                           children: [
-                            Inline(h, {
+                            Stack(h, {
                               gap: "sm",
                               children: [
-                                Heading(h, {
-                                  level: 3,
-                                  type: "body-strong",
-                                  children: `${providerName} connection`,
+                                Inline(h, {
+                                  gap: "sm",
+                                  children: [
+                                    Heading(h, {
+                                      level: 3,
+                                      type: "body-strong",
+                                      children: `${providerName} connection`,
+                                    }),
+                                    Badge(h, {
+                                      tone: connection.status === "ready" ? "neutral" : "accent",
+                                      children: statusLabel(connection.status),
+                                    }),
+                                  ],
                                 }),
-                                Badge(h, {
-                                  tone: connection.status === "ready" ? "neutral" : "accent",
-                                  children: statusLabel(connection.status),
+                                Text(h, {
+                                  numeric: true,
+                                  type: "meta",
+                                  children: [
+                                    `${teamCountLabel(connection.teamCount)} · ${timeLabel} `,
+                                    Time(h, {
+                                      datetime: timestamp,
+                                      children: formatReaderTime(timestamp),
+                                    }),
+                                  ],
                                 }),
-                              ],
-                            }),
-                            Text(h, {
-                              numeric: true,
-                              type: "meta",
-                              children: [
-                                `${teamCountLabel(connection.teamCount)} · ${timeLabel} `,
-                                Time(h, {
-                                  datetime: timestamp,
-                                  children: formatReaderTime(timestamp),
+                                Text(h, {
+                                  type: "body",
+                                  tone: "muted",
+                                  children: capabilityLabel(connection.status),
                                 }),
-                              ],
-                            }),
-                            Text(h, {
-                              type: "body",
-                              tone: "muted",
-                              children: capabilityLabel(connection.status),
-                            }),
-                            connection.linkingExpiresAt !== undefined &&
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: [
-                                  "This sign-in expires ",
-                                  Time(h, {
-                                    datetime: connection.linkingExpiresAt,
-                                    children: formatReaderTime(connection.linkingExpiresAt),
+                                connection.linkingExpiresAt !== undefined &&
+                                  Text(h, {
+                                    type: "meta",
+                                    tone: "muted",
+                                    children: [
+                                      "This sign-in expires ",
+                                      Time(h, {
+                                        datetime: connection.linkingExpiresAt,
+                                        children: formatReaderTime(connection.linkingExpiresAt),
+                                      }),
+                                      ".",
+                                    ],
                                   }),
-                                  ".",
-                                ],
-                              }),
+                              ],
+                            }),
+                            Inline(h, {
+                              gap: "sm",
+                              justify: "end",
+                              fullWidthOnSmall: true,
+                              children: [
+                                connection.status === "reconnect-required" &&
+                                  Button(h, {
+                                    onPress: ConnectionsSectionMessage.Reconnect({
+                                      provider: connection.provider,
+                                      id: connection.id,
+                                    }),
+                                    children: "Reconnect",
+                                  }),
+                                (connection.status === "ready" ||
+                                  connection.status === "reconnect-required") &&
+                                  Button(h, {
+                                    state:
+                                      model.disconnectingId === connection.id ? "working" : "idle",
+                                    tone: "danger",
+                                    variant: "quiet",
+                                    onPress: ConnectionsSectionMessage.Disconnect({
+                                      id: connection.id,
+                                      provider: connection.provider,
+                                    }),
+                                    children: "Remove",
+                                  }).attr("aria-label", `Remove the ${providerName} connection`),
+                              ],
+                            }),
                           ],
+                        });
+                      }),
+                    }),
+                    Inline(h, {
+                      gap: "md",
+                      justify: "between",
+                      fullWidth: true,
+                      children: [
+                        Text(h, {
+                          type: "meta",
+                          tone: "muted",
+                          children:
+                            "Lineupgrade stores the encrypted sign-in session, not your password.",
                         }),
-                        Inline(h, {
-                          gap: "sm",
-                          justify: "end",
-                          fullWidthOnSmall: true,
-                          children: [
-                            connection.status === "reconnect-required" &&
-                              Button(h, {
-                                onPress: ConnectionsSectionMessage.Reconnect({
-                                  provider: connection.provider,
-                                  id: connection.id,
-                                }),
-                                children: "Reconnect",
-                              }),
-                            (connection.status === "ready" ||
-                              connection.status === "reconnect-required") &&
-                              Button(h, {
-                                state: model.disconnectingId === connection.id ? "working" : "idle",
-                                tone: "danger",
-                                variant: "quiet",
-                                onPress: ConnectionsSectionMessage.Disconnect({
-                                  id: connection.id,
-                                  provider: connection.provider,
-                                }),
-                                children: "Remove",
-                              }).attr("aria-label", `Remove the ${providerName} connection`),
-                          ],
+                        ButtonLink(h, {
+                          href: AppRoute.print(
+                            AppRoute.Connections({ search: { connect: defaultProviderKey } }),
+                          ),
+                          variant: "secondary",
+                          children: "Connect another account",
                         }),
                       ],
-                    });
-                  }),
+                    }),
+                  ],
                 }),
         ActionFeedback(h, { feedback }),
       ],

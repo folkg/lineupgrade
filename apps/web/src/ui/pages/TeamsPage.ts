@@ -21,6 +21,7 @@ import {
   InvalidateTeamsCommand,
   RefreshTeamsCommand,
   TeamAttention,
+  TeamControlsSkeleton,
   TeamControlsView,
   TeamProviderLink,
   TeamSeasonFacts,
@@ -58,6 +59,8 @@ const TeamsPageFeedbackSchema = Schema.Struct({
   teamId: Schema.optional(Schema.String),
 });
 
+let clientTeamCardsEnabled = false;
+
 class EnableTeamCardsCommand extends Command.Service<EnableTeamCardsCommand>()(
   "teams/EnableTeamCardsCommand",
   {
@@ -66,7 +69,15 @@ class EnableTeamCardsCommand extends Command.Service<EnableTeamCardsCommand>()(
     error: Schema.Never,
   },
 ) {
-  static readonly layer = this.toLayer(Effect.succeed(() => Effect.void));
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.sync(() => {
+        if (typeof document !== "undefined") {
+          clientTeamCardsEnabled = true;
+        }
+      }),
+    ),
+  );
 }
 
 const TeamsPageModel = Schema.Struct({
@@ -110,10 +121,15 @@ const TeamsPageBase = Html.component({
     },
   },
 }).make({
-  init: ($) =>
-    $.set({ cardsEnabled: false, refreshState: "idle" }).run(
-      EnableTeamCardsCommand.make({}).pipe(Command.as(TeamsPageMessage.CardsEnabled())),
-    ),
+  init: ($) => {
+    const cardsReady = typeof document !== "undefined" && clientTeamCardsEnabled;
+    const state = $.set({ cardsEnabled: cardsReady, refreshState: "idle" });
+    return cardsReady
+      ? state
+      : state.run(
+          EnableTeamCardsCommand.make({}).pipe(Command.as(TeamsPageMessage.CardsEnabled())),
+        );
+  },
   update: ($, message) =>
     TeamsPageMessage.match(message, {
       CardsEnabled: () => $.evolve({ cardsEnabled: true }),
@@ -295,7 +311,7 @@ const TeamsPageBase = Html.component({
                             fullWidth: true,
                             children: [
                               TextSkeleton(h, { type: "meta", width: "w-24" }),
-                              TextSkeleton(h, { type: "body-strong", width: "w-36" }),
+                              TeamControlsSkeleton(h, { compact: true }),
                             ],
                           }),
                           header: TextLink(h, {
