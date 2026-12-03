@@ -345,6 +345,7 @@ export function makeApiRouterLayer(
         fromPostUseCase(handlers.confirmTransactionMoves),
       );
       yield* router.add("GET", "/healthz", HttpServerResponse.text("ok", { status: 200 }));
+      yield* router.add("GET", "/api/health", HttpServerResponse.text("ok", { status: 200 }));
       yield* router.add("GET", "/api/app/feedback", fromGetUseCase(handlers.listFeedback));
       yield* router.add("POST", "/api/app/feedback", fromPostUseCase(handlers.submitFeedback));
       yield* router.add(

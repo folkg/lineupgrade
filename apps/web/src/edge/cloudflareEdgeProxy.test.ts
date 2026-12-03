@@ -164,7 +164,7 @@ describe("cloudflareEdgeProxy", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(wakeUrl).toBe("https://lineupkeep-web.us-east1.run.app/healthz");
+    expect(wakeUrl).toBe("https://lineupkeep-web.us-east1.run.app/api/health");
     expect(wakeHeader).toBe("1");
     expect(backgroundTasks).toHaveLength(1);
 

@@ -417,7 +417,7 @@ opt out):
 - **Earliest-millisecond Cloud Run wake**: Document navigations (`/`, `/teams`,
   `/transactions`, `/account`) run through the Worker, which immediately serves
   `index.html` from `env.ASSETS.fetch(request)` while firing a non-blocking
-  `ctx.waitUntil(fetch("<UPSTREAM_ORIGIN>/healthz"))` at the edge PoP. Cloud Run
+  `ctx.waitUntil(fetch("<UPSTREAM_ORIGIN>/api/health"))` at the edge PoP. Cloud Run
   begins booting before `index.html` finishes returning to the browser — overlapping
   container startup with client RTT, JS download, and UI mount.
 - **Thin API proxy**: [apps/web/src/edge/cloudflareEdgeProxy.ts](../apps/web/src/edge/cloudflareEdgeProxy.ts)

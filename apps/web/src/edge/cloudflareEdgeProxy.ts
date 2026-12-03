@@ -55,7 +55,7 @@ function isDocumentNavigation(request: Request): boolean {
 }
 
 function wakeUpstream(upstreamOrigin: URL, fetcher: EdgeFetcher): Promise<void> {
-  const wakeUrl = new URL("/healthz", upstreamOrigin).toString();
+  const wakeUrl = new URL("/api/health", upstreamOrigin).toString();
   return fetcher(wakeUrl, {
     method: "GET",
     headers: { "x-lineupkeep-wake": "1" },
