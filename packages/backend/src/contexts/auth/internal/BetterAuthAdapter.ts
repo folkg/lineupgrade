@@ -824,17 +824,27 @@ function signInCodeEmail(code: SignInCode): EmailMessage {
   const minutes = Duration.toMinutes(signInCodeLifetime);
   return {
     to: code.email,
-    subject: `${code.code} is your ${productName} sign-in code`,
+    subject: `${code.code} is your ${productName} verification code`,
     text: EffectArray.join(
       [
-        `Your ${productName} sign-in code is ${code.code}.`,
+        `Your ${productName} verification code:`,
         "",
-        `Enter it where you asked to sign in. It works once and expires in ${minutes} minutes.`,
+        code.code,
+        "",
+        `Enter this one-time code where you asked to sign in. It works once and expires in ${minutes} minutes.`,
         "",
         "If you didn't ask for this code, you can ignore this email. Nobody can sign in without it.",
       ],
       "\n",
     ),
+    html: [
+      `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.5;color:#111827;max-width:480px;">`,
+      `<p style="margin:0 0 12px;">Your ${productName} verification code:</p>`,
+      `<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:0.18em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${code.code}</p>`,
+      `<p style="margin:0 0 12px;color:#4b5563;">Enter this one-time code where you asked to sign in. It works once and expires in ${minutes} minutes.</p>`,
+      `<p style="margin:0;color:#6b7280;font-size:13px;">If you didn't ask for this code, you can ignore this email. Nobody can sign in without it.</p>`,
+      `</div>`,
+    ].join(""),
     purpose: "auth.sign_in_code",
   };
 }

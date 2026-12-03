@@ -70,6 +70,7 @@ export class EmailDelivery extends Context.Service<EmailDelivery, EmailDeliveryS
               to: [message.to],
               subject: message.subject,
               text: message.text,
+              ...(message.html === undefined ? {} : { html: message.html }),
             }),
             client.execute,
             Effect.catchTag("HttpClientError", (error) =>
@@ -123,6 +124,7 @@ export class EmailDelivery extends Context.Service<EmailDelivery, EmailDeliveryS
               to: message.to,
               subject: message.subject,
               text: message.text,
+              ...(message.html === undefined ? {} : { html: message.html }),
               ...(message.idempotencyKey === undefined
                 ? {}
                 : { messageId: smtpMessageId(message.idempotencyKey, config.from) }),
@@ -338,6 +340,7 @@ export type EmailMessage = {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
+  readonly html?: string;
   readonly purpose: string;
   readonly idempotencyKey?: string;
 };

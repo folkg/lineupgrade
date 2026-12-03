@@ -4,6 +4,7 @@ import { productName } from "@lineupkeep/brand/product";
 import { Effect, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
+import { isParentReturn, restoreSavedScroll } from "#ui/app-shell/scrollRestoration.ts";
 import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { AppRoute } from "#ui/routes.ts";
@@ -304,10 +305,18 @@ const AppBase = Html.component({
           ),
         );
       },
-      RouteReady: ({ route }) =>
-        $.model.pendingRoute !== undefined && routeKey($.model.pendingRoute) === routeKey(route)
-          ? $.evolve({ displayedRoute: route, pendingRoute: undefined })
-          : $.model,
+      RouteReady: ({ route }) => {
+        if (
+          $.model.pendingRoute === undefined ||
+          routeKey($.model.pendingRoute) !== routeKey(route)
+        ) {
+          return $.model;
+        }
+        if (isParentReturn($.model.displayedRoute, route)) {
+          restoreSavedScroll(AppRoute.print(route));
+        }
+        return $.evolve({ displayedRoute: route, pendingRoute: undefined });
+      },
       RouteFailed: ({ route }) =>
         $.model.pendingRoute !== undefined && routeKey($.model.pendingRoute) === routeKey(route)
           ? $.evolve({ displayedRoute: route, pendingRoute: undefined })

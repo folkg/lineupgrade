@@ -198,7 +198,7 @@ function CardSeasonFactsSkeleton<M>(
       Stack(h, {
         gap: "2xs",
         children: [
-          TextSkeleton(h, { type: "meta", width: "w-12" }),
+          TextSkeleton(h, { type: "label", width: "w-14" }),
           TextSkeleton(h, { type: "body-strong", width: "w-32" }),
           period && TextSkeleton(h, { type: "meta", width: "w-36" }),
           period && TextSkeleton(h, { type: "meta", width: "w-44" }),
@@ -210,7 +210,7 @@ function CardSeasonFactsSkeleton<M>(
           children: Stack(h, {
             gap: "2xs",
             children: [
-              TextSkeleton(h, { type: "meta", width: "w-24" }),
+              TextSkeleton(h, { type: "label", width: "w-28" }),
               TextSkeleton(h, { type: "body-strong", width: "w-24" }),
               projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
               TextSkeleton(h, { type: "meta", width: "w-48", reserve: "two-lines" }),
@@ -266,7 +266,7 @@ export function TeamSeasonFacts<M>(
       Stack(h, {
         gap: "2xs",
         children: [
-          Text(h, { type: "meta", tone: "muted", children: "Season" }),
+          Text(h, { type: "label", tone: "muted", children: "Season" }),
           (facts.place !== undefined || facts.record !== undefined) &&
             Inline(h, {
               gap: "sm",
@@ -296,7 +296,7 @@ export function TeamSeasonFacts<M>(
           children: Stack(h, {
             gap: "2xs",
             children: [
-              Text(h, { type: "meta", tone: "muted", children: "Current matchup" }),
+              Text(h, { type: "label", tone: "muted", children: "Current matchup" }),
               matchup.lead !== undefined && MatchupLeadLine(h, { lead: matchup.lead }),
               matchup.projected !== undefined &&
                 Text(h, {

@@ -338,7 +338,7 @@ const TeamsPageBase = Html.component({
                                           gap: "2xs",
                                           children: [
                                             Text(h, {
-                                              type: "meta",
+                                              type: "label",
                                               tone: "muted",
                                               children: "Next check",
                                             }),
@@ -353,7 +353,7 @@ const TeamsPageBase = Html.component({
                                           gap: "2xs",
                                           children: [
                                             Text(h, {
-                                              type: "meta",
+                                              type: "label",
                                               tone: "muted",
                                               children: "Last check",
                                             }),
@@ -509,7 +509,7 @@ const TeamsPageBase = Html.component({
                                             gap: "2xs",
                                             children: [
                                               Text(h, {
-                                                type: "meta",
+                                                type: "label",
                                                 tone: "muted",
                                                 children: "Next check",
                                               }),
@@ -529,7 +529,7 @@ const TeamsPageBase = Html.component({
                                             gap: "2xs",
                                             children: [
                                               Text(h, {
-                                                type: "meta",
+                                                type: "label",
                                                 tone: "muted",
                                                 children: "Last check",
                                               }),

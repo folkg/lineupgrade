@@ -195,7 +195,9 @@ it.effect(
       const [message] = yield* outbox.messages;
       const code = codeIn(message?.text ?? "");
       assert.strictEqual(message?.to, "reader@example.test");
-      assert.strictEqual(message?.subject, `${code} is your Lineupgrade sign-in code`);
+      assert.strictEqual(message?.subject, `${code} is your Lineupgrade verification code`);
+      assert.include(message?.text ?? "", `\n${code}\n`);
+      assert.include(message?.html ?? "", `>${code}<`);
       assert.include(message?.text ?? "", "expires in 10 minutes");
       const yielded3 = yield* Effect.promise(() => response.text());
       assert.notInclude(yielded3, code);
