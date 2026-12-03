@@ -44,6 +44,7 @@ import {
   TeamControlsView,
   TeamProviderLink,
 } from "#ui/pages/teams/teamParts.ts";
+import { readCachedTeamLayout } from "#ui/pages/teams/teamSkeletonCache.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
 import { TeamsTag } from "#ui/queries/tags.ts";
 import { TeamCardsQuery, TeamOverviewQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
@@ -694,6 +695,11 @@ const TeamDetailContentBase = Html.component({
     const team: TeamSummaryView | undefined = teams.find((item) => item.team.id === h.props.teamId);
     const cachedCard = cards.find((card) => card.summary.team.id === h.props.teamId);
     const isLoading = teamsQuery._tag === "Initial";
+    const cachedTeams = isLoading ? readCachedTeamLayout() : [];
+    const cachedTeam = cachedTeams.find((item) => item.id === h.props.teamId);
+    const showCachedProvider =
+      cachedTeams[0] !== undefined &&
+      cachedTeams.some((item) => item.provider !== cachedTeams[0]?.provider);
     const showProvider = showsProvider(teams);
     const fetchedOverview = overviewQuery._tag === "Success" ? overviewQuery.value : undefined;
     const overview =
@@ -757,13 +763,48 @@ const TeamDetailContentBase = Html.component({
         type: "meta",
         children: "All teams",
       }),
-      title: team?.team.name ?? "Team",
+      title: team?.team.name ?? cachedTeam?.name ?? "Team",
       titleVariant: "name",
       children: Stack(h, {
         gap: "lg",
         children: [
           isLoading
-            ? LoadingState(h, { label: "Loading team", children: "Loading this team…" })
+            ? cachedTeam !== undefined
+              ? PageSections(h, {
+                  children: [
+                    Stack(h, {
+                      gap: "md",
+                      children: [
+                        Stack(h, {
+                          gap: "2xs",
+                          children: [
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: teamContextLabel(cachedTeam, showCachedProvider),
+                            }),
+                          ],
+                        }),
+                        Inline(h, {
+                          gap: "md",
+                          justify: "between",
+                          fullWidth: true,
+                          children: [
+                            TextSkeleton(h, { type: "meta", width: "w-24" }),
+                            TextSkeleton(h, { type: "body-strong", width: "w-36" }),
+                          ],
+                        }),
+                      ],
+                    }),
+                    renderSeasonOverview(h, undefined, {
+                      loading: true,
+                      failed: false,
+                      scoringFormat: cachedTeam.scoringFormat,
+                      categoryValuesLoading: false,
+                    }),
+                  ],
+                })
+              : LoadingState(h, { label: "Loading team", children: "Loading this team…" })
             : team === undefined
               ? EmptyState(h, {
                   title: "Team not found.",

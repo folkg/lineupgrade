@@ -23,6 +23,6 @@ export function StatusIcon<M, C extends View.Input<M, unknown>>(
       role: "img",
       title: options.label,
     })
-    .class(cx("inline-flex shrink-0", toneClass[options.tone]))
+    .class(cx("mt-0.5 inline-flex shrink-0", toneClass[options.tone]))
     .children(options.children);
 }

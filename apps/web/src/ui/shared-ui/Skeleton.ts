@@ -106,6 +106,8 @@ export function ListSkeleton<M>(
               children: [
                 Inline(h, {
                   gap: "sm",
+                  align: "start",
+                  nowrap: true,
                   fullWidth: true,
                   children: [
                     h.span.class(

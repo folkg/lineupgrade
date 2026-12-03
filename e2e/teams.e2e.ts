@@ -13,9 +13,9 @@ test("renders the empty teams surface and links back to provider linking", async
   ).toBeVisible();
   await expect(page.getByText("Pause a team to take over.")).toBeVisible();
   await expect(page.getByText("No teams yet.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Connect an account" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Connect Yahoo" })).toHaveAttribute(
     "href",
-    "/account",
+    "/connections?connect=yahoo",
   );
   await expect(page.getByRole("link", { name: "Teams", exact: true })).toBeVisible();
   await captureCheckpoint(page, info, "teams-empty");
@@ -190,7 +190,7 @@ for (const viewport of [
     await expect(main.getByRole("heading", { name: "Teams", exact: true })).toBeInViewport({
       ratio: 1,
     });
-    await expect(main.getByRole("link", { name: "Connect an account" })).toBeInViewport({
+    await expect(main.getByRole("link", { name: "Connect Yahoo" })).toBeInViewport({
       ratio: 1,
     });
   });

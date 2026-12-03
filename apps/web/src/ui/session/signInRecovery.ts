@@ -7,7 +7,7 @@ export function signInDestinations(
   readonly returnTo: string;
   readonly errorReturnTo: string;
 } {
-  const returnTo = redirect !== undefined && isApplicationPath(redirect) ? redirect : "/account";
+  const returnTo = redirect !== undefined && isApplicationPath(redirect) ? redirect : "/teams";
   return {
     returnTo,
     errorReturnTo: new URLSearchParams(rawQuery).has("sig")

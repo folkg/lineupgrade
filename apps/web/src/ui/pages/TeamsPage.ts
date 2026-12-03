@@ -2,6 +2,7 @@ import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Cause, Effect, Layer, Schema } from "effect";
 
+import { defaultProviderKey, defaultProviderName } from "#contracts/connections/providerLabels.ts";
 import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
   allTeamsIdle,
@@ -34,6 +35,7 @@ import { TeamCardsQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
 import { Badge } from "#ui/shared-ui/Badge.ts";
+import { ButtonLink } from "#ui/shared-ui/ButtonLink.ts";
 import { Card, CardNote } from "#ui/shared-ui/Card.ts";
 import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { IconButton } from "#ui/shared-ui/IconButton.ts";
@@ -390,13 +392,25 @@ const TeamsPageBase = Html.component({
                       : teams.length === 0
                         ? EmptyState(h, {
                             title: "No teams yet.",
-                            children: [
-                              TextLink(h, {
-                                href: AppRoute.print(AppRoute.Account()),
-                                children: "Connect an account",
-                              }),
-                              " to import its teams. Refresh after joining another league.",
-                            ],
+                            children: Stack(h, {
+                              gap: "md",
+                              align: "start",
+                              children: [
+                                Text(h, {
+                                  type: "meta",
+                                  tone: "muted",
+                                  children: `Connect your ${defaultProviderName()} account to import its teams. Refresh after joining another league.`,
+                                }),
+                                ButtonLink(h, {
+                                  href: AppRoute.print(
+                                    AppRoute.Connections({
+                                      search: { connect: defaultProviderKey },
+                                    }),
+                                  ),
+                                  children: `Connect ${defaultProviderName()}`,
+                                }),
+                              ],
+                            }),
                           })
                         : RuleList(h, {
                             busy: model.refreshState === "working",

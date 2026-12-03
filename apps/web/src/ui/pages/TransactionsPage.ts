@@ -1243,6 +1243,8 @@ const TransactionsPageBase = Html.component({
                                                 children: [
                                                   Inline(h, {
                                                     gap: "sm",
+                                                    align: "start",
+                                                    nowrap: true,
                                                     children: [
                                                       StatusIcon(h, {
                                                         tone: outcome.tone,

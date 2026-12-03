@@ -148,7 +148,7 @@ describe("Effect UI pages (Change 11)", () => {
     );
   });
 
-  it("drives AuthPage email OTP flow and navigates to /account", async () => {
+  it("drives AuthPage email OTP flow and navigates to /teams", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -182,7 +182,7 @@ describe("Effect UI pages (Change 11)", () => {
           yield* play.expect(HtmlLocator.role("heading", { name: "Check your email." })).toExist();
           yield* play.type(HtmlLocator.label("Code"), "123456");
           yield* play.click(HtmlLocator.role("button", { name: "Sign in" }));
-          expect(history.current().url).toBe("/account");
+          expect(history.current().url).toBe("/teams");
         }),
       ),
     );

@@ -48,31 +48,52 @@ const TransactionsPage = Component.lazy("TransactionsPage", () =>
   import("#ui/pages/TransactionsPage.ts").then((module) => module.TransactionsPage),
 );
 
+const loadedRouteTags = new Set<string>();
+
+function routeChunkKey(route: AppRoute): string {
+  return route._tag === "Connections" && route.search.connect === undefined
+    ? "Account"
+    : route._tag;
+}
+
+function preloadChunk(key: string, loader: () => Promise<void>): Promise<void> {
+  if (loadedRouteTags.has(key)) {
+    return Promise.resolve();
+  }
+  return loader().then(() => {
+    loadedRouteTags.add(key);
+  });
+}
+
 export function preloadRoute(route: AppRoute): Promise<void> {
+  const key = routeChunkKey(route);
   switch (route._tag) {
     case "Landing":
-      return LandingPage.preload();
+      return preloadChunk(key, () => LandingPage.preload());
     case "Auth":
-      return AuthPage.preload();
+      return preloadChunk(key, () => AuthPage.preload());
     case "Consent":
-      return ConsentPage.preload();
+      return preloadChunk(key, () => ConsentPage.preload());
     case "Erased":
-      return AccountErasedPage.preload();
+      return preloadChunk(key, () => AccountErasedPage.preload());
     case "Connections":
-      return route.search.connect === undefined ? AccountPage.preload() : ConnectionsPage.preload();
+      return preloadChunk(key, () =>
+        route.search.connect === undefined ? AccountPage.preload() : ConnectionsPage.preload(),
+      );
     case "Account":
-      return AccountPage.preload();
+      return preloadChunk(key, () => AccountPage.preload());
     case "Feedback":
-      return FeedbackPage.preload();
+      return preloadChunk(key, () => FeedbackPage.preload());
     case "Teams":
-      return TeamsPage.preload();
+      return preloadChunk(key, () => TeamsPage.preload());
     case "TeamDetail":
-      return TeamDetailPage.preload();
+      return preloadChunk(key, () => TeamDetailPage.preload());
     case "RunDetail":
-      return RunDetailPage.preload();
+      return preloadChunk(key, () => RunDetailPage.preload());
     case "Transactions":
-      return TransactionsPage.preload();
+      return preloadChunk(key, () => TransactionsPage.preload());
     case "NotFound":
+      loadedRouteTags.add(key);
       return Promise.resolve();
   }
 }
@@ -295,6 +316,12 @@ const AppBase = Html.component({
       RouteChanged: ({ route }) => {
         if (routeKey(route) === routeKey($.model.displayedRoute)) {
           return $.evolve({ pendingRoute: undefined });
+        }
+        if (loadedRouteTags.has(routeChunkKey(route))) {
+          if (isParentReturn($.model.displayedRoute, route)) {
+            restoreSavedScroll(AppRoute.print(route));
+          }
+          return $.evolve({ displayedRoute: route, pendingRoute: undefined });
         }
         return $.evolve({ pendingRoute: route }).run(
           PreloadRouteCommand.make({ route }).pipe(
