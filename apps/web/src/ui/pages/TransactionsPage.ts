@@ -919,11 +919,20 @@ const TransactionsPageBase = Html.component({
                                               .map((m) => readableReason(m.reason))
                                               .filter((r) => r.length > 0);
                                             const attentionDetails = cardAttentionDetails(card);
-                                            const cardFeedback =
+                                            const rawCardFeedback =
                                               model.feedback !== undefined &&
                                               model.feedback.cardKey === card.key
                                                 ? toFeedbackState(model.feedback)
                                                 : undefined;
+                                            const cardFeedback =
+                                              rawCardFeedback !== undefined &&
+                                              rawCardFeedback.type === "attention" &&
+                                              rawCardFeedback.recovery === undefined &&
+                                              attentionDetails.includes(rawCardFeedback.message)
+                                                ? undefined
+                                                : rawCardFeedback;
+                                            const canReschedule =
+                                              isScheduled || canRetry || canDiscardAttention;
                                             const hasCardActions =
                                               canRun ||
                                               isScheduled ||
@@ -1087,7 +1096,7 @@ const TransactionsPageBase = Html.component({
                                                               "aria-label",
                                                               `Schedule instead: ${leadSummary}`,
                                                             )
-                                                          : isScheduled
+                                                          : canReschedule
                                                             ? Button(h, {
                                                                 variant: "secondary",
                                                                 disabled: isBusy,
@@ -1095,9 +1104,12 @@ const TransactionsPageBase = Html.component({
                                                                   TransactionsPageMessage.StartSchedule(
                                                                     {
                                                                       key: card.key,
-                                                                      defaultDate:
-                                                                        day.day ??
-                                                                        nextCalendarDay(todayDate),
+                                                                      defaultDate: isScheduled
+                                                                        ? (day.day ??
+                                                                          nextCalendarDay(
+                                                                            todayDate,
+                                                                          ))
+                                                                        : nextCalendarDay(day.day),
                                                                     },
                                                                   ),
                                                                 children: "Reschedule",
@@ -1212,81 +1224,89 @@ const TransactionsPageBase = Html.component({
                               : Stack(h, {
                                   gap: "md",
                                   children: [
-                                    RuleList(h, {
-                                      children: endedMoves.map((move) => {
-                                        const outcome = moveOutcome(move);
-                                        const claimLine = originalClaimLine(move);
-                                        const submitted = submittedLine(move);
-                                        const timing = timingLine(move);
-                                        const detail = resultDetailLine(move);
-                                        const resultTime = resultTimeLine(move);
-                                        return RuleListItem(h, {
-                                          key: `${move.team.id}:${move.move}`,
-                                          layout: "stack",
-                                          dense: true,
-                                          children: Stack(h, {
-                                            gap: "2xs",
-                                            children: [
-                                              Inline(h, {
-                                                gap: "sm",
+                                    Stack(h, {
+                                      gap: "none",
+                                      children: [
+                                        RuleList(h, {
+                                          children: endedMoves.map((move) => {
+                                            const outcome = moveOutcome(move);
+                                            const claimLine = originalClaimLine(move);
+                                            const submitted = submittedLine(move);
+                                            const timing = timingLine(move);
+                                            const detail = resultDetailLine(move);
+                                            const resultTime = resultTimeLine(move);
+                                            return RuleListItem(h, {
+                                              key: `${move.team.id}:${move.move}`,
+                                              layout: "stack",
+                                              dense: true,
+                                              children: Stack(h, {
+                                                gap: "2xs",
                                                 children: [
-                                                  StatusIcon(h, {
-                                                    tone: outcome.tone,
-                                                    label: outcome.label,
-                                                    children: renderOutcomeIcon(h, outcome.icon),
+                                                  Inline(h, {
+                                                    gap: "sm",
+                                                    children: [
+                                                      StatusIcon(h, {
+                                                        tone: outcome.tone,
+                                                        label: outcome.label,
+                                                        children: renderOutcomeIcon(
+                                                          h,
+                                                          outcome.icon,
+                                                        ),
+                                                      }),
+                                                      Text(h, {
+                                                        type: "body-strong",
+                                                        children: moveSummary(move),
+                                                      }),
+                                                    ],
                                                   }),
                                                   Text(h, {
-                                                    type: "body-strong",
-                                                    children: moveSummary(move),
+                                                    type: "meta",
+                                                    tone: "muted",
+                                                    children: earlierTeamLine(move),
                                                   }),
+                                                  claimLine !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: claimLine,
+                                                    }),
+                                                  submitted !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: submitted,
+                                                    }),
+                                                  timing !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: timing,
+                                                    }),
+                                                  detail !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: detail,
+                                                    }),
+                                                  resultTime !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: resultTime,
+                                                    }),
                                                 ],
                                               }),
-                                              Text(h, {
-                                                type: "meta",
-                                                tone: "muted",
-                                                children: earlierTeamLine(move),
-                                              }),
-                                              claimLine !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: claimLine,
-                                                }),
-                                              submitted !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: submitted,
-                                                }),
-                                              timing !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: timing,
-                                                }),
-                                              detail !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: detail,
-                                                }),
-                                              resultTime !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: resultTime,
-                                                }),
-                                            ],
+                                            });
                                           }),
-                                        });
-                                      }),
+                                        }),
+                                        model.loadingMoreEarlier &&
+                                          ListSkeleton(h, {
+                                            count: Math.min(remainingEarlier, 3),
+                                            fade: remainingEarlier > 3,
+                                            label: "Loading more earlier moves",
+                                          }),
+                                      ],
                                     }),
-                                    model.loadingMoreEarlier &&
-                                      ListSkeleton(h, {
-                                        count: Math.min(remainingEarlier, 3),
-                                        fade: remainingEarlier > 3,
-                                        label: "Loading more earlier moves",
-                                      }),
                                     hasMoreEarlier &&
                                       !model.loadingMoreEarlier &&
                                       Inline(h, {

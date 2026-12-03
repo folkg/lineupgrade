@@ -7,11 +7,12 @@ import { type TextType, typeClass } from "#ui/shared-ui/type.ts";
 const toneClass: Record<TextTone, string> = {
   default: "",
   muted: "text-ink-soft",
+  action: "text-action",
   danger: "text-danger",
   spot: "text-spot",
 };
 
-export type TextTone = "default" | "muted" | "danger" | "spot";
+export type TextTone = "default" | "muted" | "action" | "danger" | "spot";
 
 export type TextProps<C> = {
   readonly type?: Extract<TextType, "body" | "body-strong" | "meta" | "label"> | undefined;
@@ -19,6 +20,7 @@ export type TextProps<C> = {
   readonly role?: "status" | undefined;
   readonly live?: "polite" | undefined;
   readonly tone?: TextTone | undefined;
+  readonly emphasis?: "strong" | undefined;
   readonly wrap?: "words" | "preserve" | undefined;
   readonly reserve?: "two-lines" | undefined;
   readonly srOnly?: boolean | undefined;
@@ -42,6 +44,7 @@ export function Text<M, C extends View.Input<M, unknown>>(
       cx(
         "max-w-[42.5rem] text-pretty",
         typeClass[options.type ?? "body"],
+        options.emphasis === "strong" && "font-extrabold",
         options.type === "label" && "uppercase",
         toneClass[options.tone ?? "default"],
         options.numeric === true && "tabular-nums",

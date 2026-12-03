@@ -25,8 +25,8 @@ const buttonBase =
   "relative inline-flex items-center justify-center gap-2 overflow-hidden border-0 no-underline focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
 const confirmedShape = "ps-9 pe-9";
-const filledShape = "min-h-button px-5 text-label uppercase";
-const quietShape = "min-h-tap-target px-2 text-label uppercase";
+const filledShape = "min-h-button max-sm:min-h-tap-target px-4 text-label uppercase";
+const quietShape = "min-h-button max-sm:min-h-tap-target px-2 text-label uppercase";
 const quietNeutral = "text-ink-soft hover:text-action";
 
 export const iconButtonClass = cx(

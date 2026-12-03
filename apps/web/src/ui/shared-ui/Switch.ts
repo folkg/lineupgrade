@@ -49,7 +49,7 @@ export function Switch<M, C extends View.Input<M, unknown>>(
             .attr("aria-hidden", "true")
             .class(
               cx(
-                "relative inline-flex h-[1.5rem] w-[2.75rem] shrink-0 items-center overflow-hidden p-[4px] ring-2 ring-rule-strong ring-inset transition-colors duration-quick ease-out-cubic",
+                "relative inline-flex h-6 w-11 shrink-0 items-center overflow-hidden p-[5px] ring-2 ring-rule-strong ring-inset transition-colors duration-quick ease-out-cubic",
                 options.checked ? "bg-action" : "bg-paper",
               ),
             )
@@ -57,8 +57,8 @@ export function Switch<M, C extends View.Input<M, unknown>>(
               parts.thumb(
                 h.span.class(
                   cx(
-                    "size-4 transition-transform duration-quick ease-out-cubic",
-                    options.checked ? "translate-x-[1.25rem] bg-on-action" : "translate-x-0 bg-ink",
+                    "size-3.5 transition-transform duration-quick ease-out-cubic",
+                    options.checked ? "translate-x-5 bg-on-action" : "translate-x-0 bg-ink-soft",
                   ),
                 ),
               ),

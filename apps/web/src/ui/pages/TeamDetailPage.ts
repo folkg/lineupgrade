@@ -465,17 +465,28 @@ function renderSeasonOverview<M>(
                       { label: "Them", align: "end", width: "w-16" },
                     ],
                     rows: matchupCategories.map((row) => [
-                      Text(h, { type: "body", children: row.name }),
+                      Text(h, {
+                        type: row.result === "win" ? "body-strong" : "body",
+                        children: row.name,
+                      }),
                       Text(h, {
                         numeric: true,
                         type: row.result === "win" ? "body-strong" : "body",
-                        tone: row.own === null ? "muted" : "default",
+                        tone:
+                          row.own === null ? "muted" : row.result === "win" ? "action" : "muted",
+                        emphasis: row.result === "win" ? "strong" : undefined,
                         children: row.own === null ? "–" : categoryStat(row.own, row.name),
                       }),
                       Text(h, {
                         numeric: true,
                         type: row.result === "loss" ? "body-strong" : "body",
-                        tone: row.opponent === null ? "muted" : "default",
+                        tone:
+                          row.opponent === null
+                            ? "muted"
+                            : row.result === "loss"
+                              ? "default"
+                              : "muted",
+                        emphasis: row.result === "loss" ? "strong" : undefined,
                         children:
                           row.opponent === null ? "–" : categoryStat(row.opponent, row.name),
                       }),
