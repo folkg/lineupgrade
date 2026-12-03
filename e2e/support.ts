@@ -22,6 +22,7 @@ import {
   type Measure,
   type Profile,
 } from "./verify/performance.ts";
+import { attachUiDevtools, enableUiDevtools } from "./verify/uiDevtools.ts";
 export const test = base.extend<{
   services: ServiceSetup;
   mcp: AuthorizeMcp;
@@ -110,11 +111,13 @@ export const test = base.extend<{
   extraHTTPHeaders: async ({ extraHTTPHeaders }, use) => {
     await use({ ...extraHTTPHeaders, "X-Forwarded-For": uniqueClientAddress() });
   },
-  page: async ({ page, callObserver }, use) => {
+  page: async ({ page, callObserver }, use, info) => {
     callObserver.browser = { page, openSession: () => page.context().newCDPSession(page) };
+    await enableUiDevtools(page);
     const pageErrors: Array<string> = [];
     page.on("pageerror", (error) => pageErrors.push(String(error)));
     await use(page);
+    await attachUiDevtools(page, info, "primary");
     callObserver.browser = undefined;
     expect(pageErrors, "uncaught page errors").toEqual([]);
   },

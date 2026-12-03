@@ -8,6 +8,6 @@ Name actors in assertion steps: `Result: [owner] sees the saved item`. [Service 
 
 Call `captureCheckpoint(page, info, name)` from `e2e/verify/capture.ts` **after assertions**. It retains a screenshot, ARIA snapshot including dialogs, and persona label; video also holds the screen briefly. An attached PNG alone is not a checkpoint. Follow shared [privacy and evidence rules](harness.md#evidence-privacy).
 
-## Solid diagnostics
+## Effect UI diagnostics
 
-The development client loads `@solidjs/diagnostics`. When changing a browser page, run the loopback development shell and inspect the console for reactivity warnings such as `STRICT_READ_UNTRACKED`; fix warnings owned by the changed view/controller and record any framework or router warnings that remain. Do not treat a clean console as behavioral proof; keep the page's assertions and checkpoints authoritative.
+During `bun run verify` runs (`VERIFICATION_DIR` set), the browser fixture enables `@effect/ui`'s `MessageLog.makeMemory` and `Renderer.slowPhases` via `window.__LINEUPGRADE_VERIFY_UI_LOG__` (zero overhead in normal production traffic, which stays on `MessageLog.noop`). At the end of each browser test, `e2e/verify/uiDevtools.ts` attaches `ui-devtools-primary.json` containing the Schema-encoded `MessageLog` entries, slow-phase timings, and an anomaly summary (`failedCount`, `droppedCount`, `appShellRemounts`, `slowPhaseCount`). Inspect this attachment when verifying browser transitions, hydration, or query caching; do not treat a clean log as behavioral proof — keep assertions and checkpoints authoritative.

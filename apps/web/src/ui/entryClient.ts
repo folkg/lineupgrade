@@ -5,6 +5,7 @@ import { FetchHttpClient } from "effect/http";
 
 import { AppApi } from "#ui/api/AppApi.ts";
 import { installScrollTracking, restoreInitialScroll } from "#ui/app-shell/scrollRestoration.ts";
+import { verifyDevtoolsLayer } from "#ui/app-shell/verifyDevtools.ts";
 import { App, preloadRoute } from "#ui/App.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppRoute } from "#ui/routes.ts";
@@ -47,6 +48,7 @@ if (container !== null) {
     AuthClient.layerLive,
     ExternalNavigation.layerLive,
     HostedBrowserClient.layerLive,
+    verifyDevtoolsLayer(),
   );
 
   const state = readEmbeddedState();
