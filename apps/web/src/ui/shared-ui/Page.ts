@@ -20,6 +20,7 @@ export function Page<
   CBack extends View.Input<M, unknown> = undefined,
   CKicker extends View.Input<M, unknown> = undefined,
   CAside extends View.Input<M, unknown> = undefined,
+  CLede extends View.Input<M, unknown> = undefined,
   CBody extends View.Input<M, unknown> = undefined,
 >(
   h: Html.H<M>,
@@ -29,7 +30,7 @@ export function Page<
     readonly title: string;
     readonly titleAside?: CAside | undefined;
     readonly titleVariant?: TitleVariant | undefined;
-    readonly lede?: string | undefined;
+    readonly lede?: CLede | undefined;
     readonly children: CBody;
   },
 ): View.Content<
@@ -37,6 +38,7 @@ export function Page<
   | View.Requirements<CBack>
   | View.Requirements<CKicker>
   | View.Requirements<CAside>
+  | View.Requirements<CLede>
   | View.Requirements<CBody>
 > {
   const variant: TitleVariant = options.titleVariant ?? "page";
@@ -45,7 +47,7 @@ export function Page<
     .children(
       options.back !== undefined && h.div.class("mb-4").children(options.back),
       h.header
-        .class("mb-6 grid max-w-[42.5rem] gap-3")
+        .class("mb-8 grid max-w-[42.5rem] gap-3")
         .children(
           options.titleAside !== undefined
             ? h.div
@@ -55,8 +57,19 @@ export function Page<
           options.kicker !== undefined &&
             h.div.class(`${typeClass.meta} text-ink-soft`).children(options.kicker),
           options.lede !== undefined &&
-            Text(h, { type: "body", tone: "muted", children: options.lede }),
+            (typeof options.lede === "string"
+              ? Text(h, { type: "body", tone: "muted", children: options.lede })
+              : h.div.class(`${typeClass.body} text-ink-soft`).children(options.lede)),
         ),
       options.children,
     );
+}
+
+export function PageSections<M, C extends View.Input<M, unknown>>(
+  h: Html.H<M>,
+  options: {
+    readonly children: C;
+  },
+): View.Content<M, View.Requirements<C>> {
+  return h.div.class("grid gap-10 max-sm:gap-8").children(options.children);
 }

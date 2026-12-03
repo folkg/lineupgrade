@@ -21,7 +21,7 @@ import { Button } from "#ui/shared-ui/Button.ts";
 import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { Form } from "#ui/shared-ui/Form.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
-import { Page } from "#ui/shared-ui/Page.ts";
+import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { SelectField } from "#ui/shared-ui/SelectField.ts";
@@ -422,8 +422,7 @@ const FeedbackContentBase = Html.component({
     return Page(h, {
       lede: "Report a bug, wrong data, or anything that got in your way. Agents can send reports for this account too.",
       title: "Feedback",
-      children: Stack(h, {
-        gap: "xl",
+      children: PageSections(h, {
         children: [
           Stack(h, {
             as: "section",

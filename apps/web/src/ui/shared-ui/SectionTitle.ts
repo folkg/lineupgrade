@@ -23,7 +23,9 @@ export function SectionTitle<
   View.Requirements<CBody> | View.Requirements<CAside> | View.Requirements<CAction>
 > {
   return h.div
-    .class("flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b-section pb-3")
+    .class(
+      "flex min-h-tap-target flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b-section pb-2",
+    )
     .children(
       h.div.class("flex flex-wrap items-baseline gap-x-3 gap-y-1").children(
         Heading(h, {

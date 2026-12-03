@@ -33,7 +33,7 @@ import { Fragment } from "#ui/shared-ui/Fragment.ts";
 import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { XIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
-import { Page } from "#ui/shared-ui/Page.ts";
+import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { SelectField } from "#ui/shared-ui/SelectField.ts";
@@ -468,8 +468,7 @@ const AccountContentBase = Html.component({
     return Page(h, {
       lede: "Manage your connections, sign-in sessions, and data.",
       title: "Account",
-      children: Stack(h, {
-        gap: "xl",
+      children: PageSections(h, {
         children: [
           Stack(h, {
             as: "section",

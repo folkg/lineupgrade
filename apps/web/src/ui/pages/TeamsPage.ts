@@ -35,7 +35,7 @@ import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { RefreshIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Notice } from "#ui/shared-ui/Notice.ts";
-import { Page } from "#ui/shared-ui/Page.ts";
+import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { BadgeSkeleton } from "#ui/shared-ui/Skeleton.ts";
@@ -220,8 +220,7 @@ const TeamsPageBase = Html.component({
         body: Page(h, {
           lede: "Lineup checks run every hour for each team you turn on. Pause a team to take over.",
           title: "Teams",
-          children: Stack(h, {
-            gap: "lg",
+          children: PageSections(h, {
             children: [
               Stack(h, {
                 as: "section",

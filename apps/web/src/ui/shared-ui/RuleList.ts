@@ -33,7 +33,7 @@ export function RuleListItem<M, C extends View.Input<M, unknown>>(
 ): View.Content<M, View.Requirements<C>> {
   const li = options.key === undefined ? h.li : h.li.key(options.key);
   return li
-    .class("grid border-b border-rule")
+    .class("grid border-b border-rule last:border-b-0")
     .children(
       h.div
         .class(

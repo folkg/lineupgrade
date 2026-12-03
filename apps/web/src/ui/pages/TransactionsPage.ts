@@ -69,7 +69,7 @@ import {
 } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Notice } from "#ui/shared-ui/Notice.ts";
-import { Page } from "#ui/shared-ui/Page.ts";
+import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { ListSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
@@ -778,11 +778,11 @@ const TransactionsPageBase = Html.component({
       },
       slots: {
         body: Page(h, {
-          kicker: isLoading
-            ? TextSkeleton(h, { type: "meta", width: "w-48" })
+          lede: isLoading
+            ? TextSkeleton(h, { type: "body", width: "w-48" })
             : Text(h, {
                 as: "span",
-                type: "meta",
+                type: "body",
                 tone: "muted",
                 children: `${openMoveCount(counts.open)} · ${String(todayOpenCount)} today · ${String(counts.saved)} later`,
               }),
@@ -799,8 +799,7 @@ const TransactionsPageBase = Html.component({
                     : { label: "Try again", onPress: TransactionsPageMessage.Refresh() },
                 },
               })
-            : Stack(h, {
-                gap: "2xl",
+            : PageSections(h, {
                 children: [
                   ActionFeedback(h, { feedback: pageFeedback }),
                   isLoading
