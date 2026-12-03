@@ -1,5 +1,5 @@
-import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
-import { FantasyQueries } from "@lineupkeep/backend/connections/FantasyQueries";
+import { providerSessionRefusal } from "@lineupgrade/backend/connections/Connection";
+import { FantasyQueries } from "@lineupgrade/backend/connections/FantasyQueries";
 import {
   CalendarResult,
   GetCalendarInput,
@@ -21,9 +21,9 @@ import {
   GetLineupOutlookInput,
   LineupOutlookResult,
   TransactionsResult,
-} from "@lineupkeep/backend/connections/QueryResults";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
-import type { QueryError } from "@lineupkeep/backend/connections/QueryValues";
+} from "@lineupgrade/backend/connections/QueryResults";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
+import type { QueryError } from "@lineupgrade/backend/connections/QueryValues";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Tool, Toolkit } from "effect/ai";

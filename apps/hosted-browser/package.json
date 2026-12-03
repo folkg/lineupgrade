@@ -1,12 +1,12 @@
 {
-  "name": "@lineupkeep/hosted-browser-service",
+  "name": "@lineupgrade/hosted-browser-service",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "bun run deploy/assemble.ts"
   },
   "dependencies": {
-    "@lineupkeep/hosted-browser": "workspace:*",
+    "@lineupgrade/hosted-browser": "workspace:*",
     "ws": "catalog:"
   },
   "devDependencies": {

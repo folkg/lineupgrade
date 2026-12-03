@@ -20,7 +20,7 @@ export const RetentionSummary = Schema.Struct({
 export type RetentionSummary = typeof RetentionSummary.Type;
 
 export class RetentionSweep extends Context.Service<RetentionSweep, RetentionSweepShape>()(
-  "@lineupkeep/backend/contexts/connections/Retention/RetentionSweep",
+  "@lineupgrade/backend/contexts/connections/Retention/RetentionSweep",
 ) {}
 
 export type RetentionSweepShape = {

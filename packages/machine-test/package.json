@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/machine-test",
+  "name": "@lineupgrade/machine-test",
   "private": true,
   "type": "module",
   "sideEffects": false,

@@ -28,7 +28,7 @@ export type PrivacyDatabaseShape = {
 };
 
 export class PrivacyDatabase extends Context.Service<PrivacyDatabase, PrivacyDatabaseShape>()(
-  "@lineupkeep/backend/contexts/privacy/internal/PrivacyDatabase",
+  "@lineupgrade/backend/contexts/privacy/internal/PrivacyDatabase",
 ) {
   static readonly layer = Layer.effect(
     this,

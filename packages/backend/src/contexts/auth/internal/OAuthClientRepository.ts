@@ -24,7 +24,7 @@ import { AuthDatabase } from "./AuthDatabase.ts";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "./OAuthTables.ts";
 
 export class OAuthClientRepository extends Context.Service<OAuthClientRepository>()(
-  "@lineupkeep/backend/contexts/auth/internal/OAuthClientRepository",
+  "@lineupgrade/backend/contexts/auth/internal/OAuthClientRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* AuthDatabase;

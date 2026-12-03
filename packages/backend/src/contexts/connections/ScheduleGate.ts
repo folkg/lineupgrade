@@ -49,7 +49,7 @@ type ScheduleGateInput = {
 };
 
 export class ScheduleGate extends Context.Service<ScheduleGate, ScheduleGateShape>()(
-  "@lineupkeep/backend/contexts/connections/ScheduleGate",
+  "@lineupgrade/backend/contexts/connections/ScheduleGate",
 ) {}
 
 export type ScheduleGateShape = {

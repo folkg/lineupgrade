@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { createHostedBrowser } from "@lineupkeep/hosted-browser/browser";
+import { createHostedBrowser } from "@lineupgrade/hosted-browser/browser";
 import { DateTime, Redacted } from "effect";
 import { chromium } from "playwright";
 

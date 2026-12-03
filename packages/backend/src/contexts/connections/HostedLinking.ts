@@ -1,4 +1,4 @@
-import { UserId } from "@lineupkeep/backend/auth/User";
+import { UserId } from "@lineupgrade/backend/auth/User";
 import { Context, Schema } from "effect";
 import type { Effect, Redacted } from "effect";
 
@@ -155,7 +155,7 @@ export type HostedLinkingError =
   | HostedLinkingPersistenceFailed;
 
 export class HostedLinking extends Context.Service<HostedLinking, HostedLinkingShape>()(
-  "@lineupkeep/backend/contexts/connections/HostedLinking",
+  "@lineupgrade/backend/contexts/connections/HostedLinking",
 ) {}
 
 export type HostedLinkingShape = {

@@ -10,7 +10,7 @@ import {
   postgresContainer,
   removeOwnedContainer,
   testContainers,
-} from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+} from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import { Array as EffectArray } from "effect";
 import { expect, it } from "vitest";
 

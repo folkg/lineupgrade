@@ -1,10 +1,10 @@
-import { projectLineupOutlook } from "@lineupkeep/lineup-solver";
+import { projectLineupOutlook } from "@lineupgrade/lineup-solver";
 import type {
   OutlookMove,
   OutlookPlayer,
   OutlookResult,
   OutlookWindowPeriod,
-} from "@lineupkeep/lineup-solver";
+} from "@lineupgrade/lineup-solver";
 import { Array as EffectArray, DateTime, Effect, Option } from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";

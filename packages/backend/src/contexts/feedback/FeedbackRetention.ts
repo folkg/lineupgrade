@@ -10,7 +10,7 @@ const FeedbackRetentionSummary = Schema.Struct({
 type FeedbackRetentionSummary = typeof FeedbackRetentionSummary.Type;
 
 export class FeedbackRetention extends Context.Service<FeedbackRetention, FeedbackRetentionShape>()(
-  "@lineupkeep/backend/contexts/feedback/FeedbackRetention",
+  "@lineupgrade/backend/contexts/feedback/FeedbackRetention",
 ) {}
 
 export type FeedbackRetentionShape = {

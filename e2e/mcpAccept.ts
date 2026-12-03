@@ -8,13 +8,13 @@ import {
   offlineAccess,
   retiredScopeAliases,
   retiredScopeNames,
-} from "@lineupkeep/backend/auth/AuthorizationScopes";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
+} from "@lineupgrade/backend/auth/AuthorizationScopes";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import {
   advertisedScopes,
   onboardingScopes,
   resourceScopes,
-} from "@lineupkeep/backend/runtime/ApplicationScopes";
+} from "@lineupgrade/backend/runtime/ApplicationScopes";
 import { Effect } from "effect";
 import { Option, Schema } from "effect";
 import { Array as EffectArray } from "effect";

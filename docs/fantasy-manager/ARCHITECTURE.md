@@ -129,7 +129,7 @@ Use explicitly specified fixed-precision values/exact integer objectives where p
 
 ### Implemented algorithm
 
-`@lineupkeep/lineup-solver` uses the exact Hungarian assignment (`munkres` 2.1.1) over a square matrix:
+`@lineupgrade/lineup-solver` uses the exact Hungarian assignment (`munkres` 2.1.1) over a square matrix:
 one column per slot capacity unit, one row per player plus dummy rows for unused capacity. Pooled
 standard-roster capacity is not a separate constraint: when a provider shares one allowance between
 starters and bench, the league's declared bench capacity is modeled so total slot capacity equals the

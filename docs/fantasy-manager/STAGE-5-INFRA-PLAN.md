@@ -25,7 +25,7 @@ cd /Users/graemefolk/Documents/Software/lineupkeep
 ALCHEMY_STATE_DATABASE_URL='postgres://...local-only...' \
 GCP_REGION='us-central1' \
 ...plan-only application values... \
-bun --filter @lineupkeep/infra plan --stage cloud-run --no-input
+bun --filter @lineupgrade/infra plan --stage cloud-run --no-input
 ```
 
 The plan reached `Computing plan` and then stopped before producing a resource diff:

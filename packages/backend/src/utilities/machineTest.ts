@@ -1,4 +1,4 @@
-import * as Shared from "@lineupkeep/machine-test";
+import * as Shared from "@lineupgrade/machine-test";
 import { Arbitrary, Effect, Result, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";

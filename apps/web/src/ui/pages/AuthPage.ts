@@ -1,6 +1,6 @@
 import { Command, Component, Router, Subscription, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { productName } from "@lineupkeep/brand/product";
+import { productName } from "@lineupgrade/brand/product";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 
 import { AppApi } from "#ui/api/AppApi.ts";

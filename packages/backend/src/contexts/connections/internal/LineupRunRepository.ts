@@ -136,7 +136,7 @@ export type RunQuery = {
 type Transaction = Parameters<Parameters<ConnectionsDatabase["Service"]["transaction"]>[0]>[0];
 
 export class LineupRunRepository extends Context.Service<LineupRunRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/LineupRunRepository",
+  "@lineupgrade/backend/contexts/connections/internal/LineupRunRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

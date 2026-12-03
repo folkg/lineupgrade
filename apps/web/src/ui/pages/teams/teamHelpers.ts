@@ -1,4 +1,4 @@
-import type { TeamScoringFormat } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { TeamScoringFormat } from "@lineupgrade/backend/connections/FantasyTeam";
 
 import { providerDisplayName } from "#contracts/connections/providerLabels.ts";
 import type {

@@ -17,7 +17,7 @@ type AccountRetentionExpiry = {
 export class AccountRetentionRepository extends Context.Service<
   AccountRetentionRepository,
   AccountRetentionRepositoryShape
->()("@lineupkeep/backend/contexts/auth/internal/AccountRetentionRepository") {
+>()("@lineupgrade/backend/contexts/auth/internal/AccountRetentionRepository") {
   static readonly layer = Layer.effect(
     AccountRetentionRepository,
     Effect.gen(function* () {

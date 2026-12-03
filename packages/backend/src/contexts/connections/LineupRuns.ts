@@ -1,4 +1,4 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -12,7 +12,7 @@ import type {
 } from "./LineupRun.ts";
 
 export class LineupRuns extends Context.Service<LineupRuns, LineupRunsShape>()(
-  "@lineupkeep/backend/contexts/connections/LineupRuns",
+  "@lineupgrade/backend/contexts/connections/LineupRuns",
 ) {}
 
 export type LineupRunsShape = {

@@ -62,18 +62,18 @@ solver needs and the shape every provider's roster read must produce.
 
 ## What moved
 
-| Concept                                                 | Now lives in                                     | Why                                                           |
-| ------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
-| `@lineupkeep/lineup-scoring` (exact values, valuations) | `contexts/connections/internal/provider-scoring` | how one provider constructs a score                           |
-| `@lineupkeep/lineup-policy` (scheme ladder)             | `contexts/connections/internal/provider-scoring` | which source a provider prefers, and how it degrades          |
-| `ProviderCapabilities.publishesCommunityStartRate`      | the Yahoo adapter                                | nothing generic read it; it named one provider's value source |
-| `ProviderCapabilities.statBases`                        | the Yahoo adapter                                | only the provider's own scoring read it                       |
-| `ProviderPlayerReadInput.startRateCoverage`             | the Yahoo adapter                                | only the provider's own scoring read it                       |
-| `ProviderPlayerDetail.communityStartRate`               | the Yahoo adapter                                | a provider-specific crowd share, not a neutral fact           |
-| `ProviderRoster` flex flag                              | the Yahoo adapter                                | slot structure already carries what the solver needs          |
-| run `basis` (scheme, code, periods)                     | provider label in `LineupPlanProvenance`         | provenance is the provider's business                         |
+| Concept                                                  | Now lives in                                     | Why                                                           |
+| -------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------- |
+| `@lineupgrade/lineup-scoring` (exact values, valuations) | `contexts/connections/internal/provider-scoring` | how one provider constructs a score                           |
+| `@lineupgrade/lineup-policy` (scheme ladder)             | `contexts/connections/internal/provider-scoring` | which source a provider prefers, and how it degrades          |
+| `ProviderCapabilities.publishesCommunityStartRate`       | the Yahoo adapter                                | nothing generic read it; it named one provider's value source |
+| `ProviderCapabilities.statBases`                         | the Yahoo adapter                                | only the provider's own scoring read it                       |
+| `ProviderPlayerReadInput.startRateCoverage`              | the Yahoo adapter                                | only the provider's own scoring read it                       |
+| `ProviderPlayerDetail.communityStartRate`                | the Yahoo adapter                                | a provider-specific crowd share, not a neutral fact           |
+| `ProviderRoster` flex flag                               | the Yahoo adapter                                | slot structure already carries what the solver needs          |
+| run `basis` (scheme, code, periods)                      | provider label in `LineupPlanProvenance`         | provenance is the provider's business                         |
 
-`@lineupkeep/lineup-solver` stays top-level: it is assignment mathematics over scores, slots,
+`@lineupgrade/lineup-solver` stays top-level: it is assignment mathematics over scores, slots,
 eligibility, and availability tiers, with no provider knowledge and no provider imports.
 
 The `planAssignments` step that remains generic takes the provider's slots and final scores and

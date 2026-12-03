@@ -1,7 +1,7 @@
 import type {
   SignInSessionPersistenceFailed,
   SignInSessionSummary,
-} from "@lineupkeep/backend/auth/SignInSessions";
+} from "@lineupgrade/backend/auth/SignInSessions";
 import { DateTime, Schema } from "effect";
 import { dual } from "effect/Function";
 

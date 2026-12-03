@@ -1,6 +1,6 @@
-import { getCurrentAuthSession } from "@lineupkeep/backend/auth/AuthSession";
-import type { BackendServices } from "@lineupkeep/backend/runtime/BackendRuntime";
-import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { getCurrentAuthSession } from "@lineupgrade/backend/auth/AuthSession";
+import type { BackendServices } from "@lineupgrade/backend/runtime/BackendRuntime";
+import type { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Cause, Effect, Exit, Schema } from "effect";
 
 import type { ServiceProgram } from "./serviceContract";

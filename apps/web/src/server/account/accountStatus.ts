@@ -1,5 +1,5 @@
-import type { AccountExportStatus } from "@lineupkeep/backend/privacy/AccountExport";
-import { accountExportFreshnessWindow } from "@lineupkeep/backend/privacy/AccountExport";
+import type { AccountExportStatus } from "@lineupgrade/backend/privacy/AccountExport";
+import { accountExportFreshnessWindow } from "@lineupgrade/backend/privacy/AccountExport";
 import { DateTime, Duration } from "effect";
 
 import type { AccountExportStatusView } from "#contracts/account/accountContract.ts";

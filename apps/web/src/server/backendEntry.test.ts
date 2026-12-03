@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
 import {
   ConnectionCreateFailed,
   ConnectionNotFound,
@@ -8,9 +8,9 @@ import {
   decodeConnectionId,
   providerSessionOf,
   type ConnectionError,
-} from "@lineupkeep/backend/connections/Connection";
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
-import { RequestContext, makeRequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+} from "@lineupgrade/backend/connections/Connection";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
+import { RequestContext, makeRequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Effect, Layer, Schema, DateTime, Duration, Cause, Exit } from "effect";
 
 import type { ConnectionMutationError } from "#contracts/connections/connectionContract.ts";
@@ -133,8 +133,8 @@ function execute(signedIn: boolean): Effect.Effect<
       type: "success";
       data: string;
     },
-  | import("@lineupkeep/backend/auth/Auth").AuthenticationInvalidResponse
-  | import("@lineupkeep/backend/auth/Auth").AuthenticationUnavailable,
+  | import("@lineupgrade/backend/auth/Auth").AuthenticationInvalidResponse
+  | import("@lineupgrade/backend/auth/Auth").AuthenticationUnavailable,
   never
 > {
   const decoded = Schema.decodeUnknownResult(Schema.String)(42);
@@ -148,7 +148,7 @@ function authentication(
   signedIn: boolean,
 ): Effect.Effect<
   Layer.Layer<
-    AuthService | import("@lineupkeep/backend/runtime/RequestContext").RequestContext,
+    AuthService | import("@lineupgrade/backend/runtime/RequestContext").RequestContext,
     never,
     never
   >,

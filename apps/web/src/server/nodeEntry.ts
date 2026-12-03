@@ -33,7 +33,7 @@ type PrepareHostedLinkingStream = (
   sessionId: string,
 ) => Promise<PreparedHostedLinkingStream>;
 
-const hostedLinkingStreamKey = Symbol.for("@lineupkeep/web/prepareHostedLinkingStream");
+const hostedLinkingStreamKey = Symbol.for("@lineupgrade/web/prepareHostedLinkingStream");
 
 const currentDir = fileURLToPath(new URL(".", import.meta.url));
 const publicDir = resolve(currentDir, "../public");

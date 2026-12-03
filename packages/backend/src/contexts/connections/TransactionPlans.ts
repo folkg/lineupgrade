@@ -997,7 +997,7 @@ export type TransactionPlanServiceError =
 export class TransactionPlanService extends Context.Service<
   TransactionPlanService,
   TransactionPlanServiceShape
->()("@lineupkeep/backend/contexts/connections/TransactionPlans/TransactionPlanService") {}
+>()("@lineupgrade/backend/contexts/connections/TransactionPlans/TransactionPlanService") {}
 
 export type TransactionPlanServiceShape = {
   readonly propose: (

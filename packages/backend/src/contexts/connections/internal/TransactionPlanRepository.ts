@@ -181,7 +181,7 @@ type TransactionRunClaim =
   | { readonly status: "held"; readonly plan: TransactionPlanRecord };
 
 export class TransactionPlanRepository extends Context.Service<TransactionPlanRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/TransactionPlanRepository",
+  "@lineupgrade/backend/contexts/connections/internal/TransactionPlanRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

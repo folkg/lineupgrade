@@ -4,7 +4,7 @@ import {
   postgresConnection,
   postgresContainer,
   testContainers,
-} from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+} from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import { Effect, Redacted } from "effect";

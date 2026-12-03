@@ -1,4 +1,4 @@
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
 import {
   ConnectionCredentialGeneration,
   ConnectionId,
@@ -6,13 +6,13 @@ import {
   ProviderKey,
   ProviderSessionAction,
   ProviderSessionRead,
-} from "@lineupkeep/backend/connections/Connection";
+} from "@lineupgrade/backend/connections/Connection";
 import type {
   ConnectionError,
   ProviderConnection,
-} from "@lineupkeep/backend/connections/Connection";
-import { Connections } from "@lineupkeep/backend/connections/Connections";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
+} from "@lineupgrade/backend/connections/Connection";
+import { Connections } from "@lineupgrade/backend/connections/Connections";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";

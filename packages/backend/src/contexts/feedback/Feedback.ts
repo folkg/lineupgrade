@@ -1,4 +1,4 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Context, Schema } from "effect";
 import type { Effect } from "effect";
 
@@ -113,7 +113,7 @@ export const FeedbackFilter = Schema.Struct({
 export type FeedbackFilter = typeof FeedbackFilter.Type;
 
 export class Feedback extends Context.Service<Feedback, FeedbackShape>()(
-  "@lineupkeep/backend/contexts/feedback/Feedback",
+  "@lineupgrade/backend/contexts/feedback/Feedback",
 ) {}
 
 export type FeedbackShape = {

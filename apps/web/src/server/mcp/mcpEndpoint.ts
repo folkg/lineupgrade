@@ -1,16 +1,16 @@
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
 import type {
   AccessTokenResolution,
   AuthenticatedAgent,
   AuthenticationInvalidResponse,
   AuthenticationUnavailable,
-} from "@lineupkeep/backend/auth/Auth";
-import type { AuthorizationScope } from "@lineupkeep/backend/auth/AuthorizationScopes";
-import { ToolCallQuota } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
+} from "@lineupgrade/backend/auth/Auth";
+import type { AuthorizationScope } from "@lineupgrade/backend/auth/AuthorizationScopes";
+import { ToolCallQuota } from "@lineupgrade/backend/toolCalls/ToolCallQuota";
 import type {
   ToolCallDecision,
   ToolCallQuotaUnavailable,
-} from "@lineupkeep/backend/toolCalls/ToolCallQuota";
+} from "@lineupgrade/backend/toolCalls/ToolCallQuota";
 import type { Cause } from "effect";
 import {
   Context,
@@ -255,7 +255,7 @@ function discoveryResponse(
       result: {
         _meta: {
           "io.modelcontextprotocol/serverInfo": application,
-          "lineupkeep/grant": grant,
+          "lineupgrade/grant": grant,
         },
         resultType: "complete",
         ttlMs: 0,

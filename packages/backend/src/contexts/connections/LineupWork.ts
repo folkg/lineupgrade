@@ -1,4 +1,4 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Context, Schema } from "effect";
 import type { Effect } from "effect";
 
@@ -6,7 +6,7 @@ import type { ConnectionId } from "./Connection.ts";
 import type { LineupPersistenceFailed, LineupRequestId, LineupRunId } from "./LineupRun.ts";
 
 export class LineupDispatcher extends Context.Service<LineupDispatcher, LineupDispatcherShape>()(
-  "@lineupkeep/backend/contexts/connections/LineupWork/LineupDispatcher",
+  "@lineupgrade/backend/contexts/connections/LineupWork/LineupDispatcher",
 ) {}
 
 export type LineupDispatcherShape = {
@@ -36,7 +36,7 @@ type LineupRepairSummary = {
 };
 
 export class LineupDelivery extends Context.Service<LineupDelivery, LineupDeliveryShape>()(
-  "@lineupkeep/backend/contexts/connections/LineupWork/LineupDelivery",
+  "@lineupgrade/backend/contexts/connections/LineupWork/LineupDelivery",
 ) {}
 
 export type LineupDeliveryShape = {
@@ -71,7 +71,7 @@ export class LineupDeliveryFailed extends Schema.TaggedError<
 }) {}
 
 export class LineupWorker extends Context.Service<LineupWorker, LineupWorkerShape>()(
-  "@lineupkeep/backend/contexts/connections/LineupWork/LineupWorker",
+  "@lineupgrade/backend/contexts/connections/LineupWork/LineupWorker",
 ) {}
 
 export type LineupWorkerShape = {

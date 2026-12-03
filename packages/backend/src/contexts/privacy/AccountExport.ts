@@ -46,7 +46,7 @@ export type AccountExportStatus = {
 };
 
 export class AccountExport extends Context.Service<AccountExport, AccountExportShape>()(
-  "@lineupkeep/backend/contexts/privacy/AccountExport",
+  "@lineupgrade/backend/contexts/privacy/AccountExport",
 ) {}
 
 export type AccountExportShape = {

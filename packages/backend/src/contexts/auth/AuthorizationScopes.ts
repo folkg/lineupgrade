@@ -3,12 +3,12 @@ import { Context, Array as EffectArray, Record as EffectRecord } from "effect";
 export class AuthorizationScopes extends Context.Service<
   AuthorizationScopes,
   ReadonlyArray<AuthorizationScope>
->()("@lineupkeep/backend/contexts/auth/AuthorizationScopes") {}
+>()("@lineupgrade/backend/contexts/auth/AuthorizationScopes") {}
 
 export class OnboardingScopes extends Context.Service<
   OnboardingScopes,
   ReadonlyArray<AuthorizationScope>
->()("@lineupkeep/backend/contexts/auth/AuthorizationScopes/OnboardingScopes") {}
+>()("@lineupgrade/backend/contexts/auth/AuthorizationScopes/OnboardingScopes") {}
 
 export const offlineAccess = {
   name: "offline_access",

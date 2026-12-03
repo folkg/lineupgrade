@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
 
-import { assertDeployableComposition } from "@lineupkeep/web/deploy/verifyComposition.ts";
+import { assertDeployableComposition } from "@lineupgrade/web/deploy/verifyComposition.ts";
 
 const target = process.argv[2];
 if (target !== "node") {
   throw new Error("Build target must be node");
 }
 const testComposition = process.argv[3] === "--test-composition";
-const result = spawnSync("bun", ["--no-env-file", "--filter", "@lineupkeep/web", "build"], {
+const result = spawnSync("bun", ["--no-env-file", "--filter", "@lineupgrade/web", "build"], {
   cwd: new URL("../../", import.meta.url),
   stdio: "inherit",
   env: {

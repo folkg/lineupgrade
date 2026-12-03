@@ -1,4 +1,4 @@
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";

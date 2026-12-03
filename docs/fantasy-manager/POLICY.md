@@ -3,7 +3,7 @@
 This document records two things that were once the same document and are now deliberately separate:
 
 1. **The product's lineup objective** — how availability and score combine into one legal assignment.
-   This is generic: the generic planner builds the problem and `@lineupkeep/lineup-solver` solves it.
+   This is generic: the generic planner builds the problem and `@lineupgrade/lineup-solver` solves it.
 2. **The Yahoo adapter's scoring policy** — how one provider turns its own published evidence into one
    final score per player. This is provider implementation detail and lives in
    `contexts/connections/internal/provider-scoring/`

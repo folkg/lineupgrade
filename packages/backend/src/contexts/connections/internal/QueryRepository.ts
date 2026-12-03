@@ -43,7 +43,7 @@ export type OwnedTeam = {
 };
 
 export class QueryRepository extends Context.Service<QueryRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/QueryRepository",
+  "@lineupgrade/backend/contexts/connections/internal/QueryRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

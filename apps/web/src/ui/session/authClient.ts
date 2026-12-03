@@ -119,7 +119,7 @@ function toAuthClientError(error: unknown): AuthEndpointFailure | Error {
 }
 
 export class AuthClient extends Context.Service<AuthClient, AuthClientShape>()(
-  "@lineupkeep/web/ui/session/AuthClient",
+  "@lineupgrade/web/ui/session/AuthClient",
 ) {
   static readonly layerLive: Layer.Layer<AuthClient> = Layer.sync(AuthClient, () =>
     makeLiveAuthClient(makeAuthClient()),

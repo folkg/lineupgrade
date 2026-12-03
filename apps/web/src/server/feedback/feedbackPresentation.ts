@@ -3,7 +3,7 @@ import type {
   FeedbackPersistenceFailed,
   FeedbackRateLimited,
   FeedbackReport,
-} from "@lineupkeep/backend/feedback/Feedback";
+} from "@lineupgrade/backend/feedback/Feedback";
 import { DateTime, Schema } from "effect";
 
 import type {

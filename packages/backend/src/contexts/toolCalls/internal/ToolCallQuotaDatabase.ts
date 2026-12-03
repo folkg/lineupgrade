@@ -18,7 +18,7 @@ export class ToolCallQuotaDatabase extends Context.Service<
     EffectPostgresQueryResultHKT,
     typeof toolCallQuotaRelations
   >
->()("@lineupkeep/backend/contexts/toolCalls/internal/ToolCallQuotaDatabase") {
+>()("@lineupgrade/backend/contexts/toolCalls/internal/ToolCallQuotaDatabase") {
   static readonly layer = Layer.effect(
     this,
     PgDrizzle.makeWithDefaults({ relations: toolCallQuotaRelations }),

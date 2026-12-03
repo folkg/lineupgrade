@@ -1,5 +1,5 @@
-import type { AuthSessionUser } from "@lineupkeep/backend/auth/AuthSession";
-import type { BackendServices } from "@lineupkeep/backend/runtime/BackendRuntime";
+import type { AuthSessionUser } from "@lineupgrade/backend/auth/AuthSession";
+import type { BackendServices } from "@lineupgrade/backend/runtime/BackendRuntime";
 import type { Effect } from "effect";
 
 export type ServiceProgram = (

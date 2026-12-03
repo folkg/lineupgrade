@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/backend",
+  "name": "@lineupgrade/backend",
   "private": true,
   "type": "module",
   "imports": {
@@ -28,9 +28,9 @@
     "@better-auth/mcp": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@effect/platform-node-shared": "catalog:",
-    "@lineupkeep/brand": "workspace:*",
-    "@lineupkeep/lineup-solver": "workspace:*",
-    "@lineupkeep/yahoo-sdk": "workspace:*",
+    "@lineupgrade/brand": "workspace:*",
+    "@lineupgrade/lineup-solver": "workspace:*",
+    "@lineupgrade/yahoo-sdk": "workspace:*",
     "@xstate/effect": "catalog:",
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
@@ -42,6 +42,6 @@
   "devDependencies": {
     "@effect/sql-pglite": "catalog:",
     "@electric-sql/pglite": "catalog:",
-    "@lineupkeep/machine-test": "workspace:*"
+    "@lineupgrade/machine-test": "workspace:*"
   }
 }

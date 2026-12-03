@@ -1,5 +1,5 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
-import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
+import type { UserId } from "@lineupgrade/backend/auth/User";
+import { providerSessionRefusal } from "@lineupgrade/backend/connections/Connection";
 import {
   GetLineupRunsInput,
   LineupRunsData,
@@ -7,10 +7,10 @@ import {
   SetLineupInput,
   type LineupError,
   type LineupSubmitData,
-} from "@lineupkeep/backend/connections/LineupRun";
-import { LineupRuns } from "@lineupkeep/backend/connections/LineupRuns";
-import { lineupScopes } from "@lineupkeep/backend/connections/LineupScopes";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
+} from "@lineupgrade/backend/connections/LineupRun";
+import { LineupRuns } from "@lineupgrade/backend/connections/LineupRuns";
+import { lineupScopes } from "@lineupgrade/backend/connections/LineupScopes";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";

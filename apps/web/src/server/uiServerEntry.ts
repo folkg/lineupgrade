@@ -9,7 +9,7 @@ import { readAuthSession } from "#server/appUseCases.ts";
 import { prepareHostedLinkingStream } from "#server/hostedLinking/hostedLinkingStream.ts";
 import { makeSsrAppApiLayer } from "#server/ssrAppApi.ts";
 
-const hostedLinkingStreamKey = Symbol.for("@lineupkeep/web/prepareHostedLinkingStream");
+const hostedLinkingStreamKey = Symbol.for("@lineupgrade/web/prepareHostedLinkingStream");
 Reflect.set(globalThis, hostedLinkingStreamKey, prepareHostedLinkingStream);
 import { App } from "#ui/App.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";

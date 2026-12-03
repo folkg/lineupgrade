@@ -1,4 +1,4 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Context, Schema } from "effect";
 import type { Effect } from "effect";
 
@@ -127,7 +127,7 @@ export class TeamPersistenceFailed extends Schema.TaggedError<
 }) {}
 
 export class Teams extends Context.Service<Teams, TeamsShape>()(
-  "@lineupkeep/backend/contexts/connections/Teams",
+  "@lineupgrade/backend/contexts/connections/Teams",
 ) {}
 
 export type TeamsShape = {

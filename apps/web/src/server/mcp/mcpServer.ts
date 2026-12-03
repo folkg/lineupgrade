@@ -1,4 +1,4 @@
-import { productName } from "@lineupkeep/brand/product";
+import { productName } from "@lineupgrade/brand/product";
 import { Layer } from "effect";
 import { McpProtocol, McpServer, Toolkit } from "effect/ai";
 import { dual } from "effect/Function";

@@ -1,16 +1,16 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
-import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
-import { FantasyQueries } from "@lineupkeep/backend/connections/FantasyQueries";
-import { TeamId } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { AuthenticatedAgent } from "@lineupgrade/backend/auth/Auth";
+import { providerSessionRefusal } from "@lineupgrade/backend/connections/Connection";
+import { FantasyQueries } from "@lineupgrade/backend/connections/FantasyQueries";
+import { TeamId } from "@lineupgrade/backend/connections/FantasyTeam";
 import {
   ProviderReadCache,
   makeProviderReadCache,
-} from "@lineupkeep/backend/connections/ProviderReadCache";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
-import type { PlayerRef } from "@lineupkeep/backend/connections/QueryValues";
-import { TransactionOffers } from "@lineupkeep/backend/connections/TransactionOffers";
-import { TransactionPlanService } from "@lineupkeep/backend/connections/TransactionPlans";
-import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+} from "@lineupgrade/backend/connections/ProviderReadCache";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
+import type { PlayerRef } from "@lineupgrade/backend/connections/QueryValues";
+import { TransactionOffers } from "@lineupgrade/backend/connections/TransactionOffers";
+import { TransactionPlanService } from "@lineupgrade/backend/connections/TransactionPlans";
+import { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Cause, DateTime, Effect, Option, Record as EffectRecord, Result, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";

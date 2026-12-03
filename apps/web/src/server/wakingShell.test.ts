@@ -47,7 +47,7 @@ describe("waking shell response", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("x-lineupkeep-waking")).toBe("1");
+    expect(response.headers.get("x-lineupgrade-waking")).toBe("1");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.text()).toContain('href="/teams?view=mine"');
     expect(renderSignal?.aborted).toBe(true);
@@ -109,7 +109,7 @@ describe("waking shell response", () => {
       render: () => render.promise,
     });
 
-    expect(response.headers.get("x-lineupkeep-waking")).toBe("1");
+    expect(response.headers.get("x-lineupgrade-waking")).toBe("1");
     render.reject(new Error("late failure"));
     await Promise.resolve();
     await Promise.resolve();

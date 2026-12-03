@@ -1,7 +1,7 @@
 import type {
   ConnectionError,
   ProviderConnection,
-} from "@lineupkeep/backend/connections/Connection";
+} from "@lineupgrade/backend/connections/Connection";
 import { DateTime, Schema } from "effect";
 import { dual } from "effect/Function";
 

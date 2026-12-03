@@ -18,7 +18,7 @@ type RewrapCredentialCommand = {
 };
 
 export class ConnectionCredentialRepository extends Context.Service<ConnectionCredentialRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/ConnectionCredentialRepository",
+  "@lineupgrade/backend/contexts/connections/internal/ConnectionCredentialRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

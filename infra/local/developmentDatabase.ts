@@ -5,7 +5,7 @@ import {
   image,
   serverSettings,
   waitUntilReady,
-} from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+} from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import * as Alchemy from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";

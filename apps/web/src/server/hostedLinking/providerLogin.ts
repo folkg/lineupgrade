@@ -1,4 +1,4 @@
-import { hostedBrowserProvider } from "@lineupkeep/hosted-browser/provider";
+import { hostedBrowserProvider } from "@lineupgrade/hosted-browser/provider";
 
 export type ProviderLoginConfig = {
   readonly loginUrl: URL;

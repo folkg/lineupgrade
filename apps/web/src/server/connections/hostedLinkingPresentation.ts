@@ -1,9 +1,9 @@
-import type { ConnectionError } from "@lineupkeep/backend/connections/Connection";
-import { StartHostedLinkingInput } from "@lineupkeep/backend/connections/HostedLinking";
+import type { ConnectionError } from "@lineupgrade/backend/connections/Connection";
+import { StartHostedLinkingInput } from "@lineupgrade/backend/connections/HostedLinking";
 import type {
   HostedLinkingError,
   HostedLinkingSession,
-} from "@lineupkeep/backend/connections/HostedLinking";
+} from "@lineupgrade/backend/connections/HostedLinking";
 import { DateTime, Schema } from "effect";
 
 import type {

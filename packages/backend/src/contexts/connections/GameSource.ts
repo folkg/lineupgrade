@@ -84,7 +84,7 @@ export type GameSourceShape = {
 export class GameSourceRegistry extends Context.Service<
   GameSourceRegistry,
   GameSourceRegistryShape
->()("@lineupkeep/backend/contexts/connections/GameSource/GameSourceRegistry") {}
+>()("@lineupgrade/backend/contexts/connections/GameSource/GameSourceRegistry") {}
 
 export type GameSourceRegistryShape = {
   readonly sourceFor: (

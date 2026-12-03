@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/hosted-browser",
+  "name": "@lineupgrade/hosted-browser",
   "private": true,
   "type": "module",
   "exports": {

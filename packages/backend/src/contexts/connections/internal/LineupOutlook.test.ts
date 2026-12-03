@@ -1,4 +1,4 @@
-import type { OutlookResult } from "@lineupkeep/lineup-solver";
+import type { OutlookResult } from "@lineupgrade/lineup-solver";
 import { DateTime } from "effect";
 import { describe, expect, it } from "vitest";
 

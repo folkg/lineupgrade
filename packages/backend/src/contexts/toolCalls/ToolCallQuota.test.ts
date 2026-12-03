@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
 import { Duration, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 

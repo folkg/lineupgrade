@@ -1,8 +1,8 @@
-import { signHostedBrowserDescriptor } from "@lineupkeep/hosted-browser/descriptor";
+import { signHostedBrowserDescriptor } from "@lineupgrade/hosted-browser/descriptor";
 import {
   encodeHostedBrowserInput,
   parseTransportMessage,
-} from "@lineupkeep/hosted-browser/protocol";
+} from "@lineupgrade/hosted-browser/protocol";
 import { DateTime, Redacted } from "effect";
 import { Array as EffectArray } from "effect";
 import { WebSocket } from "ws";

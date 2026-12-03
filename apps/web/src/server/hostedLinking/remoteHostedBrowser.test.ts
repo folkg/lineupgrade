@@ -1,10 +1,10 @@
 import type { AddressInfo } from "node:net";
 
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { decodeConnectionId } from "@lineupkeep/backend/connections/Connection";
-import { HostedLinkingSessionId } from "@lineupkeep/backend/connections/HostedLinking";
-import { verifyHostedBrowserDescriptor } from "@lineupkeep/hosted-browser/descriptor";
-import { encodeTransportMessage } from "@lineupkeep/hosted-browser/protocol";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
+import { decodeConnectionId } from "@lineupgrade/backend/connections/Connection";
+import { HostedLinkingSessionId } from "@lineupgrade/backend/connections/HostedLinking";
+import { verifyHostedBrowserDescriptor } from "@lineupgrade/hosted-browser/descriptor";
+import { encodeTransportMessage } from "@lineupgrade/hosted-browser/protocol";
 import { Effect } from "effect";
 import { DateTime, Redacted, Schema } from "effect";
 import { expect, it } from "vitest";

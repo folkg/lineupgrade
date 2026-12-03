@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core";
 import {
   DateTime,

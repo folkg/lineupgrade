@@ -1,6 +1,6 @@
 import { Command, Component, Router, UiSchema, type View } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { TeamScoringFormat } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { TeamScoringFormat } from "@lineupgrade/backend/connections/FantasyTeam";
 import { Effect, Layer, Schema } from "effect";
 
 import type {

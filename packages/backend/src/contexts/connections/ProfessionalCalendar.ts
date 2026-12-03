@@ -63,7 +63,7 @@ export class ProfessionalGameFactStale extends Schema.TaggedError<
 export class ProfessionalCalendar extends Context.Service<
   ProfessionalCalendar,
   ProfessionalCalendarShape
->()("@lineupkeep/backend/contexts/connections/ProfessionalCalendar") {}
+>()("@lineupgrade/backend/contexts/connections/ProfessionalCalendar") {}
 
 export type ProfessionalCalendarShape = {
   readonly readLeagueWeek: (input: {

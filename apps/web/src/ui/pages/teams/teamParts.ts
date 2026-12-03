@@ -1,6 +1,6 @@
 import { Command, type View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
-import type { TeamScoringFormat } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { TeamScoringFormat } from "@lineupgrade/backend/connections/FantasyTeam";
 import { Effect, Schema } from "effect";
 
 import { providerDisplayName } from "#contracts/connections/providerLabels.ts";

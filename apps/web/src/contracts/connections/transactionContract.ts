@@ -1,8 +1,8 @@
-import type { FantasyLeague, FantasySport } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { FantasyLeague, FantasySport } from "@lineupgrade/backend/connections/FantasyTeam";
 import type {
   TransactionMoveKind,
   TransactionMoveStatus,
-} from "@lineupkeep/backend/connections/TransactionPlans";
+} from "@lineupgrade/backend/connections/TransactionPlans";
 
 import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { UseCaseResult } from "#contracts/useCaseContract.ts";

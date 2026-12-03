@@ -1,17 +1,17 @@
-import type { ConnectionStatus } from "@lineupkeep/backend/connections/Connection";
+import type { ConnectionStatus } from "@lineupgrade/backend/connections/Connection";
 import type {
   FantasyLeague,
   FantasySport,
   TeamAvailability,
   TeamAutomationStatus,
   TeamScoringFormat,
-} from "@lineupkeep/backend/connections/FantasyTeam";
+} from "@lineupgrade/backend/connections/FantasyTeam";
 import type {
   LineupRunStatus,
   LineupTargetPeriod,
   LineupTrigger,
-} from "@lineupkeep/backend/connections/LineupRun";
-import type { TeamControlInput } from "@lineupkeep/backend/connections/Teams";
+} from "@lineupgrade/backend/connections/LineupRun";
+import type { TeamControlInput } from "@lineupgrade/backend/connections/Teams";
 
 import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { UseCaseResult } from "#contracts/useCaseContract.ts";

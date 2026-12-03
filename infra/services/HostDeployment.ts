@@ -3,7 +3,7 @@ import { Context } from "effect";
 import type { Redacted } from "effect";
 
 export class HostDeployment extends Context.Service<HostDeployment, HostOutputs>()(
-  "@lineupkeep/infra/HostDeployment",
+  "@lineupgrade/infra/HostDeployment",
 ) {}
 
 export type HostOutputs = {

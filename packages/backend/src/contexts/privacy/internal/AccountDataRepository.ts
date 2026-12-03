@@ -42,7 +42,7 @@ import { PrivacyDatabase } from "./PrivacyDatabase.ts";
 export class AccountDataRepository extends Context.Service<
   AccountDataRepository,
   AccountDataRepositoryShape
->()("@lineupkeep/backend/contexts/privacy/internal/AccountDataRepository") {
+>()("@lineupgrade/backend/contexts/privacy/internal/AccountDataRepository") {
   static readonly layer = Layer.effect(
     AccountDataRepository,
     Effect.gen(function* () {

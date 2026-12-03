@@ -216,7 +216,7 @@ export class TransactionPlanFacts extends Context.Service<
   TransactionPlanFacts,
   TransactionPlanFactsShape
 >()(
-  "@lineupkeep/backend/contexts/connections/internal/TransactionPlanService/TransactionPlanFacts",
+  "@lineupgrade/backend/contexts/connections/internal/TransactionPlanService/TransactionPlanFacts",
 ) {}
 
 export const TransactionPlanServiceLive = Layer.effect(

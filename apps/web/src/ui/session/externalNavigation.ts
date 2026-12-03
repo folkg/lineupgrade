@@ -7,7 +7,7 @@ export interface ExternalNavigationShape {
 export class ExternalNavigation extends Context.Service<
   ExternalNavigation,
   ExternalNavigationShape
->()("@lineupkeep/web/ui/session/ExternalNavigation") {
+>()("@lineupgrade/web/ui/session/ExternalNavigation") {
   static readonly layerLive: Layer.Layer<ExternalNavigation> = Layer.succeed(ExternalNavigation, {
     assign: (url) =>
       Effect.sync(() => {

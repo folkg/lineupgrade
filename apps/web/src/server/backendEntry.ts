@@ -1,15 +1,15 @@
 import {
   AuthenticationInvalidResponse,
   AuthenticationUnavailable,
-} from "@lineupkeep/backend/auth/Auth";
-import type { SignInSessionId } from "@lineupkeep/backend/auth/SignInSessions";
-import type { UserId } from "@lineupkeep/backend/auth/User";
+} from "@lineupgrade/backend/auth/Auth";
+import type { SignInSessionId } from "@lineupgrade/backend/auth/SignInSessions";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import type {
   BackendOperation,
   BackendServices,
   WorkerBackendServices,
-} from "@lineupkeep/backend/runtime/BackendRuntime";
-import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+} from "@lineupgrade/backend/runtime/BackendRuntime";
+import type { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Effect, Schema } from "effect";
 import { dual } from "effect/Function";
 
@@ -162,7 +162,7 @@ export const authenticatedUseCase: {
         data: A;
       },
     AuthenticationInvalidResponse | AuthenticationUnavailable,
-    R | import("@lineupkeep/backend/auth/Auth").AuthService | RequestContext
+    R | import("@lineupgrade/backend/auth/Auth").AuthService | RequestContext
   >;
   <A, E, R, Code extends string>(
     useCase: (userId: UserId, sessionId: SignInSessionId) => Effect.Effect<A, E, R>,
@@ -180,7 +180,7 @@ export const authenticatedUseCase: {
         data: A;
       },
     AuthenticationInvalidResponse | AuthenticationUnavailable,
-    R | import("@lineupkeep/backend/auth/Auth").AuthService | RequestContext
+    R | import("@lineupgrade/backend/auth/Auth").AuthService | RequestContext
   >;
 } = dual(
   2,
@@ -200,7 +200,7 @@ export const authenticatedUseCase: {
         data: A;
       },
     AuthenticationInvalidResponse | AuthenticationUnavailable,
-    R | import("@lineupkeep/backend/auth/Auth").AuthService | RequestContext
+    R | import("@lineupgrade/backend/auth/Auth").AuthService | RequestContext
   > =>
     withAuthenticatedUser((userId, sessionId) =>
       Effect.matchEffect(useCase(userId, sessionId), {

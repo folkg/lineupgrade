@@ -17,7 +17,7 @@ linking, and transaction moves. The browser sign-in machine is `signInWorkflow.t
 ## One test helper
 
 The graph walk, transition coverage, invariant checks, and terminal-state checks are runtime-neutral.
-They belong in `@lineupkeep/machine-test` (`packages/machine-test/src/index.ts`). Its generic
+They belong in `@lineupgrade/machine-test` (`packages/machine-test/src/index.ts`). Its generic
 `MachineAdapter<State, Event>` supplies state paths and keys, sample events, transitions,
 declarations, expected targets, and final-state detection to `explore`, `run`, `verify`, and
 `checkInvariants`. The runtime-specific parts are small adapters:

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { access, rm } from "node:fs/promises";
 
 import * as Test from "@alchemy.run/test/Vitest";
-import { docker } from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+import { docker } from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import { Effect, Exit } from "effect";
 
 import { localDatabaseName } from "./Postgres.ts";

@@ -133,7 +133,7 @@ const QueryTokenCrypto = Layer.mergeAll(
 ).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto));
 
 export class QueryTokens extends Context.Service<QueryTokens, QueryTokensShape>()(
-  "@lineupkeep/backend/contexts/connections/internal/QueryTokens",
+  "@lineupgrade/backend/contexts/connections/internal/QueryTokens",
 ) {
   static readonly layer: Layer.Layer<QueryTokens, Config.ConfigError> = Layer.effect(
     QueryTokens,

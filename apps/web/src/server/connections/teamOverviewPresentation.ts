@@ -1,4 +1,4 @@
-import type { TeamSummaryResult } from "@lineupkeep/backend/connections/QueryResults";
+import type { TeamSummaryResult } from "@lineupgrade/backend/connections/QueryResults";
 
 import type { TeamOverviewView } from "#contracts/connections/teamContract.ts";
 

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   currentScopeName,
   retiredScopeAliases,
-} from "@lineupkeep/backend/auth/AuthorizationScopes";
+} from "@lineupgrade/backend/auth/AuthorizationScopes";
 import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 import { Schema } from "effect";

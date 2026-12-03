@@ -41,7 +41,7 @@ export class ConnectionsDatabase extends Context.Service<
     EffectPostgresQueryResultHKT,
     typeof connectionsRelations
   >
->()("@lineupkeep/backend/contexts/connections/internal/ConnectionsDatabase") {
+>()("@lineupgrade/backend/contexts/connections/internal/ConnectionsDatabase") {
   static readonly layer = Layer.effect(
     this,
     PgDrizzle.makeWithDefaults({ relations: connectionsRelations }),

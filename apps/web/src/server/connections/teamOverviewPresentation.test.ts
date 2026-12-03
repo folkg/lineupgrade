@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { TeamSummaryData } from "@lineupkeep/backend/connections/QueryResults";
+import { TeamSummaryData } from "@lineupgrade/backend/connections/QueryResults";
 import { Effect, Schema } from "effect";
 
 import { seasonFactsUnavailableReason, toTeamOverviewView } from "./teamOverviewPresentation.ts";

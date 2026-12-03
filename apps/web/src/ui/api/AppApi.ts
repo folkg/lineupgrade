@@ -1,5 +1,5 @@
-import type { ConsentRequest } from "@lineupkeep/backend/auth/Auth";
-import type { HostedLinkingSessionInput } from "@lineupkeep/backend/connections/HostedLinking";
+import type { ConsentRequest } from "@lineupgrade/backend/auth/Auth";
+import type { HostedLinkingSessionInput } from "@lineupgrade/backend/connections/HostedLinking";
 import { Context, Effect, Layer, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
@@ -550,7 +550,7 @@ const makeDefaultTestAppApi = (): AppApiShape => ({
 });
 
 export class AppApi extends Context.Service<AppApi, AppApiShape>()(
-  "@lineupkeep/web/ui/api/AppApi",
+  "@lineupgrade/web/ui/api/AppApi",
 ) {
   static readonly layerHttp: Layer.Layer<AppApi, never, HttpClient.HttpClient> = Layer.effect(
     AppApi,

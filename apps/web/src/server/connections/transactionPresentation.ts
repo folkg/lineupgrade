@@ -8,7 +8,7 @@ import type {
   TransactionPlanRead,
   TransactionPlanRetry,
   TransactionPlanServiceError,
-} from "@lineupkeep/backend/connections/TransactionPlans";
+} from "@lineupgrade/backend/connections/TransactionPlans";
 import { DateTime, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { dual } from "effect/Function";

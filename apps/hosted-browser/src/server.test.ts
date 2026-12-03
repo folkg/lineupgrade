@@ -5,14 +5,14 @@ import { connect as connectSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { signHostedBrowserDescriptor } from "@lineupkeep/hosted-browser/descriptor";
+import { signHostedBrowserDescriptor } from "@lineupgrade/hosted-browser/descriptor";
 import {
   encodeHostedBrowserInput,
   parseTransportMessage,
   type HostedBrowserSessionCookie,
   type HostedBrowserStatus,
-} from "@lineupkeep/hosted-browser/protocol";
-import type { TrustedDeviceProbeResult } from "@lineupkeep/hosted-browser/trustedDevice";
+} from "@lineupgrade/hosted-browser/protocol";
+import type { TrustedDeviceProbeResult } from "@lineupgrade/hosted-browser/trustedDevice";
 import { Array as EffectArray, Order as EffectOrder } from "effect";
 import { expect, it } from "vitest";
 import { WebSocket } from "ws";

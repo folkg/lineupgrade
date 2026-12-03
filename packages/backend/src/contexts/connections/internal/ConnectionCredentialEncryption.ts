@@ -51,7 +51,7 @@ type OpenCredentialInput = {
 export class ConnectionCredentialEncryption extends Context.Service<
   ConnectionCredentialEncryption,
   ConnectionCredentialEncryptionShape
->()("@lineupkeep/backend/contexts/connections/internal/ConnectionCredentialEncryption") {
+>()("@lineupgrade/backend/contexts/connections/internal/ConnectionCredentialEncryption") {
   static readonly layer = Layer.effect(
     ConnectionCredentialEncryption,
     Effect.gen(function* () {

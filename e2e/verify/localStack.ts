@@ -8,12 +8,12 @@ import {
   LocalDestroySchema,
   LocalEndpointsSchema,
   LocalRunSchema,
-} from "@lineupkeep/tools/local-stack/contract.ts";
-import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
+} from "@lineupgrade/tools/local-stack/contract.ts";
+import type { LocalRun } from "@lineupgrade/tools/local-stack/contract.ts";
 import {
   postgresContainer,
   removeOwnedContainer,
-} from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+} from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";

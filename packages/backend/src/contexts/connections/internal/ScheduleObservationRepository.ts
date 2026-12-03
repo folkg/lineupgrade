@@ -74,7 +74,7 @@ export type TeamIdentity = {
 };
 
 export class ScheduleObservationRepository extends Context.Service<ScheduleObservationRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/ScheduleObservationRepository",
+  "@lineupgrade/backend/contexts/connections/internal/ScheduleObservationRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

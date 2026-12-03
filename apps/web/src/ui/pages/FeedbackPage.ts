@@ -1,6 +1,6 @@
 import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import type { FeedbackKind, FeedbackStatus } from "@lineupkeep/backend/feedback/Feedback";
+import type { FeedbackKind, FeedbackStatus } from "@lineupgrade/backend/feedback/Feedback";
 import { Effect, Layer, Schema } from "effect";
 
 import type {

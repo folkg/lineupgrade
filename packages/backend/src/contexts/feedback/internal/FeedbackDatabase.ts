@@ -18,7 +18,7 @@ export class FeedbackDatabase extends Context.Service<
     EffectPostgresQueryResultHKT,
     typeof feedbackRelations
   >
->()("@lineupkeep/backend/contexts/feedback/internal/FeedbackDatabase") {
+>()("@lineupgrade/backend/contexts/feedback/internal/FeedbackDatabase") {
   static readonly layer = Layer.effect(
     this,
     PgDrizzle.makeWithDefaults({ relations: feedbackRelations }),

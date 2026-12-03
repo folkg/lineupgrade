@@ -2,7 +2,7 @@ import type {
   ConnectionError,
   ConnectionIdInput,
   ConnectionStatus,
-} from "@lineupkeep/backend/connections/Connection";
+} from "@lineupgrade/backend/connections/Connection";
 
 import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { HostedBrowserViewportProfile } from "#contracts/connections/hostedBrowserProtocol.ts";
@@ -70,7 +70,7 @@ export type CancelHostedLinkingView = {
 
 export type HostedLinkingMutationError = {
   readonly type:
-    | import("@lineupkeep/backend/connections/HostedLinking").HostedLinkingError["_tag"]
+    | import("@lineupgrade/backend/connections/HostedLinking").HostedLinkingError["_tag"]
     | ConnectionError["_tag"]
     | "hosted_browser.unsupported"
     | "hosted_linking.input_invalid";

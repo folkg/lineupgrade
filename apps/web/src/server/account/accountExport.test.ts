@@ -1,13 +1,13 @@
 import { assert, it } from "@effect/vitest";
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AuthenticationSession } from "@lineupkeep/backend/auth/Auth";
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
+import type { AuthenticationSession } from "@lineupgrade/backend/auth/Auth";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import {
   AccountExport,
   AccountExportDocument,
   AccountExportPersistenceFailed,
-} from "@lineupkeep/backend/privacy/AccountExport";
-import { RequestContext, makeRequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+} from "@lineupgrade/backend/privacy/AccountExport";
+import { RequestContext, makeRequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Duration, Effect, Layer, Schema } from "effect";
 
 import { exportAccountData } from "./accountExport.ts";

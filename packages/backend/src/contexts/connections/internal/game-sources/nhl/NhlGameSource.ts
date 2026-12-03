@@ -15,7 +15,7 @@ import { PublicInternet } from "#runtime/PublicInternet.ts";
 
 const sourceKey = "nhl-web";
 const apiOrigin = new URL("https://api-web.nhle.com");
-const userAgent = "lineupkeep/0.1 (professional schedule reference)";
+const userAgent = "lineupgrade/0.1 (professional schedule reference)";
 const weekDays = 7;
 const requestTimeoutMillis = 15_000;
 const maximumResponseBytes = 262_144;

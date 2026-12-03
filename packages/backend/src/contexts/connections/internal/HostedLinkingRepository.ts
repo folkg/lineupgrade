@@ -51,7 +51,7 @@ type ClaimHostedLinkingCommand = {
 export class HostedLinkingRepository extends Context.Service<
   HostedLinkingRepository,
   HostedLinkingRepositoryShape
->()("@lineupkeep/backend/contexts/connections/internal/HostedLinkingRepository") {
+>()("@lineupgrade/backend/contexts/connections/internal/HostedLinkingRepository") {
   static readonly layer = Layer.effect(
     HostedLinkingRepository,
     Effect.gen(function* () {

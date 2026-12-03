@@ -18,7 +18,7 @@ export const SignInSessionSummary = Schema.Struct({
 export type SignInSessionSummary = typeof SignInSessionSummary.Type;
 
 export class SignInSessions extends Context.Service<SignInSessions, SignInSessionsShape>()(
-  "@lineupkeep/backend/contexts/auth/SignInSessions",
+  "@lineupgrade/backend/contexts/auth/SignInSessions",
 ) {}
 
 export type SignInSessionsShape = {

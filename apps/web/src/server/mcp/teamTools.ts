@@ -1,12 +1,12 @@
-import { TeamAgentNoteSaved } from "@lineupkeep/backend/connections/AgentNote";
-import type { TeamAgentNoteError } from "@lineupkeep/backend/connections/Teams";
+import { TeamAgentNoteSaved } from "@lineupgrade/backend/connections/AgentNote";
+import type { TeamAgentNoteError } from "@lineupgrade/backend/connections/Teams";
 import {
   TeamAgentNoteInput,
   TeamControlInput,
   TeamControlResult,
   Teams,
-} from "@lineupkeep/backend/connections/Teams";
-import { teamScopes } from "@lineupkeep/backend/connections/TeamScopes";
+} from "@lineupgrade/backend/connections/Teams";
+import { teamScopes } from "@lineupgrade/backend/connections/TeamScopes";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";

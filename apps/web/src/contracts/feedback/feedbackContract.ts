@@ -3,7 +3,7 @@ import type {
   FeedbackStatus,
   FeedbackSubmission,
   FeedbackSurface,
-} from "@lineupkeep/backend/feedback/Feedback";
+} from "@lineupgrade/backend/feedback/Feedback";
 
 import type { AuthenticationFailure } from "#contracts/auth/authContract.ts";
 import type { UseCaseResult } from "#contracts/useCaseContract.ts";

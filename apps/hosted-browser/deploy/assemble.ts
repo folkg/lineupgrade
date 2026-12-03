@@ -32,7 +32,7 @@ await writeFile(
   new URL("package.json", output),
   `${JSON.stringify(
     {
-      name: "lineupkeep-hosted-browser-service",
+      name: "lineupgrade-hosted-browser-service",
       private: true,
       type: "module",
       dependencies: {

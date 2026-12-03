@@ -1172,7 +1172,7 @@ night or a long gap lands on a cold instance and can take longer than a client's
 client whose refresh aborts, or that calls a tool before its refreshed token is stored, sees a 401 on
 a grant that is still alive. Persist the rotated token before using the new access token.
 
-`server/discover` reports the grant in `_meta["lineupkeep/grant"]`:
+`server/discover` reports the grant in `_meta["lineupgrade/grant"]`:
 `accessTokenLifetimeSeconds` and `refreshTokenGrantSupported`, and when the request carries a bearer
 token an `accessToken` of `{status: "active", expiresAt, expiresInSeconds}` for a token the server
 still accepts or `{status: "rejected"}` for one it refuses. A client can read that before its first

@@ -26,7 +26,7 @@ import type {
 } from "./Provider.ts";
 
 export class ProviderReadCache extends Context.Service<ProviderReadCache, ProviderReadCacheShape>()(
-  "@lineupkeep/backend/contexts/connections/ProviderReadCache",
+  "@lineupgrade/backend/contexts/connections/ProviderReadCache",
 ) {}
 
 export type ProviderReadCacheShape = {

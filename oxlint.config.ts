@@ -141,10 +141,10 @@ const universalImports: ImportPolicy = {
     },
     {
       group: [
-        "@lineupkeep/backend",
-        "@lineupkeep/backend/**",
+        "@lineupgrade/backend",
+        "@lineupgrade/backend/**",
         "**/packages/backend/src/**",
-        "!@lineupkeep/backend/**/*Limits",
+        "!@lineupgrade/backend/**/*Limits",
       ],
       allowTypeImports: true,
       message:

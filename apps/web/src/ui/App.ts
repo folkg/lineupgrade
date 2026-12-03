@@ -1,6 +1,6 @@
 import { Command, Component, Head, Router, UiSchema, type View } from "@effect/ui";
 import { Html, HtmlHead } from "@effect/ui/html";
-import { productName } from "@lineupkeep/brand/product";
+import { productName } from "@lineupgrade/brand/product";
 import { Effect, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";

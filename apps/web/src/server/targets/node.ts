@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { longRunningProcess } from "@lineupkeep/backend/runtime/BackendPlatform";
+import { longRunningProcess } from "@lineupgrade/backend/runtime/BackendPlatform";
 
 import { BackendRuntime } from "#backend-runtime";
 import { cloudRunIdentityToken } from "#server/hostedLinking/cloudRunIdentity.ts";

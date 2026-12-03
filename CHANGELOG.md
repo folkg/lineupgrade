@@ -127,7 +127,7 @@ Cloud Run revisions that carried each change.
 
 ## Unreleased — discovery reports the grant, and an expired token asks for a refresh
 
-- `server/discover` publishes `_meta["lineupkeep/grant"]` with `accessTokenLifetimeSeconds` and
+- `server/discover` publishes `_meta["lineupgrade/grant"]` with `accessTokenLifetimeSeconds` and
   `refreshTokenGrantSupported`. When the request carries a bearer token it adds `accessToken`:
   `{status: "active", expiresAt, expiresInSeconds}` for a token the server still accepts, or
   `{status: "rejected"}` for one it refuses. A client can see the grant before its first

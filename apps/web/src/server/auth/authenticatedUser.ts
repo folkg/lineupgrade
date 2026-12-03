@@ -1,6 +1,6 @@
-import { getCurrentAuthSession } from "@lineupkeep/backend/auth/AuthSession";
-import type { SignInSessionId } from "@lineupkeep/backend/auth/SignInSessions";
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import { getCurrentAuthSession } from "@lineupgrade/backend/auth/AuthSession";
+import type { SignInSessionId } from "@lineupgrade/backend/auth/SignInSessions";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Effect } from "effect";
 
 import type { AuthenticationFailureResult } from "#contracts/auth/authContract.ts";
@@ -11,12 +11,12 @@ export function withAuthenticatedUser<A, E, R>(
   A | AuthenticationFailureResult,
   | E
   | (
-      | import("@lineupkeep/backend/auth/Auth").AuthenticationInvalidResponse
-      | import("@lineupkeep/backend/auth/Auth").AuthenticationUnavailable
+      | import("@lineupgrade/backend/auth/Auth").AuthenticationInvalidResponse
+      | import("@lineupgrade/backend/auth/Auth").AuthenticationUnavailable
     ),
   | R
-  | import("@lineupkeep/backend/auth/Auth").AuthService
-  | import("@lineupkeep/backend/runtime/RequestContext").RequestContext
+  | import("@lineupgrade/backend/auth/Auth").AuthService
+  | import("@lineupgrade/backend/runtime/RequestContext").RequestContext
 > {
   return Effect.flatMap(
     getCurrentAuthSession(),

@@ -14,7 +14,7 @@ export const AccountErasureSummary = Schema.Struct({
 export type AccountErasureSummary = typeof AccountErasureSummary.Type;
 
 export class AccountErasure extends Context.Service<AccountErasure, AccountErasureShape>()(
-  "@lineupkeep/backend/contexts/privacy/AccountErasure",
+  "@lineupgrade/backend/contexts/privacy/AccountErasure",
 ) {}
 
 export type AccountErasureShape = {

@@ -6,8 +6,8 @@ import {
   makeSlotId,
   solveLineup,
   unusableSelection,
-} from "@lineupkeep/lineup-solver";
-import type { RosterPlayer, RosterSlot } from "@lineupkeep/lineup-solver";
+} from "@lineupgrade/lineup-solver";
+import type { RosterPlayer, RosterSlot } from "@lineupgrade/lineup-solver";
 import { Array as EffectArray, Option as EffectOption } from "effect";
 
 import type { ProviderRosterConstraints } from "./Provider.ts";

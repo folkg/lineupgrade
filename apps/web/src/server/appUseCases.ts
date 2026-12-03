@@ -1,23 +1,23 @@
-import type { ConsentRequest } from "@lineupkeep/backend/auth/Auth";
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import { SignInSessionId, SignInSessions } from "@lineupkeep/backend/auth/SignInSessions";
-import { ConnectionIdInput } from "@lineupkeep/backend/connections/Connection";
-import { Connections } from "@lineupkeep/backend/connections/Connections";
-import { FantasyQueries } from "@lineupkeep/backend/connections/FantasyQueries";
-import { TeamId } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { ConsentRequest } from "@lineupgrade/backend/auth/Auth";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
+import { SignInSessionId, SignInSessions } from "@lineupgrade/backend/auth/SignInSessions";
+import { ConnectionIdInput } from "@lineupgrade/backend/connections/Connection";
+import { Connections } from "@lineupgrade/backend/connections/Connections";
+import { FantasyQueries } from "@lineupgrade/backend/connections/FantasyQueries";
+import { TeamId } from "@lineupgrade/backend/connections/FantasyTeam";
 import {
   HostedLinking,
   HostedLinkingSessionInput,
-} from "@lineupkeep/backend/connections/HostedLinking";
-import { LineupRunId } from "@lineupkeep/backend/connections/LineupRun";
-import { LineupRuns } from "@lineupkeep/backend/connections/LineupRuns";
+} from "@lineupgrade/backend/connections/HostedLinking";
+import { LineupRunId } from "@lineupgrade/backend/connections/LineupRun";
+import { LineupRuns } from "@lineupgrade/backend/connections/LineupRuns";
 import {
   TeamControlInput,
   TeamControlRejected,
   TeamNotFound,
   TeamNoteInput,
   Teams,
-} from "@lineupkeep/backend/connections/Teams";
+} from "@lineupgrade/backend/connections/Teams";
 import {
   ConfirmTransactionMovesInput,
   DiscardTransactionMoveInput,
@@ -28,14 +28,14 @@ import {
   TransactionMovePageLimit,
   TransactionPlanInput,
   TransactionPlanService,
-} from "@lineupkeep/backend/connections/TransactionPlans";
-import { Feedback, FeedbackSubmission } from "@lineupkeep/backend/feedback/Feedback";
+} from "@lineupgrade/backend/connections/TransactionPlans";
+import { Feedback, FeedbackSubmission } from "@lineupgrade/backend/feedback/Feedback";
 import {
   AccountErasure,
   type AccountErasureExportRequired,
   type AccountErasurePersistenceFailed,
-} from "@lineupkeep/backend/privacy/AccountErasure";
-import { AccountExport } from "@lineupkeep/backend/privacy/AccountExport";
+} from "@lineupgrade/backend/privacy/AccountErasure";
+import { AccountExport } from "@lineupgrade/backend/privacy/AccountExport";
 import { Array as EffectArray, DateTime, Effect, Redacted, Schema } from "effect";
 
 import type {

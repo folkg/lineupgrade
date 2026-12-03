@@ -70,7 +70,7 @@ type ControlPlan =
   | { readonly _tag: "Rejected"; readonly rejection: TeamControlRejection };
 
 export class TeamRepository extends Context.Service<TeamRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/TeamRepository",
+  "@lineupgrade/backend/contexts/connections/internal/TeamRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

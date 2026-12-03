@@ -10,7 +10,7 @@ const AccountRetentionSummary = Schema.Struct({
 type AccountRetentionSummary = typeof AccountRetentionSummary.Type;
 
 export class AccountRetention extends Context.Service<AccountRetention, AccountRetentionShape>()(
-  "@lineupkeep/backend/contexts/auth/AccountRetention",
+  "@lineupgrade/backend/contexts/auth/AccountRetention",
 ) {}
 
 export type AccountRetentionShape = {

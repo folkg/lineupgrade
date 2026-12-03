@@ -3,7 +3,7 @@ import { SecureRandom } from "effect/crypto";
 import { dual } from "effect/Function";
 
 export class RequestContext extends Context.Service<RequestContext, RequestContextShape>()(
-  "@lineupkeep/backend/runtime/RequestContext",
+  "@lineupgrade/backend/runtime/RequestContext",
 ) {}
 
 export function makeRequestContext(request: Request): Effect.Effect<RequestContextShape> {

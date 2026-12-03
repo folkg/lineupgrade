@@ -1,6 +1,6 @@
 # Yahoo SDK design
 
-This document records the design decisions behind `@lineupkeep/yahoo-sdk`, the
+This document records the design decisions behind `@lineupgrade/yahoo-sdk`, the
 read-only review of the AutoCoach reference, the batching answers, and the
 separate integration refactor that will follow. The operational surface is in
 [the package README](../README.md); the Android-only endpoints and captures are

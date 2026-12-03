@@ -49,7 +49,7 @@ jj new && bun audit                                                 # on this ch
 
 **Shipped** means the package's code is present in the built application: `apps/web/dist` (Cloudflare
 target), `apps/web/.output` (Node target), or the hosted-browser image. **Tooling** means build, test or
-deploy only: `@lineupkeep/infra`, the root `devDependencies`, or a dependency of the Alchemy CLI. Tooling
+deploy only: `@lineupgrade/infra`, the root `devDependencies`, or a dependency of the Alchemy CLI. Tooling
 records still matter — they run on the owner's machine with repository input and produce deploy plans —
 but they are a different risk class and are labelled as such.
 
@@ -61,7 +61,7 @@ Reachability was established from three sources, not assumed:
 
 **A caveat about chain attribution.** `bun audit` prints dependency chains by package name and can
 attribute an installed copy to the wrong workspace chain. The `toml` record below is exactly that case:
-the scan prints `workspace:@lineupkeep/web > effect > toml`, while the only installed `toml` belongs to a
+the scan prints `workspace:@lineupgrade/web > effect > toml`, while the only installed `toml` belongs to a
 nested `effect@4.0.0-beta.59` under `effect-solutions`. Every chain in this document was verified against
 the installed tree, not only against the scan's display.
 
@@ -71,7 +71,7 @@ the installed tree, not only against the scan's display.
 
 > **Superseded 2026-11-22.** The framework now uses `@tanstack/solid-start` 2.0.0-rc.11 with `start-server-core` 1.169.45, which carries the upstream #8573 fix. This section remains the 2026-10-29 record; [release readiness](release-readiness.md#publication-blocker-solid-start-rpc-security-fixed-upstream) owns the current closure and acceptance.
 
-Chain: `@lineupkeep/web > @tanstack/solid-start > @tanstack/start-server-core` (shipped server bundle).
+Chain: `@lineupgrade/web > @tanstack/solid-start > @tanstack/start-server-core` (shipped server bundle).
 A second chain, `@tanstack/start-plugin-core > @tanstack/start-server-core`, is build tooling that
 resolves to the same installed version.
 
@@ -97,11 +97,11 @@ The 2026-11-22 rc.11 line resolves that conflict.
 
 Chains, all resolving to one hoisted copy:
 
-- `@lineupkeep/web > @solidjs/web > seroval`
-- `@lineupkeep/web > solid-js > seroval-plugins > seroval`
-- `@lineupkeep/web > @tanstack/solid-router > @tanstack/router-core > seroval`
-- `@lineupkeep/web > @tanstack/solid-start > @tanstack/start-storage-context > @tanstack/router-core > seroval`
-- `@lineupkeep/web > @tanstack/solid-router-ssr-query > @tanstack/router-ssr-query-core > @tanstack/router-core > seroval`
+- `@lineupgrade/web > @solidjs/web > seroval`
+- `@lineupgrade/web > solid-js > seroval-plugins > seroval`
+- `@lineupgrade/web > @tanstack/solid-router > @tanstack/router-core > seroval`
+- `@lineupgrade/web > @tanstack/solid-start > @tanstack/start-storage-context > @tanstack/router-core > seroval`
+- `@lineupgrade/web > @tanstack/solid-router-ssr-query > @tanstack/router-ssr-query-core > @tanstack/router-core > seroval`
 - `@tanstack/start-plugin-core > @tanstack/router-core > seroval`
 
 | Advisory            | CVE             | Severity | Fixed  | Reachable | Action             |
@@ -171,7 +171,7 @@ shipped bundle are 4.6.7 and the audit no longer reports zod.
 
 ### `@hono/node-server@1.19.9` — tooling (accepted)
 
-Chain: `@lineupkeep/infra > alchemy > @prisma/dev > @hono/node-server`.
+Chain: `@lineupgrade/infra > alchemy > @prisma/dev > @hono/node-server`.
 
 | Advisory            | CVE            | Severity | Fixed   | Reachable | Action       |
 | ------------------- | -------------- | -------- | ------- | --------- | ------------ |
@@ -193,8 +193,8 @@ loopback, or if Alchemy publishes a version that raises the pin.
 
 ### `hono@4.11.4` — tooling (accepted)
 
-Chains: `@lineupkeep/infra > @alchemy.run/frontend-frameworks > hono` and
-`@lineupkeep/infra > alchemy > @prisma/dev > @hono/node-server > hono` (one installed copy, 4.11.4).
+Chains: `@lineupgrade/infra > @alchemy.run/frontend-frameworks > hono` and
+`@lineupgrade/infra > alchemy > @prisma/dev > @hono/node-server > hono` (one installed copy, 4.11.4).
 
 All 38 records are tooling. Fixed versions range from 4.11.7 to 4.13.7; **4.13.7 or later clears every
 record in this list**.
@@ -255,7 +255,7 @@ pins.
 
 ### `lodash@4.17.21` — tooling (accepted)
 
-Chain: `@lineupkeep/infra > alchemy > @prisma/dev > @mrleebo/prisma-ast > chevrotain > @chevrotain/gast > lodash`.
+Chain: `@lineupgrade/infra > alchemy > @prisma/dev > @mrleebo/prisma-ast > chevrotain > @chevrotain/gast > lodash`.
 
 | Advisory            | CVE            | Severity | Fixed   | Reachable | Action       |
 | ------------------- | -------------- | -------- | ------- | --------- | ------------ |
@@ -274,7 +274,7 @@ if a Prisma schema becomes attacker-influenced, or if chevrotain publishes a fix
 
 ### `toml@4.3.0` — tooling (accepted)
 
-Scan chain: `workspace:@lineupkeep/web > effect > toml`. **This is not the installed path.**
+Scan chain: `workspace:@lineupgrade/web > effect > toml`. **This is not the installed path.**
 
 | Advisory            | CVE             | Severity | Fixed | Reachable | Action       |
 | ------------------- | --------------- | -------- | ----- | --------- | ------------ |
@@ -304,8 +304,8 @@ advisories for this package by one.
 
 ### `valibot@1.2.0` — tooling, not imported (accepted)
 
-Chains: `@lineupkeep/backend > drizzle-orm > valibot` (an optional-peer edge) and
-`@lineupkeep/infra > alchemy > @prisma/dev > valibot` (exact pin).
+Chains: `@lineupgrade/backend > drizzle-orm > valibot` (an optional-peer edge) and
+`@lineupgrade/infra > alchemy > @prisma/dev > valibot` (exact pin).
 
 | Advisory            | CVE            | Severity | Fixed | Reachable | Action       |
 | ------------------- | -------------- | -------- | ----- | --------- | ------------ |

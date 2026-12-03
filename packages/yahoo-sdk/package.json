@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/yahoo-sdk",
+  "name": "@lineupgrade/yahoo-sdk",
   "private": true,
   "type": "module",
   "sideEffects": false,

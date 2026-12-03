@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AuthenticationSession } from "@lineupkeep/backend/auth/Auth";
-import { RequestContext, makeRequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
+import type { AuthenticationSession } from "@lineupgrade/backend/auth/Auth";
+import { RequestContext, makeRequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Duration, Effect, Layer, Ref } from "effect";
 
 import { withAuthenticatedUser } from "./authenticatedUser";

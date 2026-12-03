@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as Core from "@alchemy.run/test/Core";
-import { LocalEndpointsSchema, LocalRunSchema } from "@lineupkeep/tools/local-stack/contract.ts";
-import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
+import { LocalEndpointsSchema, LocalRunSchema } from "@lineupgrade/tools/local-stack/contract.ts";
+import type { LocalRun } from "@lineupgrade/tools/local-stack/contract.ts";
 import * as Alchemy from "alchemy";
 import * as Command from "alchemy/Command";
 import * as Output from "alchemy/Output";

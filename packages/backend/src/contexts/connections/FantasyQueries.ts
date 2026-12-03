@@ -28,7 +28,7 @@ import type {
 import type { QueryError } from "./QueryValues.ts";
 
 export class FantasyQueries extends Context.Service<FantasyQueries, FantasyQueriesShape>()(
-  "@lineupkeep/backend/contexts/connections/FantasyQueries",
+  "@lineupgrade/backend/contexts/connections/FantasyQueries",
 ) {}
 
 export type FantasyQueriesShape = {

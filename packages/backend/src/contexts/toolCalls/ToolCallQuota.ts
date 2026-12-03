@@ -12,7 +12,7 @@ export const toolCallLimits: Record<ToolCallClass, ToolCallLimit> = {
 };
 
 export class ToolCallQuota extends Context.Service<ToolCallQuota, ToolCallQuotaShape>()(
-  "@lineupkeep/backend/contexts/toolCalls/ToolCallQuota",
+  "@lineupgrade/backend/contexts/toolCalls/ToolCallQuota",
 ) {}
 
 export type ToolCallQuotaShape = {

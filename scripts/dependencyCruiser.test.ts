@@ -93,7 +93,7 @@ it("accepts consumers of the domain contract and an in-memory Layer without infr
     "packages/backend/src/contexts/uploads/UploadsTest.ts":
       'import { Effect, Layer } from "effect"; import { Uploads } from "./Uploads.ts"; export const uploadsTest = Layer.succeed(Uploads)({ read: () => Effect.succeed("contents") });',
     "apps/web/src/server/mcp/uploadTools.ts":
-      'export { Uploads } from "@lineupkeep/backend/uploads/Uploads";',
+      'export { Uploads } from "@lineupgrade/backend/uploads/Uploads";',
   });
 
   expect(result.status, result.output).toBe(0);
@@ -102,14 +102,14 @@ it("accepts consumers of the domain contract and an in-memory Layer without infr
 it("permits same-domain package contracts without a configuration edit", async () => {
   const result = await checkArchitecture({
     "packages/backend/src/contexts/calendar/internal/CalendarLive.ts":
-      'export { value } from "@lineupkeep/backend/calendar/Calendar";',
+      'export { value } from "@lineupgrade/backend/calendar/Calendar";',
     "packages/backend/src/contexts/calendar/Calendar.ts": "export const value = 1;",
   });
 
   expect(result.status, result.output).toBe(0);
 });
 
-it.each([["@lineupkeep/backend/calendar/internal/CalendarRepository", "CalendarRepository.ts"]])(
+it.each([["@lineupgrade/backend/calendar/internal/CalendarRepository", "CalendarRepository.ts"]])(
   "rejects forbidden package imports through %s",
   async (specifier, file) => {
     const result = await checkArchitecture({
@@ -124,8 +124,8 @@ it.each([["@lineupkeep/backend/calendar/internal/CalendarRepository", "CalendarR
 );
 
 it.each([
-  'export type { Value } from "@lineupkeep/backend/calendar/internal/CalendarRepository";',
-  'import { value as repositoryValue } from "@lineupkeep/backend/calendar/internal/CalendarRepository"; export const value = repositoryValue;',
+  'export type { Value } from "@lineupgrade/backend/calendar/internal/CalendarRepository";',
+  'import { value as repositoryValue } from "@lineupgrade/backend/calendar/internal/CalendarRepository"; export const value = repositoryValue;',
 ])("rejects private package imports regardless of import form: %s", async (source) => {
   const result = await checkArchitecture({
     "apps/web/src/server/calendar/read.ts": source,
@@ -141,7 +141,7 @@ it.each([
 it("rejects runtime Test resources through wildcard package exports", async () => {
   const result = await checkArchitecture({
     "apps/web/src/server/calendar/read.ts":
-      'export { value } from "@lineupkeep/backend/runtime/CalendarTest";',
+      'export { value } from "@lineupgrade/backend/runtime/CalendarTest";',
     "packages/backend/src/runtime/CalendarTest.ts": "export const value = 1;",
   });
 
@@ -233,7 +233,7 @@ it("rejects shared local-stack imports of application contracts", async () => {
 
 it("rejects infrastructure imports of application internals", async () => {
   const result = await checkArchitecture({
-    "infra/example.ts": 'export { backend } from "@lineupkeep/web/server/backend.ts";',
+    "infra/example.ts": 'export { backend } from "@lineupgrade/web/server/backend.ts";',
     "apps/web/src/server/backend.ts": "export const backend = {};",
   });
 
@@ -246,7 +246,7 @@ it("rejects infrastructure imports of application internals", async () => {
 
 it("rejects provisioning helpers imported by runtime modules", async () => {
   const result = await checkArchitecture({
-    "apps/web/src/example.ts": 'export { stage } from "@lineupkeep/infra/stage.ts";',
+    "apps/web/src/example.ts": 'export { stage } from "@lineupgrade/infra/stage.ts";',
     "infra/stage.ts": 'export const stage = "production";',
   });
 
@@ -260,7 +260,7 @@ it("rejects provisioning helpers imported by runtime modules", async () => {
 it("accepts public backend contracts and pure deployment inputs in infrastructure", async () => {
   const result = await checkArchitecture({
     "infra/example.ts":
-      'export { Settings } from "../packages/backend/src/config/Settings.ts"; export { settings } from "@lineupkeep/web/deploy/settings.ts";',
+      'export { Settings } from "../packages/backend/src/config/Settings.ts"; export { settings } from "@lineupgrade/web/deploy/settings.ts";',
     "packages/backend/src/config/Settings.ts": "export type Settings = { readonly port: number };",
     "apps/web/deploy/settings.ts": "export const settings = {};",
   });
@@ -451,7 +451,7 @@ it("permits apiRouter and Effect tools delegating to a public backend use case",
     "apps/web/src/server/apiRouter.ts":
       'import "effect/http"; export { value } from "#server/mcp/tools.ts";',
     "apps/web/src/server/mcp/tools.ts":
-      'import "effect/ai"; export { value } from "@lineupkeep/backend/connections/Connections";',
+      'import "effect/ai"; export { value } from "@lineupgrade/backend/connections/Connections";',
     "packages/backend/src/contexts/connections/Connections.ts": "export const value = 1;",
   };
 
@@ -477,7 +477,7 @@ it("accepts browser-safe primitive limits in a previously unnamed domain", async
   const files = {
     "packages/backend/src/contexts/inventory/InventoryLimits.ts": "export const maxItems = 200;",
     "apps/web/src/browser/inventory/input.ts":
-      'export { maxItems } from "@lineupkeep/backend/inventory/InventoryLimits";',
+      'export { maxItems } from "@lineupgrade/backend/inventory/InventoryLimits";',
   };
 
   const lint = await checkLint(files);
@@ -594,7 +594,7 @@ it("permits backend domain types in UI modules and server adapters", async () =>
   const files = {
     "packages/backend/src/contexts/auth/User.ts": "export type UserId = string;",
     "apps/web/src/ui/api/session.ts":
-      'export type { UserId } from "@lineupkeep/backend/auth/User";',
+      'export type { UserId } from "@lineupgrade/backend/auth/User";',
     "apps/web/src/server/read.ts": "export const read = 1;",
   };
 
@@ -623,9 +623,9 @@ it("permits UI and backend modules to share literal product identity", async () 
   const result = await checkArchitecture({
     "packages/brand/src/product.ts": 'export const productName = "Example";',
     "apps/web/src/ui/shell/AppShell.ts":
-      'import { productName } from "@lineupkeep/brand/product"; export const AppShell = productName;',
+      'import { productName } from "@lineupgrade/brand/product"; export const AppShell = productName;',
     "packages/backend/src/contexts/auth/internal/Adapter.ts":
-      'import { productName } from "@lineupkeep/brand/product"; export const name = productName;',
+      'import { productName } from "@lineupgrade/brand/product"; export const name = productName;',
   });
 
   expect(result.status, result.output).toBe(0);
@@ -734,7 +734,7 @@ it("rejects persistence drivers in verification scenarios", async () => {
 
 it("allows public backend services and the owned database observer", async () => {
   const result = await checkArchitecture({
-    "e2e/scenario.e2e.ts": 'export { Notes } from "@lineupkeep/backend/notes/Notes";',
+    "e2e/scenario.e2e.ts": 'export { Notes } from "@lineupgrade/backend/notes/Notes";',
     "packages/backend/src/contexts/notes/Notes.ts": "export const Notes = {};",
     "e2e/verify/databaseActivity.ts":
       'import postgres from "postgres"; export const probe = postgres;',
@@ -1128,7 +1128,7 @@ const featureFixture = {
   "packages/backend/src/contexts/uploads/Uploads.ts":
     'import { Context, Effect } from "effect"; export class Uploads extends Context.Service<Uploads, { readonly read: (key: string) => Effect.Effect<string> }>()("Uploads") {}',
   [featureModule]:
-    'export { Uploads } from "@lineupkeep/backend/uploads/Uploads"; export { Layer } from "effect"; export * as gcp from "@alchemy.run/gcp"; export * as storage from "@distilled.cloud/gcp/storage_v1"; export const uploads = {};',
+    'export { Uploads } from "@lineupgrade/backend/uploads/Uploads"; export { Layer } from "effect"; export * as gcp from "@alchemy.run/gcp"; export * as storage from "@distilled.cloud/gcp/storage_v1"; export const uploads = {};',
 };
 
 it("accepts a pure lineup-solver module that imports only its assignment dependency", async () => {
@@ -1143,12 +1143,12 @@ it("accepts a pure lineup-solver module that imports only its assignment depende
 it.each([
   [
     "a backend module",
-    'export { value } from "@lineupkeep/backend/auth/User";',
+    'export { value } from "@lineupgrade/backend/auth/User";',
     "packages/backend/src/contexts/auth/User.ts",
   ],
   [
     "an application contract",
-    'export { value } from "@lineupkeep/backend/auth/User";',
+    'export { value } from "@lineupgrade/backend/auth/User";',
     "packages/backend/src/contexts/auth/User.ts",
   ],
   [

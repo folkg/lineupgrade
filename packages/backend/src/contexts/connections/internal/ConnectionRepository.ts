@@ -125,7 +125,7 @@ export type TeamDiscovery = {
 };
 
 export class ConnectionRepository extends Context.Service<ConnectionRepository>()(
-  "@lineupkeep/backend/contexts/connections/internal/ConnectionRepository",
+  "@lineupgrade/backend/contexts/connections/internal/ConnectionRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;

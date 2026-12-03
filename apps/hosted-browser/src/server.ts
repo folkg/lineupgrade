@@ -1,12 +1,12 @@
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 
-import { createHostedBrowser, type HostedBrowserHandle } from "@lineupkeep/hosted-browser/browser";
+import { createHostedBrowser, type HostedBrowserHandle } from "@lineupgrade/hosted-browser/browser";
 import {
   verifyHostedBrowserDescriptor,
   type HostedBrowserDescriptor,
-} from "@lineupkeep/hosted-browser/descriptor";
-import type { EgressRefusal } from "@lineupkeep/hosted-browser/egress";
+} from "@lineupgrade/hosted-browser/descriptor";
+import type { EgressRefusal } from "@lineupgrade/hosted-browser/egress";
 import {
   encodeTransportMessage,
   parseHostedBrowserInput,
@@ -14,8 +14,8 @@ import {
   type HostedBrowserInput,
   type HostedBrowserSessionCookie,
   type HostedBrowserTransportMessage,
-} from "@lineupkeep/hosted-browser/protocol";
-import type { TrustedDeviceProbeResult } from "@lineupkeep/hosted-browser/trustedDevice";
+} from "@lineupgrade/hosted-browser/protocol";
+import type { TrustedDeviceProbeResult } from "@lineupgrade/hosted-browser/trustedDevice";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
 const descriptorTimeoutMillis = 5_000;

@@ -1,19 +1,19 @@
 import { it as effectIt } from "@effect/vitest";
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import type { AccessTokenResolution } from "@lineupkeep/backend/auth/Auth";
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { ConnectionPersistenceFailed } from "@lineupkeep/backend/connections/Connection";
-import type { ConnectionsShape } from "@lineupkeep/backend/connections/Connections";
-import { Connections } from "@lineupkeep/backend/connections/Connections";
-import type { FantasyQueriesShape } from "@lineupkeep/backend/connections/FantasyQueries";
-import { FantasyQueries } from "@lineupkeep/backend/connections/FantasyQueries";
-import { TeamId, decodeTeamId } from "@lineupkeep/backend/connections/FantasyTeam";
-import { LineupRunId } from "@lineupkeep/backend/connections/LineupRun";
-import type { LineupSubmitData } from "@lineupkeep/backend/connections/LineupRun";
-import type { LineupRunsShape } from "@lineupkeep/backend/connections/LineupRuns";
-import { LineupRuns } from "@lineupkeep/backend/connections/LineupRuns";
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
-import { ProviderReadCache } from "@lineupkeep/backend/connections/ProviderReadCache";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
+import type { AccessTokenResolution } from "@lineupgrade/backend/auth/Auth";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
+import { ConnectionPersistenceFailed } from "@lineupgrade/backend/connections/Connection";
+import type { ConnectionsShape } from "@lineupgrade/backend/connections/Connections";
+import { Connections } from "@lineupgrade/backend/connections/Connections";
+import type { FantasyQueriesShape } from "@lineupgrade/backend/connections/FantasyQueries";
+import { FantasyQueries } from "@lineupgrade/backend/connections/FantasyQueries";
+import { TeamId, decodeTeamId } from "@lineupgrade/backend/connections/FantasyTeam";
+import { LineupRunId } from "@lineupgrade/backend/connections/LineupRun";
+import type { LineupSubmitData } from "@lineupgrade/backend/connections/LineupRun";
+import type { LineupRunsShape } from "@lineupgrade/backend/connections/LineupRuns";
+import { LineupRuns } from "@lineupgrade/backend/connections/LineupRuns";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
+import { ProviderReadCache } from "@lineupgrade/backend/connections/ProviderReadCache";
 import {
   LeagueData,
   LineupOutlookData,
@@ -21,42 +21,42 @@ import {
   SearchPlayersData,
   TeamSummaryData,
   TransactionsData,
-} from "@lineupkeep/backend/connections/QueryResults";
+} from "@lineupgrade/backend/connections/QueryResults";
 import {
   PlayerRef,
   QueryConnectionNotReady,
   QueryCursorInvalid,
   QuerySelectionInvalid,
   QueryTeam,
-} from "@lineupkeep/backend/connections/QueryValues";
-import type { TeamsShape } from "@lineupkeep/backend/connections/Teams";
-import { Teams } from "@lineupkeep/backend/connections/Teams";
-import type { TransactionOffersShape } from "@lineupkeep/backend/connections/TransactionOffers";
+} from "@lineupgrade/backend/connections/QueryValues";
+import type { TeamsShape } from "@lineupgrade/backend/connections/Teams";
+import { Teams } from "@lineupgrade/backend/connections/Teams";
+import type { TransactionOffersShape } from "@lineupgrade/backend/connections/TransactionOffers";
 import {
   TransactionOffers,
   TransactionOffersPersistenceFailed,
-} from "@lineupkeep/backend/connections/TransactionOffers";
+} from "@lineupgrade/backend/connections/TransactionOffers";
 import type {
   TransactionMoveList,
   TransactionMoveTeam,
   TransactionPlanServiceShape,
-} from "@lineupkeep/backend/connections/TransactionPlans";
+} from "@lineupgrade/backend/connections/TransactionPlans";
 import {
   TransactionMoveId,
   TransactionPlanMoveNotFound,
   TransactionPlanPersistenceFailed,
   TransactionPlanService,
-} from "@lineupkeep/backend/connections/TransactionPlans";
+} from "@lineupgrade/backend/connections/TransactionPlans";
 import {
   Feedback,
   FeedbackContentInvalid,
   FeedbackId,
   FeedbackRateLimited,
-} from "@lineupkeep/backend/feedback/Feedback";
-import type { FeedbackShape } from "@lineupkeep/backend/feedback/Feedback";
-import { FeedbackPersistenceFailed } from "@lineupkeep/backend/feedback/Feedback";
-import { ToolCallQuota, toolCallLimits } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
-import type { ToolCall } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
+} from "@lineupgrade/backend/feedback/Feedback";
+import type { FeedbackShape } from "@lineupgrade/backend/feedback/Feedback";
+import { FeedbackPersistenceFailed } from "@lineupgrade/backend/feedback/Feedback";
+import { ToolCallQuota, toolCallLimits } from "@lineupgrade/backend/toolCalls/ToolCallQuota";
+import type { ToolCall } from "@lineupgrade/backend/toolCalls/ToolCallQuota";
 import { Context, DateTime, Duration, Effect, Layer, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
@@ -129,12 +129,14 @@ it("publishes the grant lifetime and the presented token's expiry during protoco
   const authenticatedDocument = Effect.runSync(
     Schema.decodeUnknownEffect(DiscoveryDocument)(await authenticated.json()),
   );
-  expect(anonymousDocument.result._meta["lineupkeep/grant"]).toEqual({
+  expect(anonymousDocument.result._meta["lineupgrade/grant"]).toEqual({
     accessTokenLifetimeSeconds: 300,
     refreshTokenGrantSupported: true,
   });
   const grant = Effect.runSync(
-    Schema.decodeUnknownEffect(GrantReport)(authenticatedDocument.result._meta["lineupkeep/grant"]),
+    Schema.decodeUnknownEffect(GrantReport)(
+      authenticatedDocument.result._meta["lineupgrade/grant"],
+    ),
   );
   expect(grant.accessTokenLifetimeSeconds).toBe(300);
   expect(grant.refreshTokenGrantSupported).toBe(true);
@@ -150,7 +152,7 @@ it("publishes the grant lifetime and the presented token's expiry during protoco
     Effect.runSync(
       Schema.decodeUnknownEffect(GrantReport)(
         Effect.runSync(Schema.decodeUnknownEffect(DiscoveryDocument)(await expired.json())).result
-          ._meta["lineupkeep/grant"],
+          ._meta["lineupgrade/grant"],
       ),
     ).accessToken,
   ).toEqual({ status: "rejected" });
@@ -427,7 +429,7 @@ it("asks the auth service only for the calling tool's scope", async () => {
 
 it("reuses the compiled endpoint across requests while isolating per-request context", async () => {
   class RequestTag extends Context.Service<RequestTag, string>()(
-    "@lineupkeep/web/server/mcp/mcpServer.test/RequestTag",
+    "@lineupgrade/web/server/mcp/mcpServer.test/RequestTag",
   ) {}
 
   const tools = Toolkit.make(

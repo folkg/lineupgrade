@@ -51,4 +51,4 @@ export type TransactionPlanWritesShape = {
 export class TransactionPlanWrites extends Context.Service<
   TransactionPlanWrites,
   TransactionPlanWritesShape
->()("@lineupkeep/backend/contexts/connections/internal/TransactionPlanWrites") {}
+>()("@lineupgrade/backend/contexts/connections/internal/TransactionPlanWrites") {}

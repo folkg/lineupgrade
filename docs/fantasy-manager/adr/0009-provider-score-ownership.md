@@ -36,7 +36,7 @@ label is opaque and the detail is prose for a person.
 `internal/LineupPlanning.ts` turns the provider's roster and league declarations into the solver's
 neutral problem — starting, bench, and reserve slots from declared positions, eligibility from the
 provider's own lists, locks from the provider's editability flag, the availability ladder, and each
-player's final score — then runs `@lineupkeep/lineup-solver` and translates the plan into changed
+player's final score — then runs `@lineupgrade/lineup-solver` and translates the plan into changed
 assignments. It reads no period, no sport, and no scoring rule. A player with no published score is
 `unusable` (`missing`), never zero. Reserve eligibility is the provider's published eligibility, and a
 reserve transit is written like any other changed assignment; the provider accepted both directions on
@@ -94,7 +94,7 @@ tree.
   product term; the label is still specific enough to identify the scheme and its period.
 - The generic test fake declares scores directly instead of reproducing a provider's arithmetic, so
   worker tests no longer depend on scoring packages at all.
-- `@lineupkeep/lineup-solver` is unchanged and remains the only lineup package: pure assignment
+- `@lineupgrade/lineup-solver` is unchanged and remains the only lineup package: pure assignment
   mathematics with no provider, period, sport, or scoring knowledge.
 
 ## Alternatives rejected

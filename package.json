@@ -1,5 +1,5 @@
 {
-  "name": "lineupkeep",
+  "name": "lineupgrade",
   "private": true,
   "workspaces": [
     "apps/*",
@@ -36,10 +36,10 @@
     "verify:video": "node e2e/verify/renderVideo.ts",
     "verify:review": "node e2e/verify/review.ts",
     "verify:stately": "sh scripts/statelyCheck.sh",
-    "build": "bun --filter @lineupkeep/web build",
+    "build": "bun --filter @lineupgrade/web build",
     "build:node": "DEPLOY_TARGET=node bun run build",
     "build:all": "bun run build:node",
-    "architecture": "depcruise packages/backend/src packages/brand/src packages/hosted-browser/src packages/lineup-solver/src packages/machine-test/src packages/yahoo-sdk/src apps/web/src apps/hosted-browser/src e2e infra tools scripts --output-type err-long && bun --filter @lineupkeep/backend architecture",
+    "architecture": "depcruise packages/backend/src packages/brand/src packages/hosted-browser/src packages/lineup-solver/src packages/machine-test/src packages/yahoo-sdk/src apps/web/src apps/hosted-browser/src e2e infra tools scripts --output-type err-long && bun --filter @lineupgrade/backend architecture",
     "clean:artifacts": "rm -rf .artifacts",
     "checks": "time sh -c 'bun run fix && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all'",
     "checks:ci": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all",
@@ -52,7 +52,7 @@
     "db:reset": "node infra/local/development.ts reset",
     "db:studio": "node infra/local/development.ts studio",
     "update-latest": "bun update -i --recursive --latest",
-    "targets:verify": "bun run build:node && bun --filter @lineupkeep/web verify:node"
+    "targets:verify": "bun run build:node && bun --filter @lineupgrade/web verify:node"
   },
   "dependencies": {
     "effect": "4.1.6"
@@ -60,8 +60,8 @@
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
-    "@lineupkeep/tools": "workspace:*",
-    "@lineupkeep/web": "workspace:*",
+    "@lineupgrade/tools": "workspace:*",
+    "@lineupgrade/web": "workspace:*",
     "@playwright/test": "catalog:",
     "@swc/core": "1.16.22",
     "@tailwindcss/vite": "catalog:",

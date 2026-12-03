@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import * as Core from "@alchemy.run/test/Core";
-import { LocalEndpointsSchema, LocalRunSchema } from "@lineupkeep/tools/local-stack/contract.ts";
-import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
+import { LocalEndpointsSchema, LocalRunSchema } from "@lineupgrade/tools/local-stack/contract.ts";
+import type { LocalRun } from "@lineupgrade/tools/local-stack/contract.ts";
 import * as Alchemy from "alchemy";
 import { State } from "alchemy/State";
 import { Effect, Exit, Schema, Scope } from "effect";

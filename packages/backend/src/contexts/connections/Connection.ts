@@ -1,4 +1,4 @@
-import { UserId } from "@lineupkeep/backend/auth/User";
+import { UserId } from "@lineupgrade/backend/auth/User";
 import { Effect, Schema } from "effect";
 import type { DateTime } from "effect";
 

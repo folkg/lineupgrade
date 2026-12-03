@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
 import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 import { DateTime, Schema } from "effect";
@@ -123,7 +123,7 @@ test("answers the documented token-free discovery request with the same document
   });
   expect(document.result["capabilities"]).toEqual({ tools: {} });
   const tokenFree = Effect.runSync(Schema.decodeUnknownEffect(DiscoveredGrant)(document));
-  expect(tokenFree.result._meta["lineupkeep/grant"]).toEqual({
+  expect(tokenFree.result._meta["lineupgrade/grant"]).toEqual({
     accessTokenLifetimeSeconds: 3600,
     refreshTokenGrantSupported: true,
   });
@@ -136,7 +136,7 @@ test("answers the documented token-free discovery request with the same document
   const presented = Effect.runSync(
     Schema.decodeUnknownEffect(DiscoveredGrant)(await authenticated.json()),
   );
-  const grant = presented.result._meta["lineupkeep/grant"];
+  const grant = presented.result._meta["lineupgrade/grant"];
 
   expect(grant.accessToken?.status).toBe("active");
   expect(grant.accessToken?.expiresInSeconds).toBeGreaterThan(0);
@@ -1220,7 +1220,7 @@ const DiscoveredGrant = Schema.Struct({
   result: Schema.Struct({
     _meta: Schema.Struct({
       "io.modelcontextprotocol/serverInfo": Schema.Unknown,
-      "lineupkeep/grant": GrantFacts,
+      "lineupgrade/grant": GrantFacts,
     }),
     capabilities: Schema.Unknown,
     resultType: Schema.Unknown,

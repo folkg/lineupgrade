@@ -58,7 +58,7 @@ function wakeUpstream(upstreamOrigin: URL, fetcher: EdgeFetcher): Promise<void> 
   const wakeUrl = new URL("/api/health", upstreamOrigin).toString();
   return fetcher(wakeUrl, {
     method: "GET",
-    headers: { "x-lineupkeep-wake": "1" },
+    headers: { "x-lineupgrade-wake": "1" },
     redirect: "manual",
   })
     .then((response) => response.body?.cancel())

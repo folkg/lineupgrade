@@ -1,7 +1,7 @@
 import { Context, Layer } from "effect";
 
 export class BackgroundWork extends Context.Service<BackgroundWork, BackgroundWorkShape>()(
-  "@lineupkeep/backend/runtime/BackgroundWork",
+  "@lineupgrade/backend/runtime/BackgroundWork",
 ) {
   static readonly processLifetime = Layer.succeed(BackgroundWork)({
     extend: () => undefined,

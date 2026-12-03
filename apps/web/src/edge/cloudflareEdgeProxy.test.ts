@@ -135,7 +135,7 @@ describe("cloudflareEdgeProxy", () => {
     };
     const fetcher: EdgeFetcher = (input, init) => {
       wakeUrl = input;
-      wakeHeader = new Headers(init?.headers).get("x-lineupkeep-wake");
+      wakeHeader = new Headers(init?.headers).get("x-lineupgrade-wake");
       return new Promise<Response>((resolve) => {
         releaseWake = () => resolve(new Response("ok", { status: 200 }));
       });

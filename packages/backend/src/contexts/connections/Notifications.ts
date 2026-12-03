@@ -10,7 +10,7 @@ const NotificationSummary = Schema.Struct({
 type NotificationSummary = typeof NotificationSummary.Type;
 
 export class Notifications extends Context.Service<Notifications, NotificationsShape>()(
-  "@lineupkeep/backend/contexts/connections/Notifications",
+  "@lineupgrade/backend/contexts/connections/Notifications",
 ) {}
 
 export type NotificationsShape = {

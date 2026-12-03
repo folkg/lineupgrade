@@ -1,10 +1,10 @@
-import { AuthService } from "@lineupkeep/backend/auth/Auth";
-import { UserId } from "@lineupkeep/backend/auth/User";
+import { AuthService } from "@lineupgrade/backend/auth/Auth";
+import { UserId } from "@lineupgrade/backend/auth/User";
 import {
   HostedLinking,
   HostedLinkingSessionId,
   HostedLinkingTicket,
-} from "@lineupkeep/backend/connections/HostedLinking";
+} from "@lineupgrade/backend/connections/HostedLinking";
 import { Config, Effect, Option, Schema } from "effect";
 import { dual } from "effect/Function";
 

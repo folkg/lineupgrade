@@ -1,16 +1,16 @@
-import type { ConnectionError } from "@lineupkeep/backend/connections/Connection";
-import type { TeamCardRead } from "@lineupkeep/backend/connections/Connections";
-import type { LineupRun } from "@lineupkeep/backend/connections/LineupRun";
-import type { LineupError } from "@lineupkeep/backend/connections/LineupRun";
-import type { LineupRunOutcome } from "@lineupkeep/backend/connections/LineupRun";
-import type { ProviderTeamCard } from "@lineupkeep/backend/connections/Provider";
-import { teamNoteLimit } from "@lineupkeep/backend/connections/TeamNote";
-import type { TeamSummary } from "@lineupkeep/backend/connections/Teams";
+import type { ConnectionError } from "@lineupgrade/backend/connections/Connection";
+import type { TeamCardRead } from "@lineupgrade/backend/connections/Connections";
+import type { LineupRun } from "@lineupgrade/backend/connections/LineupRun";
+import type { LineupError } from "@lineupgrade/backend/connections/LineupRun";
+import type { LineupRunOutcome } from "@lineupgrade/backend/connections/LineupRun";
+import type { ProviderTeamCard } from "@lineupgrade/backend/connections/Provider";
+import { teamNoteLimit } from "@lineupgrade/backend/connections/TeamNote";
+import type { TeamSummary } from "@lineupgrade/backend/connections/Teams";
 import type {
   TeamError,
   TeamNoteError,
   TeamNoteSaved,
-} from "@lineupkeep/backend/connections/Teams";
+} from "@lineupgrade/backend/connections/Teams";
 import { DateTime, Option as EffectOption, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 

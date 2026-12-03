@@ -1,4 +1,4 @@
-import * as Yahoo from "@lineupkeep/yahoo-sdk";
+import * as Yahoo from "@lineupgrade/yahoo-sdk";
 import {
   Context,
   Effect,
@@ -69,7 +69,7 @@ export type {
   YahooTransactionPick,
   YahooTransactionPlayer,
   YahooTransactionTeam,
-} from "@lineupkeep/yahoo-sdk";
+} from "@lineupgrade/yahoo-sdk";
 
 const maximumDetailPlayers = 25;
 

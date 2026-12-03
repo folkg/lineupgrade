@@ -1,11 +1,11 @@
-import { retiredScopeNames } from "@lineupkeep/backend/auth/AuthorizationScopes";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
+import { retiredScopeNames } from "@lineupgrade/backend/auth/AuthorizationScopes";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import {
   advertisedScopes,
   onboardingScopes,
   resourceScopes,
-} from "@lineupkeep/backend/runtime/ApplicationScopes";
-import { toolCallLimits } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
+} from "@lineupgrade/backend/runtime/ApplicationScopes";
+import { toolCallLimits } from "@lineupgrade/backend/toolCalls/ToolCallQuota";
 import { Context, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Record as EffectRecord } from "effect";

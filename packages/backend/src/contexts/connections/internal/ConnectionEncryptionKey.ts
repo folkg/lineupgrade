@@ -9,7 +9,7 @@ export type ConnectionEncryptionKeyShape = {
 export class ConnectionEncryptionKey extends Context.Service<
   ConnectionEncryptionKey,
   ConnectionEncryptionKeyShape
->()("@lineupkeep/backend/contexts/connections/internal/ConnectionEncryptionKey") {
+>()("@lineupgrade/backend/contexts/connections/internal/ConnectionEncryptionKey") {
   static readonly layer: Layer.Layer<ConnectionEncryptionKey, Config.ConfigError> = Layer.effect(
     ConnectionEncryptionKey,
     Effect.gen(function* () {

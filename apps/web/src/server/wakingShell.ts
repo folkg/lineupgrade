@@ -1,4 +1,4 @@
-import { productName } from "@lineupkeep/brand/product";
+import { productName } from "@lineupgrade/brand/product";
 import { Duration, Effect, Schema } from "effect";
 import { dual } from "effect/Function";
 
@@ -25,7 +25,7 @@ export function wakingShellResponse(request: Request): Response {
   const headers = new Headers({
     "cache-control": "no-store",
     "content-type": "text/html; charset=utf-8",
-    "x-lineupkeep-waking": "1",
+    "x-lineupgrade-waking": "1",
     vary: "Accept",
   });
   return new Response(request.method === "HEAD" ? null : wakingShellDocument(request.url), {

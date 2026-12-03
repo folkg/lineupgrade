@@ -18,7 +18,7 @@ const SignInSessionRow = Schema.Struct({
 });
 
 export class SignInSessionRepository extends Context.Service<SignInSessionRepository>()(
-  "@lineupkeep/backend/contexts/auth/internal/SignInSessionRepository",
+  "@lineupgrade/backend/contexts/auth/internal/SignInSessionRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* AuthDatabase;

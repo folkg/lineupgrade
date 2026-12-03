@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
-import { decodeConnectionId } from "@lineupkeep/backend/connections/Connection";
-import { HostedLinkingSessionId } from "@lineupkeep/backend/connections/HostedLinking";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
+import { decodeConnectionId } from "@lineupgrade/backend/connections/Connection";
+import { HostedLinkingSessionId } from "@lineupgrade/backend/connections/HostedLinking";
 import { DateTime, Deferred, Effect, Redacted, Schema, Scope } from "effect";
 
 import type { HostedBrowserMessage } from "#contracts/connections/hostedBrowserProtocol.ts";

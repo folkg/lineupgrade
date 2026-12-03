@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as Docker from "@alchemy.run/docker";
-import type { LocalRun } from "@lineupkeep/tools/local-stack/contract.ts";
+import type { LocalRun } from "@lineupgrade/tools/local-stack/contract.ts";
 import * as Alchemy from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Command from "alchemy/Command";

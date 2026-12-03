@@ -23,4 +23,4 @@ export class CredentialKeyCensus extends Context.Service<
   {
     readonly report: Effect.Effect<CredentialKeyReport, ConnectionPersistenceFailed>;
   }
->()("@lineupkeep/backend/contexts/connections/CredentialKeyCensus") {}
+>()("@lineupgrade/backend/contexts/connections/CredentialKeyCensus") {}

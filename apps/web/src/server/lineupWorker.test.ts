@@ -1,26 +1,26 @@
 import { assert, it } from "@effect/vitest";
-import { Automation, type AutomationShape } from "@lineupkeep/backend/connections/Automation";
-import { LineupRunId } from "@lineupkeep/backend/connections/LineupRun";
+import { Automation, type AutomationShape } from "@lineupgrade/backend/connections/Automation";
+import { LineupRunId } from "@lineupgrade/backend/connections/LineupRun";
 import {
   LineupDispatcher,
   LineupWorker,
   type LineupDispatcherShape,
   type LineupWorkerShape,
-} from "@lineupkeep/backend/connections/LineupWork";
+} from "@lineupgrade/backend/connections/LineupWork";
 import {
   Notifications,
   type NotificationsShape,
-} from "@lineupkeep/backend/connections/Notifications";
-import { FeedbackPersistenceFailed } from "@lineupkeep/backend/feedback/Feedback";
+} from "@lineupgrade/backend/connections/Notifications";
+import { FeedbackPersistenceFailed } from "@lineupgrade/backend/feedback/Feedback";
 import {
   FeedbackRetention,
   type FeedbackRetentionShape,
-} from "@lineupkeep/backend/feedback/FeedbackRetention";
+} from "@lineupgrade/backend/feedback/FeedbackRetention";
 import {
   correlateRequestEffect,
   makeRequestContext,
   RequestContext,
-} from "@lineupkeep/backend/runtime/RequestContext";
+} from "@lineupgrade/backend/runtime/RequestContext";
 import { Clock, ConfigProvider, Effect, Layer, Schema } from "effect";
 import { String as EffectString } from "effect";
 import { FetchHttpClient, type HttpClient } from "effect/http";

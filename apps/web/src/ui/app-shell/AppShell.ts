@@ -1,6 +1,6 @@
 import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { productName } from "@lineupkeep/brand/product";
+import { productName } from "@lineupgrade/brand/product";
 import { Layer, Schema } from "effect";
 
 import { AppApi } from "#ui/api/AppApi.ts";

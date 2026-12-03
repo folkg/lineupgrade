@@ -319,7 +319,7 @@ it.concurrent("autofixes extensionless imports and uses package exports across p
 
   expect(result.status, result.output).toBe(0);
   expect(result.sources["infra/local/example.ts"]).toContain(
-    '"@lineupkeep/tools/local-stack/value.ts"',
+    '"@lineupgrade/tools/local-stack/value.ts"',
   );
   expect(result.sources["infra/local/example.ts"]).toContain('"#infra/stage.ts"');
 });
@@ -344,7 +344,7 @@ it.concurrent("explains missing aliases without rewriting an unexported cross-pa
 it.concurrent("keeps same-directory imports and package imports unchanged", async () => {
   const files = {
     "packages/backend/src/config/example.ts":
-      'import { value } from "./value.ts"; export { value }; export type { UserId } from "@lineupkeep/backend/auth/User";',
+      'import { value } from "./value.ts"; export { value }; export type { UserId } from "@lineupgrade/backend/auth/User";',
     "packages/backend/src/config/value.ts": "export const value = 1;",
     "packages/backend/src/contexts/auth/User.ts": "export type UserId = string;",
   };
@@ -788,8 +788,8 @@ it.concurrent.each([
   'import { Effect } from "effect"; export const value = Effect.setContext;',
   'import { Effect } from "effect"; export const value = Effect.updateContext;',
 
-  'import { UserId as Identity } from "@lineupkeep/backend/auth/User"; export const value = Identity;',
-  'import { decodeUserId as identity } from "@lineupkeep/backend/auth/User"; export const value = identity;',
+  'import { UserId as Identity } from "@lineupgrade/backend/auth/User"; export const value = Identity;',
+  'import { decodeUserId as identity } from "@lineupgrade/backend/auth/User"; export const value = identity;',
   'import { Schema } from "effect"; export const value = Schema.String.pipe(Schema.brand("UserId"));',
   'import { brand as identity } from "effect/Schema"; export const value = identity("UserId");',
 ])("rejects scenario service substitution or identity construction: %s", async (source) => {
@@ -808,7 +808,7 @@ it.concurrent.each([
 it.concurrent("leaves scratch harnesses out of the lint, because they are uncommitted and never reach CI", async () => {
   const result = await checkLint({
     "e2e/scratch/task/helper.ts":
-      'import { UserId as Identity } from "@lineupkeep/backend/auth/User"; export const value = Identity;',
+      'import { UserId as Identity } from "@lineupgrade/backend/auth/User"; export const value = Identity;',
   });
 
   expect(result.output).toContain("No files found to lint");
@@ -820,10 +820,10 @@ it.concurrent("allows scenario programs to decode arguments and call services wi
       "export type AuthSessionUser = { readonly id: string };",
     "packages/backend/src/contexts/notes/Notes.ts": `import { Context } from "effect";
       import type { Effect } from "effect";
-      export class Notes extends Context.Service<Notes, { readonly list: (userId: string) => Effect.Effect<ReadonlyArray<string>> }>()("@lineupkeep/backend/contexts/notes/Notes") {}`,
+      export class Notes extends Context.Service<Notes, { readonly list: (userId: string) => Effect.Effect<ReadonlyArray<string>> }>()("@lineupgrade/backend/contexts/notes/Notes") {}`,
     "e2e/scenarios/services.ts": `import { Effect, Schema } from "effect";
-      import { Notes } from "@lineupkeep/backend/notes/Notes";
-      import type { AuthSessionUser } from "@lineupkeep/backend/auth/AuthSession";
+      import { Notes } from "@lineupgrade/backend/notes/Notes";
+      import type { AuthSessionUser } from "@lineupgrade/backend/auth/AuthSession";
       export const read = (user: AuthSessionUser, input: unknown): Effect.Effect<{ readonly owner: string; readonly title: string; readonly count: number }, Schema.SchemaError, Notes> => Effect.gen(function* () {
         const args = yield* Schema.decodeUnknownEffect(Schema.Struct({ title: Schema.String }))(input);
         const notes = yield* Notes;
@@ -885,8 +885,8 @@ it.concurrent.each([
     'import { runBackend } from "#server/backendEntry.ts"; export const x = runBackend;',
   ],
   [
-    "@lineupkeep/backend runtime",
-    'import { Notes } from "@lineupkeep/backend/notes/Notes"; export const x = Notes;',
+    "@lineupgrade/backend runtime",
+    'import { Notes } from "@lineupgrade/backend/notes/Notes"; export const x = Notes;',
   ],
 ])("rejects %s in universal or browser web modules", async (_label, source) => {
   const result = await checkLint({ "apps/web/src/browser/notes/NoteCard.tsx": source });
@@ -1004,7 +1004,7 @@ function fixture(body: string): {
 } {
   return {
     "packages/backend/src/contexts/notes/Notes.ts":
-      'import { Context } from "effect"; import type { Effect } from "effect"; export class Notes extends Context.Service<Notes, { readonly update: (owner: string, inputs: readonly string[]) => Effect.Effect<void> }>()("@lineupkeep/backend/contexts/notes/Notes") {}',
-    "apps/web/src/server/notes/fixture.ts": `import { Notes as Renamed } from "@lineupkeep/backend/notes/Notes"; import { Array as EffectArray, Effect } from "effect"; declare const inputs: string[]; declare const owner: string; void EffectArray; export const run = Effect.gen(function* () { const notes = yield* Renamed; void owner; void notes; void inputs; ${body} });`,
+      'import { Context } from "effect"; import type { Effect } from "effect"; export class Notes extends Context.Service<Notes, { readonly update: (owner: string, inputs: readonly string[]) => Effect.Effect<void> }>()("@lineupgrade/backend/contexts/notes/Notes") {}',
+    "apps/web/src/server/notes/fixture.ts": `import { Notes as Renamed } from "@lineupgrade/backend/notes/Notes"; import { Array as EffectArray, Effect } from "effect"; declare const inputs: string[]; declare const owner: string; void EffectArray; export const run = Effect.gen(function* () { const notes = yield* Renamed; void owner; void notes; void inputs; ${body} });`,
   };
 }

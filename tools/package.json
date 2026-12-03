@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/tools",
+  "name": "@lineupgrade/tools",
   "private": true,
   "type": "module",
   "exports": {

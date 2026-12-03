@@ -1,4 +1,4 @@
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import {
   Feedback,
   FeedbackContentInvalid,
@@ -7,8 +7,8 @@ import {
   FeedbackRateLimited,
   FeedbackReport,
   FeedbackSubmission,
-} from "@lineupkeep/backend/feedback/Feedback";
-import type { FeedbackPersistenceFailed } from "@lineupkeep/backend/feedback/Feedback";
+} from "@lineupgrade/backend/feedback/Feedback";
+import type { FeedbackPersistenceFailed } from "@lineupgrade/backend/feedback/Feedback";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Tool, Toolkit } from "effect/ai";

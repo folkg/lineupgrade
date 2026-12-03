@@ -75,7 +75,7 @@ it.effect("reads a whole league week as games with identifiers, times, venues an
     assert.strictEqual(call?.method, "GET");
     assert.strictEqual(
       call?.headers["user-agent"],
-      "lineupkeep/0.1 (professional schedule reference)",
+      "lineupgrade/0.1 (professional schedule reference)",
     );
     assert.strictEqual(call?.options?.maxResponseBytes, 262_144);
   }).pipe(Effect.provide(internet));

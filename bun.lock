@@ -10,8 +10,8 @@
       "devDependencies": {
         "@effect/tsgo": "catalog:",
         "@effect/vitest": "catalog:",
-        "@lineupkeep/tools": "workspace:*",
-        "@lineupkeep/web": "workspace:*",
+        "@lineupgrade/tools": "workspace:*",
+        "@lineupgrade/web": "workspace:*",
         "@playwright/test": "catalog:",
         "@swc/core": "1.16.22",
         "@tailwindcss/vite": "catalog:",
@@ -34,9 +34,9 @@
       },
     },
     "apps/hosted-browser": {
-      "name": "@lineupkeep/hosted-browser-service",
+      "name": "@lineupgrade/hosted-browser-service",
       "dependencies": {
-        "@lineupkeep/hosted-browser": "workspace:*",
+        "@lineupgrade/hosted-browser": "workspace:*",
         "ws": "catalog:",
       },
       "devDependencies": {
@@ -44,16 +44,16 @@
       },
     },
     "apps/web": {
-      "name": "@lineupkeep/web",
+      "name": "@lineupgrade/web",
       "dependencies": {
         "@better-auth/oauth-provider": "catalog:",
         "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
         "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@588e1a7cf216ecba3db166e9b9a08ef98fa0f7a9",
         "@fontsource-variable/archivo": "5.3.0",
         "@fontsource-variable/schibsted-grotesk": "5.3.0",
-        "@lineupkeep/backend": "workspace:*",
-        "@lineupkeep/brand": "workspace:*",
-        "@lineupkeep/hosted-browser": "workspace:*",
+        "@lineupgrade/backend": "workspace:*",
+        "@lineupgrade/brand": "workspace:*",
+        "@lineupgrade/hosted-browser": "workspace:*",
         "@tailwindcss/vite": "catalog:",
         "better-auth": "catalog:",
         "effect": "catalog:",
@@ -66,7 +66,7 @@
       },
     },
     "infra": {
-      "name": "@lineupkeep/infra",
+      "name": "@lineupgrade/infra",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@alchemy.run/docker": "catalog:",
@@ -75,8 +75,8 @@
         "@alchemy.run/sql": "catalog:",
         "@effect/platform-node": "catalog:",
         "@effect/sql-pg": "catalog:",
-        "@lineupkeep/tools": "workspace:*",
-        "@lineupkeep/web": "workspace:*",
+        "@lineupgrade/tools": "workspace:*",
+        "@lineupgrade/web": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
         "vite": "catalog:",
@@ -89,7 +89,7 @@
       },
     },
     "packages/backend": {
-      "name": "@lineupkeep/backend",
+      "name": "@lineupgrade/backend",
       "dependencies": {
         "@better-auth/cimd": "catalog:",
         "@better-auth/core": "catalog:",
@@ -97,9 +97,9 @@
         "@better-auth/mcp": "catalog:",
         "@better-auth/oauth-provider": "catalog:",
         "@effect/platform-node-shared": "catalog:",
-        "@lineupkeep/brand": "workspace:*",
-        "@lineupkeep/lineup-solver": "workspace:*",
-        "@lineupkeep/yahoo-sdk": "workspace:*",
+        "@lineupgrade/brand": "workspace:*",
+        "@lineupgrade/lineup-solver": "workspace:*",
+        "@lineupgrade/yahoo-sdk": "workspace:*",
         "@xstate/effect": "catalog:",
         "better-auth": "catalog:",
         "drizzle-orm": "catalog:",
@@ -111,20 +111,20 @@
       "devDependencies": {
         "@effect/sql-pglite": "catalog:",
         "@electric-sql/pglite": "catalog:",
-        "@lineupkeep/machine-test": "workspace:*",
+        "@lineupgrade/machine-test": "workspace:*",
       },
     },
     "packages/brand": {
-      "name": "@lineupkeep/brand",
+      "name": "@lineupgrade/brand",
     },
     "packages/hosted-browser": {
-      "name": "@lineupkeep/hosted-browser",
+      "name": "@lineupgrade/hosted-browser",
       "dependencies": {
         "playwright": "catalog:",
       },
     },
     "packages/lineup-solver": {
-      "name": "@lineupkeep/lineup-solver",
+      "name": "@lineupgrade/lineup-solver",
       "dependencies": {
         "munkres": "2.1.1",
       },
@@ -133,13 +133,13 @@
       },
     },
     "packages/machine-test": {
-      "name": "@lineupkeep/machine-test",
+      "name": "@lineupgrade/machine-test",
       "dependencies": {
         "effect": "catalog:",
       },
     },
     "packages/yahoo-sdk": {
-      "name": "@lineupkeep/yahoo-sdk",
+      "name": "@lineupgrade/yahoo-sdk",
       "dependencies": {
         "effect": "catalog:",
       },
@@ -148,7 +148,7 @@
       },
     },
     "tools": {
-      "name": "@lineupkeep/tools",
+      "name": "@lineupgrade/tools",
       "dependencies": {
         "effect": "catalog:",
         "postgres": "catalog:",
@@ -401,25 +401,25 @@
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
-    "@lineupkeep/backend": ["@lineupkeep/backend@workspace:packages/backend"],
+    "@lineupgrade/backend": ["@lineupgrade/backend@workspace:packages/backend"],
 
-    "@lineupkeep/brand": ["@lineupkeep/brand@workspace:packages/brand"],
+    "@lineupgrade/brand": ["@lineupgrade/brand@workspace:packages/brand"],
 
-    "@lineupkeep/hosted-browser": ["@lineupkeep/hosted-browser@workspace:packages/hosted-browser"],
+    "@lineupgrade/hosted-browser": ["@lineupgrade/hosted-browser@workspace:packages/hosted-browser"],
 
-    "@lineupkeep/hosted-browser-service": ["@lineupkeep/hosted-browser-service@workspace:apps/hosted-browser"],
+    "@lineupgrade/hosted-browser-service": ["@lineupgrade/hosted-browser-service@workspace:apps/hosted-browser"],
 
-    "@lineupkeep/infra": ["@lineupkeep/infra@workspace:infra"],
+    "@lineupgrade/infra": ["@lineupgrade/infra@workspace:infra"],
 
-    "@lineupkeep/lineup-solver": ["@lineupkeep/lineup-solver@workspace:packages/lineup-solver"],
+    "@lineupgrade/lineup-solver": ["@lineupgrade/lineup-solver@workspace:packages/lineup-solver"],
 
-    "@lineupkeep/machine-test": ["@lineupkeep/machine-test@workspace:packages/machine-test"],
+    "@lineupgrade/machine-test": ["@lineupgrade/machine-test@workspace:packages/machine-test"],
 
-    "@lineupkeep/tools": ["@lineupkeep/tools@workspace:tools"],
+    "@lineupgrade/tools": ["@lineupgrade/tools@workspace:tools"],
 
-    "@lineupkeep/web": ["@lineupkeep/web@workspace:apps/web"],
+    "@lineupgrade/web": ["@lineupgrade/web@workspace:apps/web"],
 
-    "@lineupkeep/yahoo-sdk": ["@lineupkeep/yahoo-sdk@workspace:packages/yahoo-sdk"],
+    "@lineupgrade/yahoo-sdk": ["@lineupgrade/yahoo-sdk@workspace:packages/yahoo-sdk"],
 
     "@msgpackr-extract/msgpackr-extract-darwin-arm64": ["@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.7", "", { "os": "darwin", "cpu": "arm64" }, "sha512-2zPHLn+MuGJ6GP/5jDrwa9Jy0CI+D3Ibpvopf5SFfmc1G9gdofR4uB7YrJAAp4vodn/7iDOciyv8bgkRPLw7cA=="],
 

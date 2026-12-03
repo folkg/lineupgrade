@@ -7,7 +7,7 @@ import { ToolCallQuotaDatabase } from "./ToolCallQuotaDatabase.ts";
 import { toolCallQuota } from "./ToolCallQuotaTables.ts";
 
 export class ToolCallQuotaRepository extends Context.Service<ToolCallQuotaRepository>()(
-  "@lineupkeep/backend/contexts/toolCalls/internal/ToolCallQuotaRepository",
+  "@lineupgrade/backend/contexts/toolCalls/internal/ToolCallQuotaRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* ToolCallQuotaDatabase;

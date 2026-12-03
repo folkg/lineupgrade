@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest";
-import { decodeConnectionId } from "@lineupkeep/backend/connections/Connection";
-import { decodeTeamId } from "@lineupkeep/backend/connections/FantasyTeam";
-import type { ProviderTeamCard } from "@lineupkeep/backend/connections/Provider";
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
-import type { TeamSummary } from "@lineupkeep/backend/connections/Teams";
+import { decodeConnectionId } from "@lineupgrade/backend/connections/Connection";
+import { decodeTeamId } from "@lineupgrade/backend/connections/FantasyTeam";
+import type { ProviderTeamCard } from "@lineupgrade/backend/connections/Provider";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
+import type { TeamSummary } from "@lineupgrade/backend/connections/Teams";
 import { DateTime } from "effect";
 
 import { toTeamCardViews } from "./teamPresentation.ts";

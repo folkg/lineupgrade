@@ -1,7 +1,7 @@
 import type {
   BackendRuntime,
   WorkerBackendServices,
-} from "@lineupkeep/backend/runtime/BackendRuntime";
+} from "@lineupgrade/backend/runtime/BackendRuntime";
 
 import type { HostedBrowserFactory } from "#server/hostedLinking/HostedBrowser.ts";
 

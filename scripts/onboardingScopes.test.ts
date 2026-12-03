@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
-import { retiredScopeNames } from "@lineupkeep/backend/auth/AuthorizationScopes";
-import { advertisedScopes, onboardingScopes } from "@lineupkeep/backend/runtime/ApplicationScopes";
+import { retiredScopeNames } from "@lineupgrade/backend/auth/AuthorizationScopes";
+import { advertisedScopes, onboardingScopes } from "@lineupgrade/backend/runtime/ApplicationScopes";
 import { Array as EffectArray } from "effect";
 import { expect, it } from "vitest";
 

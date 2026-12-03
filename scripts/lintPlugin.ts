@@ -81,7 +81,7 @@ const plugin = {
             node,
             message:
               replacement === undefined
-                ? "Parent-relative imports obscure package ownership; add a matching package.json imports alias, or expose a cross-package module through its @lineupkeep package exports."
+                ? "Parent-relative imports obscure package ownership; add a matching package.json imports alias, or expose a cross-package module through its @lineupgrade package exports."
                 : `Parent-relative imports obscure package ownership; use ${replacement} through package.json imports or package exports instead.`,
             ...(replacement === undefined
               ? {}

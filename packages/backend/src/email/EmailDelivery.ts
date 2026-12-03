@@ -19,7 +19,7 @@ import nodemailer from "nodemailer";
 import { appEnvironmentConfig } from "#config/AppEnvironment.ts";
 
 export class EmailDelivery extends Context.Service<EmailDelivery, EmailDeliveryShape>()(
-  "@lineupkeep/backend/email/EmailDelivery",
+  "@lineupgrade/backend/email/EmailDelivery",
 ) {
   static readonly fromConfig: Layer.Layer<EmailDelivery, Config.ConfigError, EmailTransport> =
     Layer.unwrap(

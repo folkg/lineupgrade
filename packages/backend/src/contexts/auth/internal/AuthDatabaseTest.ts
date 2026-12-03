@@ -9,7 +9,7 @@ import { authRelations } from "./AuthDatabase.ts";
 export class AuthDatabaseStatements extends Context.Service<
   AuthDatabaseStatements,
   ReadonlyArray<string>
->()("@lineupkeep/backend/contexts/auth/internal/AuthDatabaseTest/AuthDatabaseStatements") {}
+>()("@lineupgrade/backend/contexts/auth/internal/AuthDatabaseTest/AuthDatabaseStatements") {}
 
 const testDatabase = createTestDatabase();
 

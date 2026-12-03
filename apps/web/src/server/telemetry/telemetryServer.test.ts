@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { makeTelemetryTest } from "@lineupkeep/backend/runtime/internal/TelemetryTest";
-import { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { makeTelemetryTest } from "@lineupgrade/backend/runtime/internal/TelemetryTest";
+import { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Effect, Exit, Tracer, Logger } from "effect";
 import { Array as EffectArray, String as EffectString } from "effect";
 import { TestClock } from "effect/testing";

@@ -110,7 +110,7 @@ export type TransactionOffersError =
   | TransactionOffersPersistenceFailed;
 
 export class TransactionOffers extends Context.Service<TransactionOffers, TransactionOffersShape>()(
-  "@lineupkeep/backend/contexts/connections/TransactionOffers",
+  "@lineupgrade/backend/contexts/connections/TransactionOffers",
 ) {}
 
 export type TransactionOffersShape = {

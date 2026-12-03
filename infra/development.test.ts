@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import {
   containerNameFor,
   postgresContainer,
-} from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+} from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import { assert, expect, it, type TestContext } from "vitest";
 
 import { acquireDevelopmentLock } from "./local/developmentLock.ts";

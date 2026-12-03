@@ -11,7 +11,7 @@ export class ProfessionalTeamKeyResolver extends Context.Service<
   ProfessionalTeamKeyResolver,
   ResolveProviderTeamKey
 >()(
-  "@lineupkeep/backend/contexts/connections/internal/ProfessionalTeamMap/ProfessionalTeamKeyResolver",
+  "@lineupgrade/backend/contexts/connections/internal/ProfessionalTeamMap/ProfessionalTeamKeyResolver",
 ) {}
 
 export const hockeyProfessionalTeams: ReadonlyArray<ProfessionalTeamIdentity> = [

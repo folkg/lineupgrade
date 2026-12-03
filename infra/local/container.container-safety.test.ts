@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import { it } from "@effect/vitest";
-import { docker, removeOwnedContainer } from "@lineupkeep/tools/local-stack/postgresContainer.ts";
+import { docker, removeOwnedContainer } from "@lineupgrade/tools/local-stack/postgresContainer.ts";
 import { Effect, Schema, Schedule } from "effect";
 import { Array as EffectArray } from "effect";
 

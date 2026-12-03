@@ -5,7 +5,7 @@ import type { Provider, ProviderCapabilities } from "./Provider.ts";
 import type { ProviderKey } from "./ProviderKey.ts";
 
 export class ProviderRegistry extends Context.Service<ProviderRegistry, ProviderRegistryShape>()(
-  "@lineupkeep/backend/contexts/connections/ProviderRegistry",
+  "@lineupgrade/backend/contexts/connections/ProviderRegistry",
 ) {}
 
 type ProviderCapabilityEntry = {

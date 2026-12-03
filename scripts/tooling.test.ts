@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { findTableOwnershipConflicts } from "@lineupkeep/backend/scripts/tableOwnership.ts";
+import { findTableOwnershipConflicts } from "@lineupgrade/backend/scripts/tableOwnership.ts";
 import { Effect } from "effect";
 import { Schema } from "effect";
 import { Array as EffectArray } from "effect";
@@ -148,7 +148,7 @@ it("keeps Bun-dispatched Alchemy on its Node branch without inherited credential
   `,
   );
 
-  execFileSync("bun", ["run", "--filter", "@lineupkeep/infra", "plan", "--help"], {
+  execFileSync("bun", ["run", "--filter", "@lineupgrade/infra", "plan", "--help"], {
     cwd: new URL("../", import.meta.url),
     env: {
       PATH: process.env["PATH"],
@@ -234,7 +234,7 @@ const consumedBackendFixture = {
     workspaces: ["packages/*", "apps/*"],
   }),
   "apps/web/src/server/targets/node.ts":
-    'import { used } from "@lineupkeep/backend/calendar/Calendar"; console.log(used);',
+    'import { used } from "@lineupgrade/backend/calendar/Calendar"; console.log(used);',
   "packages/backend/src/contexts/calendar/Calendar.ts":
     'export { used } from "#contexts/calendar/internal/calendarValue.ts";',
   "packages/backend/src/contexts/calendar/internal/calendarValue.ts": "export const used = 1;",

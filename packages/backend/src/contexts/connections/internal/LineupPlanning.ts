@@ -6,7 +6,7 @@ import {
   makeSlotId,
   solveLineup,
   unusableSelection,
-} from "@lineupkeep/lineup-solver";
+} from "@lineupgrade/lineup-solver";
 import type {
   AvailabilityTier,
   LineupAssignment,
@@ -18,7 +18,7 @@ import type {
   SelectionBasis,
   SlotEligibility,
   SlotId,
-} from "@lineupkeep/lineup-solver";
+} from "@lineupgrade/lineup-solver";
 import { Array as EffectArray } from "effect";
 
 import type { LineupLeftInPlacePlayer } from "#contexts/connections/LineupRun.ts";

@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, beforeEach, it } from "@effect/vitest";
-import { decodeUserId } from "@lineupkeep/backend/auth/User";
+import { decodeUserId } from "@lineupgrade/backend/auth/User";
 import { eq } from "drizzle-orm";
 import {
   Array,

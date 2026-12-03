@@ -1,4 +1,4 @@
-# @lineupkeep/yahoo-sdk
+# @lineupgrade/yahoo-sdk
 
 An Effect-native Yahoo Fantasy Sports SDK. It owns Yahoo's hosts, session and crumb handling, request and response schemas, XML write bodies, provider wording, bounds, and retries. A caller never handles a raw `Response`.
 
@@ -9,7 +9,7 @@ The design follows the `@distilled.cloud/*` provider SDKs: resource modules in `
 ## Quick start
 
 ```ts
-import * as Yahoo from "@lineupkeep/yahoo-sdk";
+import * as Yahoo from "@lineupgrade/yahoo-sdk";
 import { Effect, Layer } from "effect";
 
 export const program = Effect.gen(function* () {

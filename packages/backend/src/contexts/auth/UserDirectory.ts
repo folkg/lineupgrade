@@ -4,7 +4,7 @@ import type { Effect } from "effect";
 import type { UserId } from "./User.ts";
 
 export class UserDirectory extends Context.Service<UserDirectory, UserDirectoryShape>()(
-  "@lineupkeep/backend/contexts/auth/UserDirectory",
+  "@lineupgrade/backend/contexts/auth/UserDirectory",
 ) {}
 
 export type UserDirectoryShape = {

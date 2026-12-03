@@ -1,1 +1,1 @@
-export * from "@lineupkeep/hosted-browser/protocol";
+export * from "@lineupgrade/hosted-browser/protocol";

@@ -1,4 +1,4 @@
-import type { FantasyLeague, FantasySport } from "@lineupkeep/backend/connections/FantasyTeam";
+import type { FantasyLeague, FantasySport } from "@lineupgrade/backend/connections/FantasyTeam";
 
 const sportNames: Readonly<Record<FantasySport, string>> = {
   baseball: "Baseball",

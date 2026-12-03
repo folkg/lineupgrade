@@ -21,7 +21,7 @@ export const AutomationSummary = Schema.Struct({
 export type AutomationSummary = typeof AutomationSummary.Type;
 
 export class Automation extends Context.Service<Automation, AutomationShape>()(
-  "@lineupkeep/backend/contexts/connections/Automation",
+  "@lineupgrade/backend/contexts/connections/Automation",
 ) {}
 
 export type AutomationShape = {

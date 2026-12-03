@@ -1,9 +1,9 @@
-import { Automation } from "@lineupkeep/backend/connections/Automation";
-import { LineupRunId } from "@lineupkeep/backend/connections/LineupRun";
-import { LineupDispatcher, LineupWorker } from "@lineupkeep/backend/connections/LineupWork";
-import { Notifications } from "@lineupkeep/backend/connections/Notifications";
-import { FeedbackRetention } from "@lineupkeep/backend/feedback/FeedbackRetention";
-import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
+import { Automation } from "@lineupgrade/backend/connections/Automation";
+import { LineupRunId } from "@lineupgrade/backend/connections/LineupRun";
+import { LineupDispatcher, LineupWorker } from "@lineupgrade/backend/connections/LineupWork";
+import { Notifications } from "@lineupgrade/backend/connections/Notifications";
+import { FeedbackRetention } from "@lineupgrade/backend/feedback/FeedbackRetention";
+import type { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Cause, Config, DateTime, Effect, Exit, Option, Schema } from "effect";
 import { String as EffectString } from "effect";
 import type { HttpClient } from "effect/http";
@@ -133,7 +133,7 @@ function execute(
   request: typeof LineupWorkerRequest.Type,
 ): Effect.Effect<
   Response,
-  import("@lineupkeep/backend/connections/LineupRun").LineupPersistenceFailed,
+  import("@lineupgrade/backend/connections/LineupRun").LineupPersistenceFailed,
   LineupWorker | LineupDispatcher | Automation | Notifications | FeedbackRetention
 > {
   return Effect.gen(function* () {

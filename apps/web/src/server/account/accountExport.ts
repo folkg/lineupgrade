@@ -1,5 +1,5 @@
-import { getCurrentAuthSession } from "@lineupkeep/backend/auth/AuthSession";
-import { AccountExport, AccountExportDocument } from "@lineupkeep/backend/privacy/AccountExport";
+import { getCurrentAuthSession } from "@lineupgrade/backend/auth/AuthSession";
+import { AccountExport, AccountExportDocument } from "@lineupgrade/backend/privacy/AccountExport";
 import { DateTime, Effect, Schema } from "effect";
 
 import { runBackend } from "#server/backendEntry.ts";

@@ -1,4 +1,4 @@
-# @lineupkeep/lineup-solver
+# @lineupgrade/lineup-solver
 
 Provider-neutral, pure lineup optimization for Lineupgrade. Given the league's roster slots, the retained roster, signed scores for one period, an ordered ladder of availability tiers, and the provider's locks, the solver returns either a legal lineup plan or a named refusal.
 

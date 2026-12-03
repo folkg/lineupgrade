@@ -1,6 +1,6 @@
-import type { BackendPlatform } from "@lineupkeep/backend/runtime/BackendPlatform";
-import { BackendRuntime as Runtime } from "@lineupkeep/backend/runtime/BackendRuntime";
-import { PublicInternet } from "@lineupkeep/backend/runtime/PublicInternet";
+import type { BackendPlatform } from "@lineupgrade/backend/runtime/BackendPlatform";
+import { BackendRuntime as Runtime } from "@lineupgrade/backend/runtime/BackendRuntime";
+import { PublicInternet } from "@lineupgrade/backend/runtime/PublicInternet";
 import { Array as EffectArray } from "effect";
 
 import transactionRefusal from "#repo/packages/backend/src/contexts/connections/fixtures/yahoo-transaction-refusal-2026-11-03.json";

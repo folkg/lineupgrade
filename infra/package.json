@@ -1,5 +1,5 @@
 {
-  "name": "@lineupkeep/infra",
+  "name": "@lineupgrade/infra",
   "private": true,
   "type": "module",
   "imports": {
@@ -22,8 +22,8 @@
     "@alchemy.run/sql": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
-    "@lineupkeep/tools": "workspace:*",
-    "@lineupkeep/web": "workspace:*",
+    "@lineupgrade/tools": "workspace:*",
+    "@lineupgrade/web": "workspace:*",
     "alchemy": "catalog:",
     "effect": "catalog:",
     "vite": "catalog:"

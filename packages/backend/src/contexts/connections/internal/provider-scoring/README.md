@@ -42,4 +42,4 @@ that produced them stay here.
 - Reading provider endpoints, declaring capabilities, and writing lineups: the adapter's job.
 - Placing players into slots, locks, reserve eligibility, and the availability ladder order: generic
   planning decisions ([POLICY.md](../../../../../../../docs/fantasy-manager/POLICY.md)).
-- Assignment optimisation: `@lineupkeep/lineup-solver`.
+- Assignment optimisation: `@lineupgrade/lineup-solver`.

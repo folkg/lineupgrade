@@ -1,10 +1,10 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import type {
   ConnectionError,
   ProviderConnection,
-} from "@lineupkeep/backend/connections/Connection";
-import { Connections } from "@lineupkeep/backend/connections/Connections";
-import type { FantasyTeam } from "@lineupkeep/backend/connections/FantasyTeam";
+} from "@lineupgrade/backend/connections/Connection";
+import { Connections } from "@lineupgrade/backend/connections/Connections";
+import type { FantasyTeam } from "@lineupgrade/backend/connections/FantasyTeam";
 import { Effect } from "effect";
 import { Array as EffectArray } from "effect";
 import { dual } from "effect/Function";

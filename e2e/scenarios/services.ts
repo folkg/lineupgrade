@@ -1,7 +1,7 @@
-import type { ProviderConnection } from "@lineupkeep/backend/connections/Connection";
-import { Connections } from "@lineupkeep/backend/connections/Connections";
-import type { FantasyTeam } from "@lineupkeep/backend/connections/FantasyTeam";
-import { decodeProviderKey } from "@lineupkeep/backend/connections/ProviderKey";
+import type { ProviderConnection } from "@lineupgrade/backend/connections/Connection";
+import { Connections } from "@lineupgrade/backend/connections/Connections";
+import type { FantasyTeam } from "@lineupgrade/backend/connections/FantasyTeam";
+import { decodeProviderKey } from "@lineupgrade/backend/connections/ProviderKey";
 import { Array, DateTime, Effect, Redacted, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 

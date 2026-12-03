@@ -1,6 +1,6 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
-import type { ConnectionId } from "@lineupkeep/backend/connections/Connection";
-import type { HostedLinkingSessionId } from "@lineupkeep/backend/connections/HostedLinking";
+import type { UserId } from "@lineupgrade/backend/auth/User";
+import type { ConnectionId } from "@lineupgrade/backend/connections/Connection";
+import type { HostedLinkingSessionId } from "@lineupgrade/backend/connections/HostedLinking";
 import type { DateTime, Redacted } from "effect";
 
 import type {

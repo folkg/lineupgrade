@@ -1,15 +1,15 @@
-import type { AuthenticatedAgent } from "@lineupkeep/backend/auth/Auth";
-import type { AuthorizationScope } from "@lineupkeep/backend/auth/AuthorizationScopes";
-import type { ToolCallClass } from "@lineupkeep/backend/toolCalls/ToolCallQuota";
+import type { AuthenticatedAgent } from "@lineupgrade/backend/auth/Auth";
+import type { AuthorizationScope } from "@lineupgrade/backend/auth/AuthorizationScopes";
+import type { ToolCallClass } from "@lineupgrade/backend/toolCalls/ToolCallQuota";
 import { Context, Effect } from "effect";
 import { Tool } from "effect/ai";
 
 export class RequiredScope extends Context.Service<RequiredScope, AuthorizationScope>()(
-  "@lineupkeep/web/server/mcp/toolAuthorization/RequiredScope",
+  "@lineupgrade/web/server/mcp/toolAuthorization/RequiredScope",
 ) {}
 
 export const CurrentMcpAgent = Context.Reference<AuthenticatedAgent | undefined>(
-  "@lineupkeep/web/server/mcp/toolAuthorization/CurrentMcpAgent",
+  "@lineupgrade/web/server/mcp/toolAuthorization/CurrentMcpAgent",
   { defaultValue: () => undefined },
 );
 

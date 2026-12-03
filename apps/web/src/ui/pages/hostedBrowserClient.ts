@@ -99,7 +99,7 @@ const makeLiveHostedBrowserClient = (): HostedBrowserClientShape => {
 export class HostedBrowserClient extends Context.Service<
   HostedBrowserClient,
   HostedBrowserClientShape
->()("@lineupkeep/web/ui/pages/HostedBrowserClient") {
+>()("@lineupgrade/web/ui/pages/HostedBrowserClient") {
   static readonly layerLive: Layer.Layer<HostedBrowserClient> = Layer.sync(
     HostedBrowserClient,
     makeLiveHostedBrowserClient,

@@ -19,7 +19,7 @@ type FakeGameSourceState = {
 export class FakeGameSourceWorld extends Context.Service<
   FakeGameSourceWorld,
   FakeGameSourceWorldShape
->()("@lineupkeep/backend/contexts/connections/internal/FakeGameSourceTest/FakeGameSourceWorld") {}
+>()("@lineupgrade/backend/contexts/connections/internal/FakeGameSourceTest/FakeGameSourceWorld") {}
 
 export type FakeGameSourceWorldShape = {
   readonly state: Ref.Ref<FakeGameSourceState>;

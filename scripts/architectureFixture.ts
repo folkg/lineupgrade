@@ -154,9 +154,9 @@ function createFixture(files: Readonly<Record<string, string>>): string {
     mkdirSync(join(fixture, "e2e"));
     mkdirSync(join(fixture, "infra"));
     mkdirSync(join(fixture, "tools"));
-    mkdirSync(join(fixture, "node_modules", "@lineupkeep"), { recursive: true });
+    mkdirSync(join(fixture, "node_modules", "@lineupgrade"), { recursive: true });
     for (const entry of readdirSync(join(repositoryRoot, "node_modules"))) {
-      if (entry !== "@lineupkeep") {
+      if (entry !== "@lineupgrade") {
         symlinkSync(
           join(repositoryRoot, "node_modules", entry),
           join(fixture, "node_modules", entry),
@@ -178,7 +178,7 @@ function createFixture(files: Readonly<Record<string, string>>): string {
       );
       symlinkSync(
         join(fixture, workspace),
-        join(fixture, "node_modules", "@lineupkeep", name),
+        join(fixture, "node_modules", "@lineupgrade", name),
         "dir",
       );
     }

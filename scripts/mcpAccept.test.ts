@@ -2,8 +2,8 @@ import {
   acceptedScopeNames,
   currentScopeName,
   retiredScopeAliases,
-} from "@lineupkeep/backend/auth/AuthorizationScopes";
-import { advertisedScopes, onboardingScopes } from "@lineupkeep/backend/runtime/ApplicationScopes";
+} from "@lineupgrade/backend/auth/AuthorizationScopes";
+import { advertisedScopes, onboardingScopes } from "@lineupgrade/backend/runtime/ApplicationScopes";
 import { Array as EffectArray } from "effect";
 import { expect, it } from "vitest";
 

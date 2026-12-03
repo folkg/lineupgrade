@@ -287,7 +287,7 @@ export function refuseCustomPlanning(fake: FakeProviderWorldShape): Effect.Effec
 }
 
 export class FakeProviderWorld extends Context.Service<FakeProviderWorld, FakeProviderWorldShape>()(
-  "@lineupkeep/backend/contexts/connections/internal/ProviderFakeTest/FakeProviderWorld",
+  "@lineupgrade/backend/contexts/connections/internal/ProviderFakeTest/FakeProviderWorld",
 ) {
   static readonly layer = Layer.effect(
     FakeProviderWorld,

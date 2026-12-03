@@ -1,4 +1,4 @@
-import type { UserId } from "@lineupkeep/backend/auth/User";
+import type { UserId } from "@lineupgrade/backend/auth/User";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -22,7 +22,7 @@ export type TeamCardRead = {
 };
 
 export class Connections extends Context.Service<Connections, ConnectionsShape>()(
-  "@lineupkeep/backend/contexts/connections/Connections",
+  "@lineupgrade/backend/contexts/connections/Connections",
 ) {}
 
 export type ConnectionsShape = {

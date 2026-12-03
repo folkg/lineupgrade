@@ -50,7 +50,7 @@ type QuotaReservation = {
 };
 
 export class FeedbackRepository extends Context.Service<FeedbackRepository>()(
-  "@lineupkeep/backend/contexts/feedback/internal/FeedbackRepository",
+  "@lineupgrade/backend/contexts/feedback/internal/FeedbackRepository",
   {
     make: Effect.gen(function* () {
       const database = yield* FeedbackDatabase;

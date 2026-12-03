@@ -12,7 +12,7 @@ export function buildHostedBrowserImage(
   return Effect.gen(function* () {
     const build = yield* Command.Build("BuildHostedBrowser", {
       cwd: new URL("../../", import.meta.url).pathname,
-      command: "bun --filter @lineupkeep/hosted-browser-service build",
+      command: "bun --filter @lineupgrade/hosted-browser-service build",
       env: { NODE_ENV: "production" },
       memo: false,
       outdir: "apps/hosted-browser/.output",

@@ -355,7 +355,7 @@ before and after, so the cold samples carry the container and probe wait, not a 
 **The waking shell.** A document navigation whose render has not started within two seconds is answered
 with a complete static document instead: the wordmark, "Lineupgrade is waking", a `role="status"` line
 that says nothing has been read yet, and a **Try again** link to the same path. It carries
-`x-lineupkeep-waking: 1`, `Cache-Control: no-store` and `noindex, nofollow`, so neither a browser nor a
+`x-lineupgrade-waking: 1`, `Cache-Control: no-store` and `noindex, nofollow`, so neither a browser nor a
 crawler can keep or replay it as a page. It reloads itself once; a second stall within ten seconds
 becomes "taking longer than usual" with the same retry link. It shows no navigation, teams or other data,
 takes no focus, and has no animation to wait on. Healthy renders return in tens of milliseconds, so the
@@ -441,7 +441,7 @@ sh -c 'cd infra && set -a && . ~/.config/lineupkeep/infra.env && set +a && node 
 # 2. Deploy the stack as usual — Alchemy deploys Cloud Run and the Cloudflare
 #    Edge Worker together and prints the Worker URL.
 set -a && source ~/.config/lineupkeep/infra.env && set +a
-bun --filter @lineupkeep/infra deploy -- --stage production
+bun --filter @lineupgrade/infra deploy -- --stage production
 
 # 3. Point BETTER_AUTH_URL in ~/.config/lineupkeep/infra.env to the deployed
 #    Cloudflare origin (e.g. https://lineupkeepweb-edge-<id>.<subdomain>.workers.dev)
@@ -1293,8 +1293,8 @@ Cloud Run owns image publication in [cloudRun.ts](../infra/hosts/cloudRun.ts) us
 After owner bootstrap and authorization, use the scripts in [infra/package.json](../infra/package.json). For example, planning the database is separate from planning the web stack:
 
 ```sh
-bun --filter @lineupkeep/infra plan:database --stage production
-bun --filter @lineupkeep/infra plan --stage production
+bun --filter @lineupgrade/infra plan:database --stage production
+bun --filter @lineupgrade/infra plan --stage production
 ```
 
 Review and record the resulting changes before apply; verify that the applicable mandate covers their resources, cost, and rollout. [migrations.ts](../infra/migrations.ts) applies committed Drizzle migrations against the direct URL; consumed Outputs gate activation on success. Destroy does not roll schema back. Use expand/contract changes and a tested application-data backup/recovery plan. Explicit external-db stages require both URLs and deliberate target confirmation before migrating.

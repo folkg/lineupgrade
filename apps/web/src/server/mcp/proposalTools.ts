@@ -1,13 +1,13 @@
-import { providerSessionRefusal } from "@lineupkeep/backend/connections/Connection";
-import { TeamId } from "@lineupkeep/backend/connections/FantasyTeam";
-import { fantasyQueryScopes } from "@lineupkeep/backend/connections/QueryScopes";
-import { PlayerRef } from "@lineupkeep/backend/connections/QueryValues";
+import { providerSessionRefusal } from "@lineupgrade/backend/connections/Connection";
+import { TeamId } from "@lineupgrade/backend/connections/FantasyTeam";
+import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
+import { PlayerRef } from "@lineupgrade/backend/connections/QueryValues";
 import {
   PendingTradeOffersInput,
   PendingTradeOffersResult,
   TransactionOffers,
-} from "@lineupkeep/backend/connections/TransactionOffers";
-import type { TransactionOffersError } from "@lineupkeep/backend/connections/TransactionOffers";
+} from "@lineupgrade/backend/connections/TransactionOffers";
+import type { TransactionOffersError } from "@lineupgrade/backend/connections/TransactionOffers";
 import {
   ListTransactionMovesInput,
   TransactionMoveId,
@@ -20,8 +20,8 @@ import {
   TransactionPlanRead,
   TransactionPlanService,
   StoredMoveDate,
-} from "@lineupkeep/backend/connections/TransactionPlans";
-import type { TransactionPlanServiceError } from "@lineupkeep/backend/connections/TransactionPlans";
+} from "@lineupgrade/backend/connections/TransactionPlans";
+import type { TransactionPlanServiceError } from "@lineupgrade/backend/connections/TransactionPlans";
 import { Effect, Schema } from "effect";
 import type { Layer } from "effect";
 import { Array as EffectArray } from "effect";

@@ -2,7 +2,7 @@
 
 > Partly superseded by [ADR 0009](0009-provider-score-ownership.md): the plan no longer crosses the
 > seam as assignments plus a scoring `basis`, capabilities no longer declare a community start rate or
-> statistic bases, and `@lineupkeep/lineup-policy` and `@lineupkeep/lineup-scoring` are now provider
+> statistic bases, and `@lineupgrade/lineup-policy` and `@lineupgrade/lineup-scoring` are now provider
 > scoring modules. The registry, provider key, declared-capability, and composition-root decisions
 > here still hold.
 

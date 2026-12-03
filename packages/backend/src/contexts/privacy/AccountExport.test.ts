@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { AccountErasure } from "@lineupkeep/backend/privacy/AccountErasure";
-import { AccountExport, AccountExportDocument } from "@lineupkeep/backend/privacy/AccountExport";
+import { AccountErasure } from "@lineupgrade/backend/privacy/AccountErasure";
+import { AccountExport, AccountExportDocument } from "@lineupgrade/backend/privacy/AccountExport";
 import {
   DateTime,
   Duration,
