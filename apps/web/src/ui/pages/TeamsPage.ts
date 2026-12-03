@@ -249,6 +249,7 @@ const TeamsPageBase = Html.component({
                     action: IconButton(h, {
                       confirmed: true,
                       disabled:
+                        isLoading ||
                         model.pendingControlTeamId !== undefined ||
                         teams.some((team) => team.pending !== undefined),
                       label: "Refresh teams",

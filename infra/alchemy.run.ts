@@ -1,3 +1,4 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
@@ -20,7 +21,7 @@ export const localProviders = Layer.mergeAll(
   Docker.providers(),
   postgresProvider,
 );
-const providers = Layer.mergeAll(localProviders, gcpProviders);
+const providers = Layer.mergeAll(localProviders, gcpProviders, Cloudflare.providers());
 
 export default Alchemy.Stack(
   "LineupkeepWeb",

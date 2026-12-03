@@ -16,6 +16,25 @@ import { TextLink } from "#ui/shared-ui/TextLink.ts";
 
 export const AppShellQueryLayers = Layer.mergeAll(SessionQuery.layer, TransactionCountsQuery.layer);
 
+function isAuthenticatedRoute(route: AppRoute): boolean {
+  switch (route._tag) {
+    case "Teams":
+    case "TeamDetail":
+    case "RunDetail":
+    case "Transactions":
+    case "Account":
+    case "Connections":
+    case "Feedback":
+      return true;
+    case "Landing":
+    case "Auth":
+    case "Consent":
+    case "Erased":
+    case "NotFound":
+      return false;
+  }
+}
+
 export const AppShellNoDeps = Html.component({
   name: "AppShell",
   props: Schema.Struct({
@@ -37,6 +56,8 @@ export const AppShellNoDeps = Html.component({
   view: (h) => {
     const signedIn =
       h.queries.session._tag === "Success" && h.queries.session.value.status === "authenticated";
+    const showNav =
+      signedIn || (h.queries.session._tag === "Initial" && isAuthenticatedRoute(h.props.route));
 
     return PageShell(h, {
       brand: BrandLink(h, {
@@ -45,7 +66,7 @@ export const AppShellNoDeps = Html.component({
         children: productName,
       }),
       navigation:
-        signedIn &&
+        showNav &&
         Nav(h, {
           label: "Primary navigation",
           children: [

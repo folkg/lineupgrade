@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as GCP from "@alchemy.run/gcp";
 import * as Command from "alchemy/Command";
 import type { Input } from "alchemy/Input";
@@ -24,6 +25,7 @@ export function cloudRunHost(
   | import("alchemy").Provider<Command.Build>
   | import("alchemy").Provider<Command.Exec>
   | import("@alchemy.run/docker/Providers").Providers
+  | Cloudflare.Providers
   | GCP.Providers
   | Stage
 > {
@@ -333,6 +335,31 @@ export function cloudRunHost(
         { concurrency: 1 },
       );
       const webUrl = Output.map(service.urls, (urls) => deterministicRunUrl(urls, region, "web"));
+      const cloudflareEdgeEnabled = yield* Config.Boolean("CLOUDFLARE_EDGE_ENABLED").pipe(
+        Config.withDefault(true),
+      );
+      if (cloudflareEdgeEnabled) {
+        const edge = yield* Cloudflare.Workers.Worker("Edge", {
+          main: new URL("../../apps/web/src/edge/cloudflareEdgeProxy.ts", import.meta.url).pathname,
+          compatibility: { date: "2026-12-01" },
+          assets: {
+            directory: new URL("../../apps/web/.output/public", import.meta.url).pathname,
+            notFoundHandling: "single-page-application",
+            runWorkerFirst: ["/*", "!/assets/*", "!/brand/*", "!/favicon.ico"],
+          },
+          env: {
+            UPSTREAM_ORIGIN: webUrl,
+          },
+        });
+        return {
+          url: Output.map(
+            Output.all(edge.url, webUrl),
+            ([edgeUrl, originUrl]) => edgeUrl ?? originUrl,
+          ),
+          healthUrl: webUrl,
+          artifact: image,
+        };
+      }
       return {
         url: webUrl,
         healthUrl: webUrl,
