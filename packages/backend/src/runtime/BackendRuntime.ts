@@ -2,8 +2,12 @@ import { Effect, Layer, ManagedRuntime, Option, Tracer } from "effect";
 import { Headers, HttpTraceContext } from "effect/http";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
 
-import { ApplicationLayer } from "./ApplicationLayer.ts";
-import type { BackendServices } from "./ApplicationLayer.ts";
+import {
+  ApplicationLayer,
+  WorkerApplicationLayer,
+  type BackendServices,
+  type WorkerBackendServices,
+} from "./ApplicationLayer.ts";
 import type { BackendPlatform } from "./BackendPlatform.ts";
 import { BackgroundWork } from "./BackgroundWork.ts";
 import {
@@ -13,7 +17,7 @@ import {
   withRequestHeaders,
 } from "./RequestContext.ts";
 
-export type { BackendServices } from "./ApplicationLayer.ts";
+export type { BackendServices, WorkerBackendServices } from "./ApplicationLayer.ts";
 type RuntimeServices<Services> = Services | RequestContext;
 type PlatformServices = BackgroundWork | OtlpExporter.Flusher;
 
@@ -26,6 +30,27 @@ export class BackendRuntime<Services = BackendServices> {
     );
 
     const runtime = ManagedRuntime.make(Layer.provideMerge(applicationLayer, processLayer));
+    return new BackendRuntime({
+      run: (effect, signal) =>
+        signal === undefined
+          ? runtime.runPromise(effect)
+          : signal.aborted
+            ? runtime.runPromise(Effect.interrupt)
+            : runtime.runPromise(effect, { signal }),
+      runPlatform: (effect) => runtime.runPromise(effect),
+      dispose: () => runtime.dispose(),
+      afterResponse: platform.afterResponse,
+    });
+  }
+
+  static makeWorker(platform: BackendPlatform): BackendRuntime<WorkerBackendServices> {
+    const processLayer = Layer.mergeAll(platform.observability, platform.background);
+    const workerLayer = WorkerApplicationLayer.pipe(
+      Layer.provide(platform.database),
+      Layer.provide(platform.publicInternet),
+    );
+
+    const runtime = ManagedRuntime.make(Layer.provideMerge(workerLayer, processLayer));
     return new BackendRuntime({
       run: (effect, signal) =>
         signal === undefined

@@ -450,7 +450,10 @@ function renderSeasonOverview<M>(
                         numeric: true,
                         type: "meta",
                         tone: "muted",
-                        children: ["Projected ", ScorePair(h, { score: matchup.projected })],
+                        children: [
+                          "Projected ",
+                          ScorePair(h, { score: matchup.projected, type: "meta" }),
+                        ],
                       }),
                     Text(h, { type: "meta", tone: "muted", children: matchupLine(matchup) }),
                   ],
@@ -466,14 +469,14 @@ function renderSeasonOverview<M>(
                     ],
                     rows: matchupCategories.map((row) => [
                       Text(h, {
-                        type: row.result === "win" ? "body-strong" : "body",
+                        type: "body",
                         children: row.name,
                       }),
                       Text(h, {
                         numeric: true,
                         type: row.result === "win" ? "body-strong" : "body",
                         tone:
-                          row.own === null ? "muted" : row.result === "win" ? "action" : "muted",
+                          row.own === null ? "faint" : row.result === "win" ? "default" : "faint",
                         emphasis: row.result === "win" ? "strong" : undefined,
                         children: row.own === null ? "–" : categoryStat(row.own, row.name),
                       }),
@@ -482,10 +485,10 @@ function renderSeasonOverview<M>(
                         type: row.result === "loss" ? "body-strong" : "body",
                         tone:
                           row.opponent === null
-                            ? "muted"
+                            ? "faint"
                             : row.result === "loss"
                               ? "default"
-                              : "muted",
+                              : "faint",
                         emphasis: row.result === "loss" ? "strong" : undefined,
                         children:
                           row.opponent === null ? "–" : categoryStat(row.opponent, row.name),

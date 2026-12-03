@@ -5,35 +5,39 @@ import { Array as EffectArray } from "effect";
 
 import transactionRefusal from "#repo/packages/backend/src/contexts/connections/fixtures/yahoo-transaction-refusal-2026-11-03.json";
 
-export const BackendRuntime = {
-  make: (platform: BackendPlatform) =>
-    Runtime.make({
-      ...platform,
-      publicInternet: PublicInternet.fromTransport((request) => {
-        if (request.url === "https://connections-client.test/client.json") {
-          return Promise.resolve(
-            Response.json({
-              client_id: request.url,
-              client_name: "Lineupgrade test client",
-              redirect_uris: ["http://127.0.0.1:19999/callback"],
-              grant_types: ["authorization_code", "refresh_token"],
-              response_types: ["code"],
-              token_endpoint_auth_method: "none",
-            }),
-          );
-        }
-        const yahoo = yahooResponse(new URL(request.url));
-        if (yahoo instanceof Response) {
-          return Promise.resolve(yahoo);
-        }
-        if (yahoo !== undefined) {
-          return Promise.resolve(Response.json(yahoo));
-        }
-        return Promise.reject(
-          new Error("E2E_TEST_COMPOSITION_DO_NOT_DEPLOY: unknown metadata resource"),
+function withTestInternet(platform: BackendPlatform): BackendPlatform {
+  return {
+    ...platform,
+    publicInternet: PublicInternet.fromTransport((request) => {
+      if (request.url === "https://connections-client.test/client.json") {
+        return Promise.resolve(
+          Response.json({
+            client_id: request.url,
+            client_name: "Lineupgrade test client",
+            redirect_uris: ["http://127.0.0.1:19999/callback"],
+            grant_types: ["authorization_code", "refresh_token"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+          }),
         );
-      }),
+      }
+      const yahoo = yahooResponse(new URL(request.url));
+      if (yahoo instanceof Response) {
+        return Promise.resolve(yahoo);
+      }
+      if (yahoo !== undefined) {
+        return Promise.resolve(Response.json(yahoo));
+      }
+      return Promise.reject(
+        new Error("E2E_TEST_COMPOSITION_DO_NOT_DEPLOY: unknown metadata resource"),
+      );
     }),
+  };
+}
+
+export const BackendRuntime = {
+  make: (platform: BackendPlatform) => Runtime.make(withTestInternet(platform)),
+  makeWorker: (platform: BackendPlatform) => Runtime.makeWorker(withTestInternet(platform)),
 };
 
 function yahooResponse(url: URL): unknown {

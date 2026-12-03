@@ -13,7 +13,9 @@ import {
 
 import type { DeploymentTarget } from "./DeploymentTarget";
 
-const backend = BackendRuntime.make(longRunningProcess());
+const platform = longRunningProcess();
+const backend = BackendRuntime.make(platform);
+const workerBackend = BackendRuntime.makeWorker(platform);
 
 const localPlaywrightHostedBrowser: HostedBrowserFactory = {
   open: async (session, callbacks) => {
@@ -58,6 +60,7 @@ function isLocalChromiumInstalled(): boolean {
 
 export const deploymentTarget: DeploymentTarget = {
   backend,
+  workerBackend,
   hostedBrowser: hostedBrowserFactory(),
   install: () => {
     process.once("SIGINT", stopProcess);
@@ -85,7 +88,7 @@ function stopProcess(): void {
   const closed = deploymentTarget.hostedBrowser?.closeAll() ?? Promise.resolve();
   void closed
     .catch(() => undefined)
-    .then(() => backend.dispose())
+    .then(() => Promise.all([backend.dispose(), workerBackend.dispose()]))
     .then(
       () => process.exit(0),
       () => process.exit(1),

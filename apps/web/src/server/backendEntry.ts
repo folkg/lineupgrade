@@ -4,7 +4,11 @@ import {
 } from "@lineupkeep/backend/auth/Auth";
 import type { SignInSessionId } from "@lineupkeep/backend/auth/SignInSessions";
 import type { UserId } from "@lineupkeep/backend/auth/User";
-import type { BackendOperation, BackendServices } from "@lineupkeep/backend/runtime/BackendRuntime";
+import type {
+  BackendOperation,
+  BackendServices,
+  WorkerBackendServices,
+} from "@lineupkeep/backend/runtime/BackendRuntime";
 import type { RequestContext } from "@lineupkeep/backend/runtime/RequestContext";
 import { Effect, Schema } from "effect";
 import { dual } from "effect/Function";
@@ -108,6 +112,25 @@ export const runBackend: {
     operation: BackendOperation,
     program: Effect.Effect<A, E, R>,
   ): Promise<A> => deploymentTarget.backend.run(program, request, operation),
+);
+
+export const runWorkerBackend: {
+  <A, E, R extends WorkerBackendServices | RequestContext>(
+    request: Request,
+    operation: BackendOperation,
+  ): (program: Effect.Effect<A, E, R>) => Promise<A>;
+  <A, E, R extends WorkerBackendServices | RequestContext>(
+    request: Request,
+    operation: BackendOperation,
+    program: Effect.Effect<A, E, R>,
+  ): Promise<A>;
+} = dual(
+  3,
+  <A, E, R extends WorkerBackendServices | RequestContext>(
+    request: Request,
+    operation: BackendOperation,
+    program: Effect.Effect<A, E, R>,
+  ): Promise<A> => deploymentTarget.workerBackend.run(program, request, operation),
 );
 
 export function mapAuthenticationFailure(error: unknown): never {

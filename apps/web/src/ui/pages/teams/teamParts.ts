@@ -147,7 +147,10 @@ export function TeamProviderLink<M>(
 
 export function ScorePair<M>(
   h: Html.H<M>,
-  options: { readonly score: ScoreView },
+  options: {
+    readonly score: ScoreView;
+    readonly type: "body-strong" | "meta";
+  },
 ): View.Content<M> {
   return Inline(h, {
     as: "span",
@@ -155,9 +158,13 @@ export function ScorePair<M>(
     align: "baseline",
     nowrap: true,
     children: [
-      Text(h, { as: "span", children: scoreText(options.score.points) }),
-      Text(h, { as: "span", tone: "muted", children: "–" }),
-      Text(h, { as: "span", children: scoreText(options.score.opponentPoints) }),
+      Text(h, { as: "span", type: options.type, children: scoreText(options.score.points) }),
+      Text(h, { as: "span", type: options.type, tone: "muted", children: "–" }),
+      Text(h, {
+        as: "span",
+        type: options.type,
+        children: scoreText(options.score.opponentPoints),
+      }),
     ],
   });
 }
@@ -171,7 +178,7 @@ export function MatchupLeadLine<M>(
     : Text(h, {
         numeric: true,
         type: "body-strong",
-        children: ScorePair(h, { score: options.lead.score }),
+        children: ScorePair(h, { score: options.lead.score, type: "body-strong" }),
       });
 }
 
@@ -296,7 +303,10 @@ export function TeamSeasonFacts<M>(
                   numeric: true,
                   type: "meta",
                   tone: "muted",
-                  children: ["Projected ", ScorePair(h, { score: matchup.projected })],
+                  children: [
+                    "Projected ",
+                    ScorePair(h, { score: matchup.projected, type: "meta" }),
+                  ],
                 }),
               Text(h, {
                 type: "meta",

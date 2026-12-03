@@ -4,7 +4,7 @@ import type { Html } from "@effect/ui/html";
 import { WorkMark } from "#ui/shared-ui/ActionMarks.ts";
 
 const stateClass =
-  "grid min-h-[96px] content-center justify-items-start gap-1.5 border-t border-rule py-5 text-body text-ink-soft";
+  "grid min-h-[96px] content-center justify-items-start gap-1.5 py-5 text-body text-ink-soft";
 
 export function EmptyState<M, C extends View.Input<M, unknown>>(
   h: Html.H<M>,

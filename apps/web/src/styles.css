@@ -22,6 +22,7 @@
   html {
     min-height: 100%;
     background: var(--theme-canvas);
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -34,11 +35,16 @@
     font-size: var(--theme-text-body);
     line-height: var(--theme-text-body-line-height);
     scrollbar-color: var(--theme-rule-strong) var(--theme-canvas);
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   input,
-  textarea {
+  textarea,
+  select {
     caret-color: var(--theme-action);
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   a {

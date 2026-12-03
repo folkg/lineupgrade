@@ -73,6 +73,9 @@
   --text-body-strong: var(--theme-text-body);
   --text-body-strong--line-height: var(--theme-text-body-strong-line-height);
   --text-body-strong--font-weight: 600;
+  --text-field: var(--theme-text-field);
+  --text-field--line-height: var(--theme-text-body-line-height);
+  --text-field--font-weight: 400;
   --text-meta: var(--theme-text-meta);
   --text-meta--line-height: var(--theme-text-meta-line-height);
   --text-meta--font-weight: 400;

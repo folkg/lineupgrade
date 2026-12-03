@@ -270,6 +270,27 @@ const AccountDataRepositoryLayer = AccountDataRepository.layer.pipe(
 );
 const AccountErasureLayer = AccountErasureLive.pipe(Layer.provide(AccountDataRepositoryLayer));
 const AccountExportLayer = AccountExportLive.pipe(Layer.provide(AccountDataRepositoryLayer));
+export const WorkerApplicationLayer = Layer.mergeAll(
+  AutomationLayer,
+  NotificationsLayer,
+  LineupDispatcherLayer,
+  LineupWorkerLayer,
+  FeedbackRetentionLayer,
+  FetchHttpClient.layer,
+).pipe(
+  Layer.provide(ConnectionsDatabase.layer),
+  Layer.provide(PostgresLive),
+  Layer.provide(NodeCrypto.layer),
+);
+
+export type WorkerBackendServices =
+  | Automation
+  | Notifications
+  | LineupDispatcher
+  | LineupWorker
+  | FeedbackRetention
+  | HttpClient.HttpClient;
+
 export const ApplicationLayer = Layer.mergeAll(
   ConnectionsLayer,
   HostedLinkingLayer,

@@ -8,7 +8,7 @@ import { Cause, Config, DateTime, Effect, Exit, Option, Schema } from "effect";
 import { String as EffectString } from "effect";
 import type { HttpClient } from "effect/http";
 
-import { runBackend } from "./backendEntry.ts";
+import { runWorkerBackend } from "./backendEntry.ts";
 import {
   createGoogleOidcVerifier,
   type GoogleOidcJwksError,
@@ -65,7 +65,7 @@ export function makeLineupWorkerHandler(options?: {
     options?.loadJwks === undefined ? undefined : { loadJwks: options.loadJwks },
   );
   const executeBackend: LineupWorkerRunner =
-    options?.run ?? ((request, program) => runBackend(request, "lineup.worker", program));
+    options?.run ?? ((request, program) => runWorkerBackend(request, "lineup.worker", program));
   return (request: Request): Promise<Response> =>
     executeBackend(
       request,
