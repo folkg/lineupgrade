@@ -14,6 +14,8 @@ const ScrollMapSchema = Schema.Record(Schema.String, ScrollPositionSchema);
 
 type ScrollPosition = typeof ScrollPositionSchema.Type;
 
+let popPending = false;
+
 function getSessionStorage(): Storage | undefined {
   if (typeof window === "undefined" || typeof sessionStorage === "undefined") {
     return undefined;
@@ -70,6 +72,13 @@ export function saveScrollPosition(pathname: string, position: ScrollPosition): 
   }
 }
 
+export function saveCurrentScroll(pathname: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  saveScrollPosition(pathname, { x: window.scrollX, y: window.scrollY });
+}
+
 export function isParentReturn(from: AppRoute, to: AppRoute): boolean {
   if (from._tag === "TeamDetail" && to._tag === "Teams") {
     return true;
@@ -80,7 +89,39 @@ export function isParentReturn(from: AppRoute, to: AppRoute): boolean {
   return false;
 }
 
-export function restoreSavedScroll(pathname: string): void {
+function scrollToHashOrTop(): void {
+  const hash = window.location.hash;
+  if (hash.length > 1) {
+    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (target !== null) {
+      target.scrollIntoView({ behavior: "instant" });
+      return;
+    }
+  }
+  window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+}
+
+export function applyRouteScroll(pathname: string, options: { readonly restore: boolean }): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const shouldRestore = options.restore || popPending;
+  popPending = false;
+  const saved =
+    shouldRestore && window.location.hash === "" ? readScrollPosition(pathname) : undefined;
+  window.requestAnimationFrame(() => {
+    if (window.location.pathname !== pathname) {
+      return;
+    }
+    if (saved !== undefined) {
+      window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+      return;
+    }
+    scrollToHashOrTop();
+  });
+}
+
+export function restoreInitialScroll(pathname: string): void {
   if (typeof window === "undefined" || window.location.hash !== "") {
     return;
   }
@@ -89,17 +130,18 @@ export function restoreSavedScroll(pathname: string): void {
     return;
   }
   window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      if (window.location.pathname === pathname) {
-        window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
-      }
-    });
+    if (window.location.pathname === pathname) {
+      window.scrollTo({ left: saved.x, top: saved.y, behavior: "instant" });
+    }
   });
 }
 
 export function installScrollTracking(): void {
   if (typeof window === "undefined") {
     return;
+  }
+  if ("scrollRestoration" in window.history) {
+    window.history.scrollRestoration = "manual";
   }
   let frameId: number | undefined;
   const persistCurrent = (): void => {
@@ -116,5 +158,8 @@ export function installScrollTracking(): void {
     },
     { passive: true },
   );
+  window.addEventListener("popstate", () => {
+    popPending = true;
+  });
   window.addEventListener("pagehide", persistCurrent);
 }

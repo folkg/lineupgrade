@@ -4,7 +4,6 @@ import { productName } from "@lineupkeep/brand/product";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 
 import { AppApi } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { IntroPanel } from "#ui/brand-ui/IntroPanel.ts";
 import { SignInMethodsQuery } from "#ui/queries/SessionQueries.ts";
 import { SessionTag } from "#ui/queries/tags.ts";
@@ -724,179 +723,162 @@ const AuthPageBase = Html.component({
         ? `Resend code in ${formatCountdown(model.resendSeconds)}`
         : "Resend code";
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Auth({
-          search: {
-            ...(h.props.redirect === undefined ? {} : { redirect: h.props.redirect }),
-            ...(h.props.googleError === undefined ? {} : { error: h.props.googleError }),
-          },
+    return Spread(h, {
+      variant: "form",
+      start: IntroPanel(h, {
+        cue: "For football and hockey fantasy leagues.",
+        title: Heading(h, {
+          level: 1,
+          type: "section-title",
+          children: "Sign in to Lineupgrade.",
         }),
-        hideFooter: true,
-      },
-      slots: {
-        body: Spread(h, {
-          variant: "form",
-          start: IntroPanel(h, {
-            cue: "For football and hockey fantasy leagues.",
-            title: Heading(h, {
-              level: 1,
-              type: "section-title",
-              children: "Sign in to Lineupgrade.",
-            }),
-            children: Text(h, {
-              type: "body",
-              tone: "muted",
-              children: "We will email you a six-digit code, so there is no password to remember.",
-            }),
-          }),
-          end:
-            step === "email"
-              ? Stack(h, {
-                  gap: "xl",
+        children: Text(h, {
+          type: "body",
+          tone: "muted",
+          children: "We will email you a six-digit code, so there is no password to remember.",
+        }),
+      }),
+      end:
+        step === "email"
+          ? Stack(h, {
+              gap: "xl",
+              children: [
+                Stack(h, {
+                  gap: "md",
                   children: [
-                    Stack(h, {
-                      gap: "md",
-                      children: [
-                        SectionTitle(h, { id: "sign-in-email-title", children: "Sign in" }),
-                        Text(h, {
-                          tone: "muted",
-                          children: "The first sign-in creates your account.",
-                        }),
-                      ],
-                    }),
-                    Stack(h, {
-                      gap: "lg",
-                      children: [
-                        offersGoogle &&
-                          Stack(h, {
-                            gap: "lg",
-                            children: [
-                              Button(h, {
-                                variant: "google",
-                                disabled: isBusy,
-                                state: model.phase === "startingGoogle" ? "working" : "idle",
-                                onPress: AuthMessage.ContinueWithGoogle(),
-                                children: [GoogleGIcon(h), "Continue with Google"],
-                              }),
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: "Or get a code by email.",
-                              }),
-                            ],
-                          }),
-                        Stack(h, {
-                          gap: "none",
-                          children: [
-                            Form(h, {
-                              key: "email-form",
-                              gap: "lg",
-                              novalidate: true,
-                              onSubmit: AuthMessage.SubmitEmail(),
-                              children: [
-                                TextField(h, {
-                                  key: "email",
-                                  name: "email",
-                                  autocomplete: "email",
-                                  disabled: isBusy,
-                                  error: emailError,
-                                  label: "Email",
-                                  type: "email",
-                                  value: model.email,
-                                  onUpdate: ({ value }) => AuthMessage.EmailChanged({ value }),
-                                }),
-                                Button(h, {
-                                  state: model.phase === "sendingCode" ? "working" : "idle",
-                                  type: "submit",
-                                  children: [
-                                    "Email me a code",
-                                    ArrowUpRightIcon(h, { size: "md" }),
-                                  ],
-                                }),
-                              ],
-                            }),
-                            ActionFeedback(h, { feedback: emailFeedback }),
-                          ],
-                        }),
-                      ],
+                    SectionTitle(h, { id: "sign-in-email-title", children: "Sign in" }),
+                    Text(h, {
+                      tone: "muted",
+                      children: "The first sign-in creates your account.",
                     }),
                   ],
-                })
-              : Stack(h, {
-                  gap: "xl",
+                }),
+                Stack(h, {
+                  gap: "lg",
                   children: [
-                    Stack(h, {
-                      gap: "md",
-                      children: [
-                        SectionTitle(h, {
-                          id: "sign-in-code-title",
-                          children: "Check your email.",
-                        }),
-                        Text(h, {
-                          tone: "muted",
-                          children: `We sent a 6-digit code to ${model.sentTo}; it expires in 10 minutes.`,
-                        }),
-                      ],
-                    }),
+                    offersGoogle &&
+                      Stack(h, {
+                        gap: "lg",
+                        children: [
+                          Button(h, {
+                            variant: "google",
+                            disabled: isBusy,
+                            state: model.phase === "startingGoogle" ? "working" : "idle",
+                            onPress: AuthMessage.ContinueWithGoogle(),
+                            children: [GoogleGIcon(h), "Continue with Google"],
+                          }),
+                          Text(h, {
+                            type: "meta",
+                            tone: "muted",
+                            children: "Or get a code by email.",
+                          }),
+                        ],
+                      }),
                     Stack(h, {
                       gap: "none",
                       children: [
                         Form(h, {
-                          key: "code-form",
+                          key: "email-form",
                           gap: "lg",
                           novalidate: true,
-                          onSubmit: AuthMessage.SubmitCode(),
+                          onSubmit: AuthMessage.SubmitEmail(),
                           children: [
                             TextField(h, {
-                              key: "code",
-                              name: "code",
-                              autocomplete: "one-time-code",
+                              key: "email",
+                              name: "email",
+                              autocomplete: "email",
                               disabled: isBusy,
-                              error: codeError,
-                              inputmode: "numeric",
-                              label: "Code",
-                              value: model.code,
-                              weight: "strong",
-                              onUpdate: ({ value }) => AuthMessage.CodeChanged({ value }),
+                              error: emailError,
+                              label: "Email",
+                              type: "email",
+                              value: model.email,
+                              onUpdate: ({ value }) => AuthMessage.EmailChanged({ value }),
                             }),
                             Button(h, {
-                              state: model.phase === "verifying" ? "working" : "idle",
+                              state: model.phase === "sendingCode" ? "working" : "idle",
                               type: "submit",
-                              children: ["Sign in", ArrowUpRightIcon(h, { size: "md" })],
+                              children: ["Email me a code", ArrowUpRightIcon(h, { size: "md" })],
                             }),
                           ],
                         }),
-                        Stack(h, {
-                          align: "start",
-                          gap: "none",
-                          children: [
-                            ActionFeedback(h, {
-                              feedback: codeFeedback,
-                              recoveryDisabled: isBusy,
-                            }),
-                            Button(h, {
-                              variant: "quiet",
-                              disabled: isBusy || model.resendSeconds > 0,
-                              state: model.phase === "resendingCode" ? "working" : "idle",
-                              onPress: AuthMessage.ResendCode(),
-                              children: resendLabel,
-                            }),
-                            Button(h, {
-                              variant: "quiet",
-                              disabled: isBusy,
-                              onPress: AuthMessage.UseDifferentEmail(),
-                              children: "Use a different email",
-                            }),
-                          ],
+                        ActionFeedback(h, { feedback: emailFeedback }),
+                      ],
+                    }),
+                  ],
+                }),
+              ],
+            })
+          : Stack(h, {
+              gap: "xl",
+              children: [
+                Stack(h, {
+                  gap: "md",
+                  children: [
+                    SectionTitle(h, {
+                      id: "sign-in-code-title",
+                      children: "Check your email.",
+                    }),
+                    Text(h, {
+                      tone: "muted",
+                      children: `We sent a 6-digit code to ${model.sentTo}; it expires in 10 minutes.`,
+                    }),
+                  ],
+                }),
+                Stack(h, {
+                  gap: "none",
+                  children: [
+                    Form(h, {
+                      key: "code-form",
+                      gap: "lg",
+                      novalidate: true,
+                      onSubmit: AuthMessage.SubmitCode(),
+                      children: [
+                        TextField(h, {
+                          key: "code",
+                          name: "code",
+                          autocomplete: "one-time-code",
+                          disabled: isBusy,
+                          error: codeError,
+                          inputmode: "numeric",
+                          label: "Code",
+                          value: model.code,
+                          weight: "strong",
+                          onUpdate: ({ value }) => AuthMessage.CodeChanged({ value }),
+                        }),
+                        Button(h, {
+                          state: model.phase === "verifying" ? "working" : "idle",
+                          type: "submit",
+                          children: ["Sign in", ArrowUpRightIcon(h, { size: "md" })],
+                        }),
+                      ],
+                    }),
+                    Stack(h, {
+                      align: "start",
+                      gap: "none",
+                      children: [
+                        ActionFeedback(h, {
+                          feedback: codeFeedback,
+                          recoveryDisabled: isBusy,
+                        }),
+                        Button(h, {
+                          variant: "quiet",
+                          disabled: isBusy || model.resendSeconds > 0,
+                          state: model.phase === "resendingCode" ? "working" : "idle",
+                          onPress: AuthMessage.ResendCode(),
+                          children: resendLabel,
+                        }),
+                        Button(h, {
+                          variant: "quiet",
+                          disabled: isBusy,
+                          onPress: AuthMessage.UseDifferentEmail(),
+                          children: "Use a different email",
                         }),
                       ],
                     }),
                   ],
                 }),
-        }),
-      },
+              ],
+            }),
     });
   },
 });

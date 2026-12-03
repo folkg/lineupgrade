@@ -2,7 +2,6 @@ import { Component } from "@effect/ui";
 import { Html } from "@effect/ui/html";
 import { Schema } from "effect";
 
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { SessionQuery } from "#ui/queries/SessionQueries.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { ButtonLink } from "#ui/shared-ui/ButtonLink.ts";
@@ -47,68 +46,59 @@ const LandingPageBase = Html.component({
     const signedIn =
       h.queries.session._tag === "Success" && h.queries.session.value.status === "authenticated";
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Landing(),
-        hideFooter: true,
-      },
-      slots: {
-        body: Spread(h, {
-          variant: "showcase",
-          start: Stack(h, {
-            gap: "xl",
+    return Spread(h, {
+      variant: "showcase",
+      start: Stack(h, {
+        gap: "xl",
+        children: [
+          Stack(h, {
+            gap: "lg",
             children: [
-              Stack(h, {
-                gap: "lg",
-                children: [
-                  Text(h, {
-                    as: "span",
-                    type: "label",
-                    tone: "muted",
-                    children: "Your lineup. Looked after.",
-                  }),
-                  Heading(h, {
-                    level: 1,
-                    type: "display",
-                    children: "Lineupgrade sets your fantasy lineup.",
-                  }),
-                  Text(h, {
-                    type: "body",
-                    tone: "muted",
-                    children: "It keeps your lineup current; your agent can help with the rest.",
-                  }),
-                ],
+              Text(h, {
+                as: "span",
+                type: "label",
+                tone: "muted",
+                children: "Your lineup. Looked after.",
               }),
-              Stack(h, {
-                align: "start",
-                gap: "sm",
-                children: ButtonLink(h, {
-                  href: signedIn
-                    ? AppRoute.print(AppRoute.Teams())
-                    : AppRoute.print(AppRoute.Auth({ search: {} })),
-                  variant: "primary",
-                  children: signedIn ? "Open your teams" : "Sign in to get started",
-                }),
+              Heading(h, {
+                level: 1,
+                type: "display",
+                children: "Lineupgrade sets your fantasy lineup.",
+              }),
+              Text(h, {
+                type: "body",
+                tone: "muted",
+                children: "It keeps your lineup current; your agent can help with the rest.",
               }),
             ],
           }),
-          end: Stack(h, {
-            gap: "2xl",
-            children: sections.map((section) =>
-              Stack(h, {
-                as: "section",
-                gap: "md",
-                labelledBy: section.id,
-                children: [
-                  SectionTitle(h, { id: section.id, children: section.title }),
-                  Text(h, { type: "body", tone: "muted", children: section.body }),
-                ],
-              }),
-            ),
+          Stack(h, {
+            align: "start",
+            gap: "sm",
+            children: ButtonLink(h, {
+              href: signedIn
+                ? AppRoute.print(AppRoute.Teams())
+                : AppRoute.print(AppRoute.Auth({ search: {} })),
+              variant: "primary",
+              children: signedIn ? "Open your teams" : "Sign in to get started",
+            }),
           }),
-        }),
-      },
+        ],
+      }),
+      end: Stack(h, {
+        gap: "2xl",
+        children: sections.map((section) =>
+          Stack(h, {
+            as: "section",
+            gap: "md",
+            labelledBy: section.id,
+            children: [
+              SectionTitle(h, { id: section.id, children: section.title }),
+              Text(h, { type: "body", tone: "muted", children: section.body }),
+            ],
+          }),
+        ),
+      }),
     });
   },
 });

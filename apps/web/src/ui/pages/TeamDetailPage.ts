@@ -10,7 +10,6 @@ import type {
   TeamSummaryView,
 } from "#contracts/connections/teamContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import {
   cardFormatLabel,
@@ -957,7 +956,7 @@ const TeamDetailContentBase = Html.component({
   },
 });
 
-const TeamDetailContent = TeamDetailContentBase.pipe(
+export const TeamDetailPage = TeamDetailContentBase.pipe(
   Component.provide(
     Layer.mergeAll(
       TeamsQuery.layer,
@@ -968,26 +967,3 @@ const TeamDetailContent = TeamDetailContentBase.pipe(
     ),
   ),
 );
-
-export const TeamDetailPage = Html.component({
-  name: "TeamDetailPage",
-  props: Schema.Struct({ teamId: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.TeamDetail({ params: { teamId: h.props.teamId } }),
-      },
-      slots: {
-        body: TeamDetailContent(h, {
-          key: `team-${h.props.teamId}`,
-          props: { teamId: h.props.teamId },
-        }),
-      },
-    }),
-});

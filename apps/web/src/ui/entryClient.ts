@@ -4,7 +4,7 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { AppApi } from "#ui/api/AppApi.ts";
-import { installScrollTracking, restoreSavedScroll } from "#ui/app-shell/scrollRestoration.ts";
+import { installScrollTracking, restoreInitialScroll } from "#ui/app-shell/scrollRestoration.ts";
 import { App, preloadRoute } from "#ui/App.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppRoute } from "#ui/routes.ts";
@@ -42,7 +42,7 @@ const container = document.getElementById("app");
 if (container !== null) {
   const appLayers = Layer.mergeAll(
     Query.layer(),
-    BrowserRouter.layer({ routes: AppRoute }),
+    BrowserRouter.layer({ routes: AppRoute, scroll: false }),
     AppApi.layerHttp.pipe(Layer.provide(FetchHttpClient.layer)),
     AuthClient.layerLive,
     ExternalNavigation.layerLive,
@@ -65,7 +65,7 @@ if (container !== null) {
             Layer.provide(appLayers),
           )
         : BrowserHost.mount(App, Router.props(AppRoute), container).pipe(Layer.provide(appLayers));
-    restoreSavedScroll(location.pathname);
+    restoreInitialScroll(location.pathname);
     return yield* Layer.launch(rootLayer);
   });
 

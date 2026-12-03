@@ -4,7 +4,11 @@ import { productName } from "@lineupkeep/brand/product";
 import { Effect, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
-import { isParentReturn, restoreSavedScroll } from "#ui/app-shell/scrollRestoration.ts";
+import {
+  applyRouteScroll,
+  isParentReturn,
+  saveCurrentScroll,
+} from "#ui/app-shell/scrollRestoration.ts";
 import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { AppRoute } from "#ui/routes.ts";
@@ -222,26 +226,39 @@ const AppRouteView = Html.component({
       case "Transactions":
         return TransactionsPage(h, { key: "page-transactions", fallback: lazyFallback });
       case "NotFound":
-        return AppShell(h, {
-          key: "page-not-found",
-          props: { route: h.props.route, hideFooter: true },
-          slots: {
-            body: Page(h, {
-              title: "Page not found",
-              lede: "That page does not exist in Lineupgrade.",
-              children: Text(h, {
-                children: [
-                  "Return to ",
-                  TextLink(h, { href: AppRoute.print(AppRoute.Landing()), children: "home" }),
-                  ".",
-                ],
-              }),
-            }),
-          },
+        return Page(h, {
+          title: "Page not found",
+          lede: "That page does not exist in Lineupgrade.",
+          children: Text(h, {
+            children: [
+              "Return to ",
+              TextLink(h, { href: AppRoute.print(AppRoute.Landing()), children: "home" }),
+              ".",
+            ],
+          }),
         });
     }
   },
 });
+
+function hidesFooter(route: AppRoute): boolean {
+  switch (route._tag) {
+    case "Landing":
+    case "Auth":
+    case "Consent":
+    case "Erased":
+    case "NotFound":
+      return true;
+    case "Teams":
+    case "TeamDetail":
+    case "RunDetail":
+    case "Transactions":
+    case "Account":
+    case "Connections":
+    case "Feedback":
+      return false;
+  }
+}
 
 const AppBase = Html.component({
   name: "LineupgradeApp",
@@ -317,10 +334,11 @@ const AppBase = Html.component({
         if (routeKey(route) === routeKey($.model.displayedRoute)) {
           return $.evolve({ pendingRoute: undefined });
         }
+        saveCurrentScroll(AppRoute.print($.model.displayedRoute));
         if (loadedRouteTags.has(routeChunkKey(route))) {
-          if (isParentReturn($.model.displayedRoute, route)) {
-            restoreSavedScroll(AppRoute.print(route));
-          }
+          applyRouteScroll(AppRoute.print(route), {
+            restore: isParentReturn($.model.displayedRoute, route),
+          });
           return $.evolve({ displayedRoute: route, pendingRoute: undefined });
         }
         return $.evolve({ pendingRoute: route }).run(
@@ -339,15 +357,23 @@ const AppBase = Html.component({
         ) {
           return $.model;
         }
-        if (isParentReturn($.model.displayedRoute, route)) {
-          restoreSavedScroll(AppRoute.print(route));
-        }
+        applyRouteScroll(AppRoute.print(route), {
+          restore: isParentReturn($.model.displayedRoute, route),
+        });
         return $.evolve({ displayedRoute: route, pendingRoute: undefined });
       },
-      RouteFailed: ({ route }) =>
-        $.model.pendingRoute !== undefined && routeKey($.model.pendingRoute) === routeKey(route)
-          ? $.evolve({ displayedRoute: route, pendingRoute: undefined })
-          : $.model,
+      RouteFailed: ({ route }) => {
+        if (
+          $.model.pendingRoute === undefined ||
+          routeKey($.model.pendingRoute) !== routeKey(route)
+        ) {
+          return $.model;
+        }
+        applyRouteScroll(AppRoute.print(route), {
+          restore: isParentReturn($.model.displayedRoute, route),
+        });
+        return $.evolve({ displayedRoute: route, pendingRoute: undefined });
+      },
     }),
   view: (h, model) =>
     ThemeProvider(h, {
@@ -359,9 +385,18 @@ const AppBase = Html.component({
             Fragment(h, {
               children: [
                 model.pendingRoute !== undefined && NavigationProgress(h),
-                AppRouteView(h, {
-                  key: "route-view",
-                  props: { route: model.displayedRoute },
+                AppShell(h, {
+                  key: "shell",
+                  props: {
+                    route: model.displayedRoute,
+                    hideFooter: hidesFooter(model.displayedRoute),
+                  },
+                  slots: {
+                    body: AppRouteView(h, {
+                      key: "route-view",
+                      props: { route: model.displayedRoute },
+                    }),
+                  },
                 }),
               ],
             }),

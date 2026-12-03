@@ -14,7 +14,6 @@ import {
 } from "#contracts/connections/hostedBrowserProtocol.ts";
 import { defaultProviderName, providerDisplayName } from "#contracts/connections/providerLabels.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
 import { ConnectionsTag, TeamsTag } from "#ui/queries/tags.ts";
@@ -513,145 +512,132 @@ const ConnectionsPageBase = Html.component({
         ? undefined
         : { type: "attention", message: model.failureMessage };
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Connections({
-          search: {
-            connect: h.props.provider,
-            ...(h.props.connectionId === undefined ? {} : { connection: h.props.connectionId }),
-          },
-        }),
-      },
-      slots: {
-        body: Page(h, {
-          title:
-            h.props.connectionId === undefined
-              ? `Connect ${displayProvider}`
-              : `Reconnect ${displayProvider}`,
-          lede: "This page is only for this sign-in. The private browser closes when you cancel or finish.",
-          children: Stack(h, {
-            gap: "md",
-            children: [
-              Disclosure(h, {
-                summary: "Signing in with Google?",
-                children: Stack(h, {
-                  gap: "xs",
-                  children: [
-                    Text(h, {
-                      type: "body-strong",
-                      children: `${provider} refuses Gmail addresses in this browser.`,
-                    }),
-                    Text(h, {
-                      type: "meta",
-                      tone: "muted",
-                      children: `Choose "Forgot username", then "Use recovery phone number" (or the account's recovery email) and follow the code. If ${provider} only resets the password, sign in with the phone number and that password.`,
-                    }),
-                  ],
+    return Page(h, {
+      title:
+        h.props.connectionId === undefined
+          ? `Connect ${displayProvider}`
+          : `Reconnect ${displayProvider}`,
+      lede: "This page is only for this sign-in. The private browser closes when you cancel or finish.",
+      children: Stack(h, {
+        gap: "md",
+        children: [
+          Disclosure(h, {
+            summary: "Signing in with Google?",
+            children: Stack(h, {
+              gap: "xs",
+              children: [
+                Text(h, {
+                  type: "body-strong",
+                  children: `${provider} refuses Gmail addresses in this browser.`,
                 }),
-              }),
-              Stack(h, {
-                gap: "sm",
-                children: [
-                  model.sessionId !== undefined && model.expiresAt !== undefined
-                    ? Stack(h, {
-                        gap: "sm",
+                Text(h, {
+                  type: "meta",
+                  tone: "muted",
+                  children: `Choose "Forgot username", then "Use recovery phone number" (or the account's recovery email) and follow the code. If ${provider} only resets the password, sign in with the phone number and that password.`,
+                }),
+              ],
+            }),
+          }),
+          Stack(h, {
+            gap: "sm",
+            children: [
+              model.sessionId !== undefined && model.expiresAt !== undefined
+                ? Stack(h, {
+                    gap: "sm",
+                    children: [
+                      BrowserFrame(h, {
+                        frameUrl: model.frameUrl,
+                        notice:
+                          model.status === "identifier-refused"
+                            ? Stack(h, {
+                                gap: "xs",
+                                children: [
+                                  Text(h, {
+                                    type: "body-strong",
+                                    children: `${provider} refuses Gmail addresses in this browser.`,
+                                  }),
+                                  Text(h, {
+                                    type: "meta",
+                                    tone: "muted",
+                                    children: `Choose "Forgot username", then "Use recovery phone number" (or the recovery email on the account), and follow the code. If ${provider} only resets the password, sign in with the phone number and that password. "Sign in with Google" does not work in this browser.`,
+                                  }),
+                                ],
+                              })
+                            : undefined,
+                        statusLabel: statusMessage(model.status),
+                        viewport: viewportSize(model.viewportProfile),
+                        onBack: ConnectionsPageMessage.BrowserInput({
+                          input: { _tag: "Back" },
+                        }),
+                        onCancel: ConnectionsPageMessage.Cancel(),
+                        onInputEvent: (event) =>
+                          ConnectionsPageMessage.BrowserInput({ input: toHostedInput(event) }),
+                      }),
+                      model.status !== "identifier-refused" &&
+                        model.frameUrl !== undefined &&
+                        Text(h, {
+                          live: "polite",
+                          role: "status",
+                          type: "meta",
+                          tone: "muted",
+                          children: model.ready
+                            ? "Connected. Opening your teams…"
+                            : statusMessage(model.status),
+                        }),
+                      model.frameUrl !== undefined &&
+                        Text(h, {
+                          type: "meta",
+                          tone: "muted",
+                          children: `Type on the page as usual. Lineupgrade sends your keystrokes to ${provider} through the private browser and does not store them.`,
+                        }),
+                      Text(h, {
+                        type: "meta",
+                        tone: "muted",
                         children: [
-                          BrowserFrame(h, {
-                            frameUrl: model.frameUrl,
-                            notice:
-                              model.status === "identifier-refused"
-                                ? Stack(h, {
-                                    gap: "xs",
-                                    children: [
-                                      Text(h, {
-                                        type: "body-strong",
-                                        children: `${provider} refuses Gmail addresses in this browser.`,
-                                      }),
-                                      Text(h, {
-                                        type: "meta",
-                                        tone: "muted",
-                                        children: `Choose "Forgot username", then "Use recovery phone number" (or the recovery email on the account), and follow the code. If ${provider} only resets the password, sign in with the phone number and that password. "Sign in with Google" does not work in this browser.`,
-                                      }),
-                                    ],
-                                  })
-                                : undefined,
-                            statusLabel: statusMessage(model.status),
-                            viewport: viewportSize(model.viewportProfile),
-                            onBack: ConnectionsPageMessage.BrowserInput({
-                              input: { _tag: "Back" },
-                            }),
-                            onCancel: ConnectionsPageMessage.Cancel(),
-                            onInputEvent: (event) =>
-                              ConnectionsPageMessage.BrowserInput({ input: toHostedInput(event) }),
+                          "This sign-in expires ",
+                          Time(h, {
+                            datetime: model.expiresAt,
+                            children: formatReaderTime(model.expiresAt),
                           }),
-                          model.status !== "identifier-refused" &&
-                            model.frameUrl !== undefined &&
-                            Text(h, {
-                              live: "polite",
-                              role: "status",
-                              type: "meta",
-                              tone: "muted",
-                              children: model.ready
-                                ? "Connected. Opening your teams…"
-                                : statusMessage(model.status),
-                            }),
-                          model.frameUrl !== undefined &&
-                            Text(h, {
-                              type: "meta",
-                              tone: "muted",
-                              children: `Type on the page as usual. Lineupgrade sends your keystrokes to ${provider} through the private browser and does not store them.`,
-                            }),
-                          Text(h, {
-                            type: "meta",
-                            tone: "muted",
-                            children: [
-                              "This sign-in expires ",
-                              Time(h, {
-                                datetime: model.expiresAt,
-                                children: formatReaderTime(model.expiresAt),
-                              }),
-                              ". Cancelling closes the private browser and discards its data.",
-                            ],
-                          }),
-                        ],
-                      })
-                    : Fragment(h, {
-                        children: [
-                          Text(h, {
-                            type: "body",
-                            tone: "muted",
-                            children:
-                              "Sign in as usual in a private browser used only for this sign-in.",
-                          }),
-                          Inline(h, {
-                            gap: "sm",
-                            children: Button(h, {
-                              state: model.starting ? "working" : "idle",
-                              onPress: ConnectionsPageMessage.Start(),
-                              children:
-                                model.failureMessage === undefined
-                                  ? `Connect ${provider}`
-                                  : "Try again",
-                            }),
-                          }),
+                          ". Cancelling closes the private browser and discards its data.",
                         ],
                       }),
-                  ActionFeedback(h, { feedback }),
-                ],
-              }),
-              Inline(h, {
-                gap: "sm",
-                children: Button(h, {
-                  variant: "secondary",
-                  onPress: ConnectionsPageMessage.BackToAccount(),
-                  children: "Back to account",
-                }),
-              }),
+                    ],
+                  })
+                : Fragment(h, {
+                    children: [
+                      Text(h, {
+                        type: "body",
+                        tone: "muted",
+                        children:
+                          "Sign in as usual in a private browser used only for this sign-in.",
+                      }),
+                      Inline(h, {
+                        gap: "sm",
+                        children: Button(h, {
+                          state: model.starting ? "working" : "idle",
+                          onPress: ConnectionsPageMessage.Start(),
+                          children:
+                            model.failureMessage === undefined
+                              ? `Connect ${provider}`
+                              : "Try again",
+                        }),
+                      }),
+                    ],
+                  }),
+              ActionFeedback(h, { feedback }),
             ],
           }),
-        }),
-      },
+          Inline(h, {
+            gap: "sm",
+            children: Button(h, {
+              variant: "secondary",
+              onPress: ConnectionsPageMessage.BackToAccount(),
+              children: "Back to account",
+            }),
+          }),
+        ],
+      }),
     });
   },
 });

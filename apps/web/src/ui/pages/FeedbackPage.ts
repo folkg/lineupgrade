@@ -9,7 +9,6 @@ import type {
   FeedbackReportView,
 } from "#contracts/feedback/feedbackContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { FeedbackListQuery } from "#ui/queries/FeedbackQueries.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
@@ -593,7 +592,7 @@ const FeedbackContentBase = Html.component({
   },
 });
 
-const FeedbackContent = FeedbackContentBase.pipe(
+export const FeedbackPage = FeedbackContentBase.pipe(
   Component.provide(
     Layer.mergeAll(
       FeedbackListQuery.layer,
@@ -602,32 +601,3 @@ const FeedbackContent = FeedbackContentBase.pipe(
     ),
   ),
 );
-
-export const FeedbackPage = Html.component({
-  name: "FeedbackPage",
-  props: FeedbackPageProps,
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Feedback({
-          search: {
-            ...(h.props.surface === undefined ? {} : { surface: h.props.surface }),
-            ...(h.props.team === undefined ? {} : { team: h.props.team }),
-            ...(h.props.teamName === undefined ? {} : { teamName: h.props.teamName }),
-          },
-        }),
-      },
-      slots: {
-        body: FeedbackContent(h, {
-          key: "content",
-          props: h.props,
-        }),
-      },
-    }),
-});

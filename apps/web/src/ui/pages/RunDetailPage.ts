@@ -3,7 +3,6 @@ import { Html } from "@effect/ui/html";
 import { Cause, Layer, Schema } from "effect";
 
 import { providerDisplayName } from "#contracts/connections/providerLabels.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
   provenanceExplanation,
   runExplanation,
@@ -80,181 +79,173 @@ const RunDetailPageBase = Html.component({
         : "We could not load this lineup run right now.";
     })();
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.RunDetail({ params: { runId: h.props.runId } }),
-      },
-      slots: {
-        body: Page(h, {
-          back:
-            team === undefined
-              ? IconNavLink(h, {
-                  label: "Back to teams",
-                  href: AppRoute.print(AppRoute.Teams()),
-                  children: ArrowLeftIcon(h, { size: "md" }),
-                })
-              : IconNavLink(h, {
-                  label: `Back to ${team.team.name}`,
-                  href: AppRoute.print(AppRoute.TeamDetail({ params: { teamId: team.team.id } })),
-                  children: ArrowLeftIcon(h, { size: "md" }),
-                }),
-          title: "Lineup run",
-          children: Stack(h, {
-            gap: "lg",
-            children: [
-              isLoading
-                ? LoadingState(h, { label: "Loading run", children: "Loading this run…" })
-                : run === undefined
-                  ? Text(h, { type: "body", tone: "muted", children: failureText })
-                  : Stack(h, {
-                      gap: "lg",
+    return Page(h, {
+      back:
+        team === undefined
+          ? IconNavLink(h, {
+              label: "Back to teams",
+              href: AppRoute.print(AppRoute.Teams()),
+              children: ArrowLeftIcon(h, { size: "md" }),
+            })
+          : IconNavLink(h, {
+              label: `Back to ${team.team.name}`,
+              href: AppRoute.print(AppRoute.TeamDetail({ params: { teamId: team.team.id } })),
+              children: ArrowLeftIcon(h, { size: "md" }),
+            }),
+      title: "Lineup run",
+      children: Stack(h, {
+        gap: "lg",
+        children: [
+          isLoading
+            ? LoadingState(h, { label: "Loading run", children: "Loading this run…" })
+            : run === undefined
+              ? Text(h, { type: "body", tone: "muted", children: failureText })
+              : Stack(h, {
+                  gap: "lg",
+                  children: [
+                    Stack(h, {
+                      gap: "sm",
                       children: [
-                        Stack(h, {
+                        SectionTitle(h, { children: teamName }),
+                        Inline(h, {
                           gap: "sm",
                           children: [
-                            SectionTitle(h, { children: teamName }),
-                            Inline(h, {
-                              gap: "sm",
-                              children: [
-                                Text(h, {
-                                  type: "meta",
-                                  children: `${runStatusLabel(run.status)} · ${targetLabel(run.target)}`,
-                                }),
-                                Text(h, {
-                                  type: "meta",
-                                  tone: "muted",
-                                  children: triggerLabel(run),
-                                }),
-                              ],
+                            Text(h, {
+                              type: "meta",
+                              children: `${runStatusLabel(run.status)} · ${targetLabel(run.target)}`,
                             }),
-                            Text(h, { type: "body", children: runExplanation(run) }),
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: triggerLabel(run),
+                            }),
                           ],
                         }),
-                        DefinitionList(h, {
-                          children: [
-                            Definition(h, {
-                              term: "Started",
-                              value: formatDateTime(run.createdAt),
-                            }),
-                            Definition(h, {
-                              term: runIsInProgress(run.status) ? "Updated" : "Finished",
-                              value: formatDateTime(run.updatedAt),
-                            }),
-                            Definition(h, {
-                              term: "Attempts",
-                              value: String(run.attempts),
-                            }),
-                            Definition(h, {
-                              term: "Team",
-                              value: teamName,
-                            }),
-                            run.pending?.retryAt !== undefined &&
-                              Definition(h, {
-                                term: "Retry at",
-                                value: formatReaderTime(run.pending.retryAt),
-                              }),
-                          ],
+                        Text(h, { type: "body", children: runExplanation(run) }),
+                      ],
+                    }),
+                    DefinitionList(h, {
+                      children: [
+                        Definition(h, {
+                          term: "Started",
+                          value: formatDateTime(run.createdAt),
                         }),
-                        run.outcome !== undefined &&
-                          Stack(h, {
-                            gap: "sm",
-                            children: [
-                              SectionTitle(h, { children: "What the run found" }),
-                              run.outcome.provenance !== undefined &&
-                                Text(h, {
-                                  type: "meta",
-                                  tone: "muted",
-                                  children: provenanceExplanation(run.outcome.provenance),
-                                }),
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: `${run.outcome.verified ? confirmedLine(providerName) : "Not yet confirmed."}${run.outcome.reconciled ? " Checked again after the first result was unclear." : ""}`,
-                              }),
-                              run.outcome.changes.length === 0
-                                ? Text(h, {
-                                    type: "meta",
-                                    tone: "muted",
-                                    children: "No player changes were needed.",
-                                  })
-                                : RuleList(h, {
-                                    children: run.outcome.changes.map((change) =>
-                                      RuleListItem(h, {
-                                        children: [
-                                          Text(h, {
-                                            type: "body-strong",
-                                            children: change.name,
-                                          }),
-                                          Text(h, {
-                                            type: "meta",
-                                            tone: "muted",
-                                            children: `${change.from} → ${change.to}`,
-                                          }),
-                                        ],
-                                      }),
-                                    ),
-                                  }),
-                              run.outcome.leftInPlace !== undefined &&
-                                run.outcome.leftInPlace.length > 0 &&
-                                Stack(h, {
-                                  gap: "sm",
-                                  children: [
-                                    SectionTitle(h, { level: 3, children: "Left in place" }),
-                                    RuleList(h, {
-                                      children: run.outcome.leftInPlace.map((player) =>
-                                        RuleListItem(h, {
-                                          children: [
-                                            Inline(h, {
-                                              gap: "sm",
-                                              align: "baseline",
-                                              children: [
-                                                Text(h, {
-                                                  type: "body-strong",
-                                                  children: player.name,
-                                                }),
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: player.slot,
-                                                }),
-                                              ],
-                                            }),
-                                            Text(h, {
-                                              type: "body",
-                                              tone: "muted",
-                                              children: player.reason,
-                                            }),
-                                          ],
-                                        }),
-                                      ),
-                                    }),
-                                  ],
-                                }),
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: `${String(run.outcome.lockedPlayers)} locked · ${String(run.outcome.editablePlayers)} editable`,
-                              }),
-                            ],
+                        Definition(h, {
+                          term: runIsInProgress(run.status) ? "Updated" : "Finished",
+                          value: formatDateTime(run.updatedAt),
+                        }),
+                        Definition(h, {
+                          term: "Attempts",
+                          value: String(run.attempts),
+                        }),
+                        Definition(h, {
+                          term: "Team",
+                          value: teamName,
+                        }),
+                        run.pending?.retryAt !== undefined &&
+                          Definition(h, {
+                            term: "Retry at",
+                            value: formatReaderTime(run.pending.retryAt),
                           }),
                       ],
                     }),
-              run !== undefined &&
-                Inline(h, {
-                  gap: "sm",
-                  children: TextLink(h, {
-                    href: AppRoute.print(
-                      AppRoute.Feedback({ search: { surface: "run", team: run.team } }),
-                    ),
-                    tone: "quiet",
-                    children: "Report a problem with this run",
-                  }),
+                    run.outcome !== undefined &&
+                      Stack(h, {
+                        gap: "sm",
+                        children: [
+                          SectionTitle(h, { children: "What the run found" }),
+                          run.outcome.provenance !== undefined &&
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: provenanceExplanation(run.outcome.provenance),
+                            }),
+                          Text(h, {
+                            type: "meta",
+                            tone: "muted",
+                            children: `${run.outcome.verified ? confirmedLine(providerName) : "Not yet confirmed."}${run.outcome.reconciled ? " Checked again after the first result was unclear." : ""}`,
+                          }),
+                          run.outcome.changes.length === 0
+                            ? Text(h, {
+                                type: "meta",
+                                tone: "muted",
+                                children: "No player changes were needed.",
+                              })
+                            : RuleList(h, {
+                                children: run.outcome.changes.map((change) =>
+                                  RuleListItem(h, {
+                                    children: [
+                                      Text(h, {
+                                        type: "body-strong",
+                                        children: change.name,
+                                      }),
+                                      Text(h, {
+                                        type: "meta",
+                                        tone: "muted",
+                                        children: `${change.from} → ${change.to}`,
+                                      }),
+                                    ],
+                                  }),
+                                ),
+                              }),
+                          run.outcome.leftInPlace !== undefined &&
+                            run.outcome.leftInPlace.length > 0 &&
+                            Stack(h, {
+                              gap: "sm",
+                              children: [
+                                SectionTitle(h, { level: 3, children: "Left in place" }),
+                                RuleList(h, {
+                                  children: run.outcome.leftInPlace.map((player) =>
+                                    RuleListItem(h, {
+                                      children: [
+                                        Inline(h, {
+                                          gap: "sm",
+                                          align: "baseline",
+                                          children: [
+                                            Text(h, {
+                                              type: "body-strong",
+                                              children: player.name,
+                                            }),
+                                            Text(h, {
+                                              type: "meta",
+                                              tone: "muted",
+                                              children: player.slot,
+                                            }),
+                                          ],
+                                        }),
+                                        Text(h, {
+                                          type: "body",
+                                          tone: "muted",
+                                          children: player.reason,
+                                        }),
+                                      ],
+                                    }),
+                                  ),
+                                }),
+                              ],
+                            }),
+                          Text(h, {
+                            type: "meta",
+                            tone: "muted",
+                            children: `${String(run.outcome.lockedPlayers)} locked · ${String(run.outcome.editablePlayers)} editable`,
+                          }),
+                        ],
+                      }),
+                  ],
                 }),
-            ],
-          }),
-        }),
-      },
+          run !== undefined &&
+            Inline(h, {
+              gap: "sm",
+              children: TextLink(h, {
+                href: AppRoute.print(
+                  AppRoute.Feedback({ search: { surface: "run", team: run.team } }),
+                ),
+                tone: "quiet",
+                children: "Report a problem with this run",
+              }),
+            }),
+        ],
+      }),
     });
   },
 });

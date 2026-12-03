@@ -3,7 +3,6 @@ import { Html } from "@effect/ui/html";
 import { Cause, Effect, Layer, Schema } from "effect";
 
 import { defaultProviderKey, defaultProviderName } from "#contracts/connections/providerLabels.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
   allTeamsIdle,
   cardFormatLabel,
@@ -230,360 +229,349 @@ const TeamsPageBase = Html.component({
         ? undefined
         : toFeedbackState(model.feedback);
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Teams(),
-      },
-      slots: {
-        body: Page(h, {
-          lede: "Lineup checks run every hour for each team you turn on. Pause a team to take over.",
-          title: "Teams",
-          children: PageSections(h, {
+    return Page(h, {
+      lede: "Lineup checks run every hour for each team you turn on. Pause a team to take over.",
+      title: "Teams",
+      children: PageSections(h, {
+        children: [
+          Stack(h, {
+            as: "section",
+            gap: "md",
+            labelledBy: "teams-list-title",
             children: [
-              Stack(h, {
-                as: "section",
-                gap: "md",
-                labelledBy: "teams-list-title",
-                children: [
-                  SectionTitle(h, {
-                    id: "teams-list-title",
-                    action: IconButton(h, {
-                      confirmed: true,
-                      disabled:
-                        isLoading ||
-                        model.pendingControlTeamId !== undefined ||
-                        teams.some((team) => team.pending !== undefined),
-                      label: "Refresh teams",
-                      state: model.refreshState,
-                      onPress: TeamsPageMessage.RefreshTeams(),
-                      children: RefreshIcon(h, { size: "md" }),
-                    }),
-                    children: "Your teams",
+              SectionTitle(h, {
+                id: "teams-list-title",
+                action: IconButton(h, {
+                  confirmed: true,
+                  disabled:
+                    isLoading ||
+                    model.pendingControlTeamId !== undefined ||
+                    teams.some((team) => team.pending !== undefined),
+                  label: "Refresh teams",
+                  state: model.refreshState,
+                  onPress: TeamsPageMessage.RefreshTeams(),
+                  children: RefreshIcon(h, { size: "md" }),
+                }),
+                children: "Your teams",
+              }),
+              Text(h, {
+                as: "span",
+                role: "status",
+                srOnly: true,
+                children: model.refreshState === "done" ? "Teams refreshed." : "",
+              }),
+              ActionFeedback(h, { feedback: pageFeedback }),
+              !isLoading &&
+                !loadFailed &&
+                allTeamsIdle(teams) &&
+                Notice(h, {
+                  tone: "neutral",
+                  title: "No teams are being checked.",
+                  children: Text(h, {
+                    type: "meta",
+                    children: "Turn on Lineup checks for the teams you want managed.",
                   }),
-                  Text(h, {
-                    as: "span",
-                    role: "status",
-                    srOnly: true,
-                    children: model.refreshState === "done" ? "Teams refreshed." : "",
-                  }),
-                  ActionFeedback(h, { feedback: pageFeedback }),
-                  !isLoading &&
-                    !loadFailed &&
-                    allTeamsIdle(teams) &&
-                    Notice(h, {
-                      tone: "neutral",
-                      title: "No teams are being checked.",
-                      children: Text(h, {
-                        type: "meta",
-                        children: "Turn on Lineup checks for the teams you want managed.",
-                      }),
-                    }),
-                  isLoading
-                    ? cachedTeams.length > 0
-                      ? RuleList(h, {
-                          busy: true,
-                          surface: "cards",
-                          children: cachedTeams.map((team) => {
-                            const format = cardFormatLabel(team.scoringFormat);
-                            const nameId = `team-card-${team.id}`;
-                            return Card(h, {
-                              key: team.id,
-                              as: "li",
-                              badge:
-                                format === undefined
-                                  ? team.connectionStatus === "ready"
-                                    ? BadgeSkeleton(h)
-                                    : undefined
-                                  : Badge(h, { tone: "neutral", children: format }),
-                              footer: Inline(h, {
-                                gap: "md",
-                                justify: "between",
-                                fullWidth: true,
-                                children: [
-                                  TextSkeleton(h, { type: "meta", width: "w-24" }),
-                                  TextSkeleton(h, { type: "body-strong", width: "w-36" }),
-                                ],
-                              }),
-                              header: TextLink(h, {
-                                id: nameId,
-                                href: AppRoute.print(
-                                  AppRoute.TeamDetail({ params: { teamId: team.id } }),
-                                ),
-                                type: "card-title",
-                                children: team.name,
-                              }),
-                              labelledBy: nameId,
-                              meta: Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: teamContextLabel(team, showCachedProvider),
-                              }),
-                              children: Stack(h, {
-                                gap: "sm",
-                                children: [
-                                  team.connectionStatus === "ready"
-                                    ? TeamSeasonFacts(h, {
-                                        facts: undefined,
-                                        failed: false,
-                                        format: team.scoringFormat,
-                                        loading: true,
-                                      })
-                                    : TextSkeleton(h, { type: "meta", width: "w-48" }),
-                                  CardNote(h, {
-                                    children: Inline(h, {
-                                      gap: "lg",
-                                      justify: "between",
-                                      align: "start",
+                }),
+              isLoading
+                ? cachedTeams.length > 0
+                  ? RuleList(h, {
+                      busy: true,
+                      surface: "cards",
+                      children: cachedTeams.map((team) => {
+                        const format = cardFormatLabel(team.scoringFormat);
+                        const nameId = `team-card-${team.id}`;
+                        return Card(h, {
+                          key: team.id,
+                          as: "li",
+                          badge:
+                            format === undefined
+                              ? team.connectionStatus === "ready"
+                                ? BadgeSkeleton(h)
+                                : undefined
+                              : Badge(h, { tone: "neutral", children: format }),
+                          footer: Inline(h, {
+                            gap: "md",
+                            justify: "between",
+                            fullWidth: true,
+                            children: [
+                              TextSkeleton(h, { type: "meta", width: "w-24" }),
+                              TextSkeleton(h, { type: "body-strong", width: "w-36" }),
+                            ],
+                          }),
+                          header: TextLink(h, {
+                            id: nameId,
+                            href: AppRoute.print(
+                              AppRoute.TeamDetail({ params: { teamId: team.id } }),
+                            ),
+                            type: "card-title",
+                            children: team.name,
+                          }),
+                          labelledBy: nameId,
+                          meta: Text(h, {
+                            type: "meta",
+                            tone: "muted",
+                            children: teamContextLabel(team, showCachedProvider),
+                          }),
+                          children: Stack(h, {
+                            gap: "sm",
+                            children: [
+                              team.connectionStatus === "ready"
+                                ? TeamSeasonFacts(h, {
+                                    facts: undefined,
+                                    failed: false,
+                                    format: team.scoringFormat,
+                                    loading: true,
+                                  })
+                                : TextSkeleton(h, { type: "meta", width: "w-48" }),
+                              CardNote(h, {
+                                children: Inline(h, {
+                                  gap: "lg",
+                                  justify: "between",
+                                  align: "start",
+                                  children: [
+                                    Stack(h, {
+                                      gap: "2xs",
                                       children: [
-                                        Stack(h, {
-                                          gap: "2xs",
-                                          children: [
-                                            Text(h, {
-                                              type: "label",
-                                              tone: "muted",
-                                              children: "Next check",
-                                            }),
-                                            TextSkeleton(h, {
-                                              type: "body-strong",
-                                              width: "w-24",
-                                            }),
-                                            TextSkeleton(h, { type: "meta", width: "w-28" }),
-                                          ],
+                                        Text(h, {
+                                          type: "label",
+                                          tone: "muted",
+                                          children: "Next check",
                                         }),
-                                        Stack(h, {
-                                          gap: "2xs",
-                                          children: [
-                                            Text(h, {
-                                              type: "label",
-                                              tone: "muted",
-                                              children: "Last check",
-                                            }),
-                                            TextSkeleton(h, {
-                                              type: "body-strong",
-                                              width: "w-24",
-                                            }),
-                                            TextSkeleton(h, { type: "meta", width: "w-28" }),
-                                          ],
+                                        TextSkeleton(h, {
+                                          type: "body-strong",
+                                          width: "w-24",
                                         }),
+                                        TextSkeleton(h, { type: "meta", width: "w-28" }),
                                       ],
                                     }),
-                                  }),
-                                ],
-                              }),
-                            });
-                          }),
-                        })
-                      : LoadingState(h, {
-                          label: "Loading teams",
-                          children: "Loading your teams…",
-                        })
-                    : loadFailed
-                      ? ActionFeedback(h, {
-                          feedback: {
-                            type: "attention",
-                            message: "We could not load your teams.",
-                            recovery: {
-                              label: "Refresh",
-                              onPress: TeamsPageMessage.ReloadList(),
-                            },
-                          },
-                        })
-                      : teams.length === 0
-                        ? EmptyState(h, {
-                            title: "No teams yet.",
-                            children: Stack(h, {
-                              gap: "md",
-                              align: "start",
-                              children: [
-                                Text(h, {
-                                  type: "meta",
-                                  tone: "muted",
-                                  children: `Connect your ${defaultProviderName()} account to import its teams. Refresh after joining another league.`,
-                                }),
-                                ButtonLink(h, {
-                                  href: AppRoute.print(
-                                    AppRoute.Connections({
-                                      search: { connect: defaultProviderKey },
+                                    Stack(h, {
+                                      gap: "2xs",
+                                      children: [
+                                        Text(h, {
+                                          type: "label",
+                                          tone: "muted",
+                                          children: "Last check",
+                                        }),
+                                        TextSkeleton(h, {
+                                          type: "body-strong",
+                                          width: "w-24",
+                                        }),
+                                        TextSkeleton(h, { type: "meta", width: "w-28" }),
+                                      ],
                                     }),
-                                  ),
-                                  children: `Connect ${defaultProviderName()}`,
+                                  ],
+                                }),
+                              }),
+                            ],
+                          }),
+                        });
+                      }),
+                    })
+                  : LoadingState(h, {
+                      label: "Loading teams",
+                      children: "Loading your teams…",
+                    })
+                : loadFailed
+                  ? ActionFeedback(h, {
+                      feedback: {
+                        type: "attention",
+                        message: "We could not load your teams.",
+                        recovery: {
+                          label: "Refresh",
+                          onPress: TeamsPageMessage.ReloadList(),
+                        },
+                      },
+                    })
+                  : teams.length === 0
+                    ? EmptyState(h, {
+                        title: "No teams yet.",
+                        children: Stack(h, {
+                          gap: "md",
+                          align: "start",
+                          children: [
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: `Connect your ${defaultProviderName()} account to import its teams. Refresh after joining another league.`,
+                            }),
+                            ButtonLink(h, {
+                              href: AppRoute.print(
+                                AppRoute.Connections({
+                                  search: { connect: defaultProviderKey },
+                                }),
+                              ),
+                              children: `Connect ${defaultProviderName()}`,
+                            }),
+                          ],
+                        }),
+                      })
+                    : RuleList(h, {
+                        busy: model.refreshState === "working",
+                        surface: "cards",
+                        children: teamsBySportThenName(teams).map((team) => {
+                          const facts = cards?.find(
+                            (card) => card.summary.team.id === team.team.id,
+                          );
+                          const season = facts?.season;
+                          const format =
+                            season === undefined
+                              ? cardFormatLabel(team.team.scoringFormat)
+                              : (cardFormatLabel(season.format) ?? season.scoringLabel);
+                          const nameId = `team-card-${team.team.id}`;
+                          const pendingAction =
+                            model.pendingControlTeamId === team.team.id
+                              ? model.pendingControlAction
+                              : undefined;
+                          const settlingAction =
+                            model.settlingControlTeamId === team.team.id &&
+                            model.settlingControlAction !== undefined &&
+                            team.team.automation.status !==
+                              expectedAutomationStatus(model.settlingControlAction)
+                              ? model.settlingControlAction
+                              : undefined;
+                          const optimisticAction = pendingAction ?? settlingAction;
+                          const displayTeam =
+                            optimisticAction === undefined
+                              ? team
+                              : {
+                                  ...team,
+                                  team: {
+                                    ...team.team,
+                                    automation: optimisticAutomation(
+                                      team.team.automation,
+                                      optimisticAction,
+                                    ),
+                                  },
+                                };
+                          const next = nextCheckStatus(displayTeam, now);
+                          const last = lastCheckStatus(teamLastRun(team), now);
+
+                          const cardFeedback =
+                            model.feedback !== undefined && model.feedback.teamId === team.team.id
+                              ? toFeedbackState(model.feedback)
+                              : undefined;
+
+                          return Card(h, {
+                            key: team.team.id,
+                            as: "li",
+                            badge:
+                              format === undefined
+                                ? team.connectionStatus === "ready" && cardsLoading && !cardsFailed
+                                  ? BadgeSkeleton(h)
+                                  : undefined
+                                : Badge(h, { tone: "neutral", children: format }),
+                            footer: Inline(h, {
+                              gap: "md",
+                              justify: "between",
+                              fullWidth: true,
+                              children: [
+                                TeamProviderLink(h, { team: team.team, showProvider }),
+                                TeamControlsView(h, {
+                                  compact: true,
+                                  team: displayTeam,
+                                  pendingAction,
+                                  onControl: (action) =>
+                                    TeamsPageMessage.ControlTeam({
+                                      team: team.team.id,
+                                      action,
+                                    }),
                                 }),
                               ],
                             }),
-                          })
-                        : RuleList(h, {
-                            busy: model.refreshState === "working",
-                            surface: "cards",
-                            children: teamsBySportThenName(teams).map((team) => {
-                              const facts = cards?.find(
-                                (card) => card.summary.team.id === team.team.id,
-                              );
-                              const season = facts?.season;
-                              const format =
-                                season === undefined
-                                  ? cardFormatLabel(team.team.scoringFormat)
-                                  : (cardFormatLabel(season.format) ?? season.scoringLabel);
-                              const nameId = `team-card-${team.team.id}`;
-                              const pendingAction =
-                                model.pendingControlTeamId === team.team.id
-                                  ? model.pendingControlAction
-                                  : undefined;
-                              const settlingAction =
-                                model.settlingControlTeamId === team.team.id &&
-                                model.settlingControlAction !== undefined &&
-                                team.team.automation.status !==
-                                  expectedAutomationStatus(model.settlingControlAction)
-                                  ? model.settlingControlAction
-                                  : undefined;
-                              const optimisticAction = pendingAction ?? settlingAction;
-                              const displayTeam =
-                                optimisticAction === undefined
-                                  ? team
-                                  : {
-                                      ...team,
-                                      team: {
-                                        ...team.team,
-                                        automation: optimisticAutomation(
-                                          team.team.automation,
-                                          optimisticAction,
-                                        ),
-                                      },
-                                    };
-                              const next = nextCheckStatus(displayTeam, now);
-                              const last = lastCheckStatus(teamLastRun(team), now);
-
-                              const cardFeedback =
-                                model.feedback !== undefined &&
-                                model.feedback.teamId === team.team.id
-                                  ? toFeedbackState(model.feedback)
-                                  : undefined;
-
-                              return Card(h, {
-                                key: team.team.id,
-                                as: "li",
-                                badge:
-                                  format === undefined
-                                    ? team.connectionStatus === "ready" &&
-                                      cardsLoading &&
-                                      !cardsFailed
-                                      ? BadgeSkeleton(h)
-                                      : undefined
-                                    : Badge(h, { tone: "neutral", children: format }),
-                                footer: Inline(h, {
-                                  gap: "md",
-                                  justify: "between",
-                                  fullWidth: true,
-                                  children: [
-                                    TeamProviderLink(h, { team: team.team, showProvider }),
-                                    TeamControlsView(h, {
-                                      compact: true,
-                                      team: displayTeam,
-                                      pendingAction,
-                                      onControl: (action) =>
-                                        TeamsPageMessage.ControlTeam({
-                                          team: team.team.id,
-                                          action,
-                                        }),
-                                    }),
-                                  ],
-                                }),
-                                header: TextLink(h, {
-                                  id: nameId,
-                                  href: AppRoute.print(
-                                    AppRoute.TeamDetail({ params: { teamId: team.team.id } }),
-                                  ),
-                                  type: "card-title",
-                                  children: team.team.name,
-                                }),
-                                labelledBy: nameId,
-                                meta: Text(h, {
-                                  type: "meta",
-                                  tone: "muted",
-                                  children: teamContextLabel(team.team, showProvider),
-                                }),
-                                children: Stack(h, {
-                                  gap: "sm",
-                                  children: [
-                                    team.connectionStatus === "ready"
-                                      ? TeamSeasonFacts(h, {
-                                          facts,
-                                          failed: cardsFailed,
-                                          format: season?.format ?? team.team.scoringFormat,
-                                          loading: cardsLoading,
-                                        })
-                                      : TeamAttention(h, { team }),
-                                    CardNote(h, {
-                                      children: Inline(h, {
-                                        gap: "lg",
-                                        justify: "between",
-                                        align: "start",
+                            header: TextLink(h, {
+                              id: nameId,
+                              href: AppRoute.print(
+                                AppRoute.TeamDetail({ params: { teamId: team.team.id } }),
+                              ),
+                              type: "card-title",
+                              children: team.team.name,
+                            }),
+                            labelledBy: nameId,
+                            meta: Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: teamContextLabel(team.team, showProvider),
+                            }),
+                            children: Stack(h, {
+                              gap: "sm",
+                              children: [
+                                team.connectionStatus === "ready"
+                                  ? TeamSeasonFacts(h, {
+                                      facts,
+                                      failed: cardsFailed,
+                                      format: season?.format ?? team.team.scoringFormat,
+                                      loading: cardsLoading,
+                                    })
+                                  : TeamAttention(h, { team }),
+                                CardNote(h, {
+                                  children: Inline(h, {
+                                    gap: "lg",
+                                    justify: "between",
+                                    align: "start",
+                                    children: [
+                                      Stack(h, {
+                                        gap: "2xs",
                                         children: [
-                                          Stack(h, {
-                                            gap: "2xs",
-                                            children: [
-                                              Text(h, {
-                                                type: "label",
-                                                tone: "muted",
-                                                children: "Next check",
-                                              }),
-                                              Text(h, {
-                                                type: "body-strong",
-                                                children: next.value,
-                                              }),
-                                              next.note !== undefined &&
-                                                Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: next.note,
-                                                }),
-                                            ],
+                                          Text(h, {
+                                            type: "label",
+                                            tone: "muted",
+                                            children: "Next check",
                                           }),
-                                          Stack(h, {
-                                            gap: "2xs",
-                                            children: [
-                                              Text(h, {
-                                                type: "label",
-                                                tone: "muted",
-                                                children: "Last check",
-                                              }),
-                                              last === undefined
-                                                ? Text(h, {
-                                                    type: "body-strong",
-                                                    children: "No checks yet",
-                                                  })
-                                                : Stack(h, {
-                                                    gap: "2xs",
-                                                    children: [
-                                                      Text(h, {
-                                                        type: "body-strong",
-                                                        children: last.value,
-                                                      }),
-                                                      last.note !== undefined &&
-                                                        Text(h, {
-                                                          type: "meta",
-                                                          tone: "muted",
-                                                          children: last.note,
-                                                        }),
-                                                    ],
-                                                  }),
-                                            ],
+                                          Text(h, {
+                                            type: "body-strong",
+                                            children: next.value,
                                           }),
+                                          next.note !== undefined &&
+                                            Text(h, {
+                                              type: "meta",
+                                              tone: "muted",
+                                              children: next.note,
+                                            }),
                                         ],
                                       }),
-                                    }),
-                                    ActionFeedback(h, { feedback: cardFeedback }),
-                                  ],
+                                      Stack(h, {
+                                        gap: "2xs",
+                                        children: [
+                                          Text(h, {
+                                            type: "label",
+                                            tone: "muted",
+                                            children: "Last check",
+                                          }),
+                                          last === undefined
+                                            ? Text(h, {
+                                                type: "body-strong",
+                                                children: "No checks yet",
+                                              })
+                                            : Stack(h, {
+                                                gap: "2xs",
+                                                children: [
+                                                  Text(h, {
+                                                    type: "body-strong",
+                                                    children: last.value,
+                                                  }),
+                                                  last.note !== undefined &&
+                                                    Text(h, {
+                                                      type: "meta",
+                                                      tone: "muted",
+                                                      children: last.note,
+                                                    }),
+                                                ],
+                                              }),
+                                        ],
+                                      }),
+                                    ],
+                                  }),
                                 }),
-                              });
+                                ActionFeedback(h, { feedback: cardFeedback }),
+                              ],
                             }),
-                          }),
-                ],
-              }),
+                          });
+                        }),
+                      }),
             ],
           }),
-        }),
-      },
+        ],
+      }),
     });
   },
 });

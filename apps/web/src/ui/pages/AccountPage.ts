@@ -4,7 +4,6 @@ import { Cause, Effect, Layer, Schema } from "effect";
 
 import { accountExportPath, isErasureConfirmation } from "#contracts/account/accountContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { type ThemePreference } from "#ui/app-shell/theme.ts";
 import { ThemeProvider, ThemeProviderMessage } from "#ui/app-shell/ThemeProvider.ts";
 import { ConnectionsSection } from "#ui/pages/ConnectionsSection.ts";
@@ -719,7 +718,7 @@ const AccountContentBase = Html.component({
   },
 });
 
-const AccountContent = AccountContentBase.pipe(
+export const AccountPage = AccountContentBase.pipe(
   Component.provide(
     Layer.mergeAll(
       SignInSessionsQuery.layer,
@@ -733,22 +732,3 @@ const AccountContent = AccountContentBase.pipe(
     ),
   ),
 );
-
-export const AccountPage = Html.component({
-  name: "AccountPage",
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) =>
-    AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Account(),
-      },
-      slots: {
-        body: AccountContent(h, { key: "content" }),
-      },
-    }),
-});

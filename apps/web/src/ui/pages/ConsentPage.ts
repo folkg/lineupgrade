@@ -3,9 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Effect, Layer, Schema } from "effect";
 
 import { AppApi, AppApiError } from "#ui/api/AppApi.ts";
-import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { ConsentRequestQuery } from "#ui/queries/ConsentQueries.ts";
-import { AppRoute } from "#ui/routes.ts";
 import { ExternalNavigation } from "#ui/session/externalNavigation.ts";
 import { ActionBar } from "#ui/shared-ui/ActionBar.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
@@ -132,98 +130,89 @@ const ConsentPageBase = Html.component({
         }
       : undefined;
 
-    return AppShell(h, {
-      key: "shell",
-      props: {
-        route: AppRoute.Consent(),
-        hideFooter: true,
-      },
-      slots: {
-        body: Page(h, {
-          title: isLoading
-            ? "Authorization request"
-            : requestData === undefined
-              ? "Invalid authorization request"
-              : "Connect a client?",
-          lede: isLoading
-            ? "Checking the permissions requested by this client."
-            : requestData === undefined
-              ? "No access can be granted from this page."
-              : "Connect only a client you trust, after reviewing the permissions.",
-          children: isLoading
-            ? LoadingState(h, {
-                label: "Loading authorization request",
-                children: "Loading request details…",
-              })
-            : requestData === undefined
-              ? Text(h, {
-                  children:
-                    "Return to your client and start again; this request is missing, invalid, or expired.",
-                })
-              : Stack(h, {
-                  gap: "lg",
+    return Page(h, {
+      title: isLoading
+        ? "Authorization request"
+        : requestData === undefined
+          ? "Invalid authorization request"
+          : "Connect a client?",
+      lede: isLoading
+        ? "Checking the permissions requested by this client."
+        : requestData === undefined
+          ? "No access can be granted from this page."
+          : "Connect only a client you trust, after reviewing the permissions.",
+      children: isLoading
+        ? LoadingState(h, {
+            label: "Loading authorization request",
+            children: "Loading request details…",
+          })
+        : requestData === undefined
+          ? Text(h, {
+              children:
+                "Return to your client and start again; this request is missing, invalid, or expired.",
+            })
+          : Stack(h, {
+              gap: "lg",
+              children: [
+                Text(h, { children: `Connecting to ${requestData.client.host}` }),
+                requestData.client.name !== null &&
+                  Text(h, {
+                    tone: "muted",
+                    children: `It calls itself “${requestData.client.name}”, but names are not verified.`,
+                  }),
+                Stack(h, {
+                  gap: "sm",
                   children: [
-                    Text(h, { children: `Connecting to ${requestData.client.host}` }),
-                    requestData.client.name !== null &&
-                      Text(h, {
-                        tone: "muted",
-                        children: `It calls itself “${requestData.client.name}”, but names are not verified.`,
-                      }),
-                    Stack(h, {
-                      gap: "sm",
-                      children: [
-                        Text(h, { type: "label", tone: "muted", children: "Client identifier" }),
-                        Text(h, { type: "body", wrap: "words", children: requestData.client.id }),
-                      ],
-                    }),
-                    Stack(h, {
-                      gap: "sm",
-                      children: [
-                        SectionTitle(h, {
-                          id: "consent-permissions-title",
-                          children: "Permissions",
-                        }),
-                        RuleList(h, {
-                          children: requestData.scopes.map((scope) =>
-                            RuleListItem(h, {
-                              key: scope.name,
-                              dense: true,
-                              children: Text(h, { type: "body", children: scope.description }),
-                            }),
-                          ),
-                        }),
-                      ],
-                    }),
-                    ActionBar(h, {
-                      primary: Form(h, {
-                        key: "approve-form",
-                        gap: "md",
-                        onSubmit: ConsentMessage.SubmittedApprove(),
-                        children: Button(h, {
-                          type: "submit",
-                          state: model.pendingDecision === "approving" ? "working" : "idle",
-                          disabled: isPending,
-                          children: "Allow access",
-                        }),
-                      }),
-                      secondary: Form(h, {
-                        key: "deny-form",
-                        gap: "md",
-                        onSubmit: ConsentMessage.SubmittedDeny(),
-                        children: Button(h, {
-                          type: "submit",
-                          variant: "secondary",
-                          state: model.pendingDecision === "denying" ? "working" : "idle",
-                          disabled: isPending,
-                          children: "Deny access",
-                        }),
-                      }),
-                    }),
-                    ActionFeedback(h, { feedback }),
+                    Text(h, { type: "label", tone: "muted", children: "Client identifier" }),
+                    Text(h, { type: "body", wrap: "words", children: requestData.client.id }),
                   ],
                 }),
-        }),
-      },
+                Stack(h, {
+                  gap: "sm",
+                  children: [
+                    SectionTitle(h, {
+                      id: "consent-permissions-title",
+                      children: "Permissions",
+                    }),
+                    RuleList(h, {
+                      children: requestData.scopes.map((scope) =>
+                        RuleListItem(h, {
+                          key: scope.name,
+                          dense: true,
+                          children: Text(h, { type: "body", children: scope.description }),
+                        }),
+                      ),
+                    }),
+                  ],
+                }),
+                ActionBar(h, {
+                  primary: Form(h, {
+                    key: "approve-form",
+                    gap: "md",
+                    onSubmit: ConsentMessage.SubmittedApprove(),
+                    children: Button(h, {
+                      type: "submit",
+                      state: model.pendingDecision === "approving" ? "working" : "idle",
+                      disabled: isPending,
+                      children: "Allow access",
+                    }),
+                  }),
+                  secondary: Form(h, {
+                    key: "deny-form",
+                    gap: "md",
+                    onSubmit: ConsentMessage.SubmittedDeny(),
+                    children: Button(h, {
+                      type: "submit",
+                      variant: "secondary",
+                      state: model.pendingDecision === "denying" ? "working" : "idle",
+                      disabled: isPending,
+                      children: "Deny access",
+                    }),
+                  }),
+                }),
+                ActionFeedback(h, { feedback }),
+              ],
+            }),
     });
   },
 });
