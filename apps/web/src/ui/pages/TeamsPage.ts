@@ -363,15 +363,14 @@ const TeamsPageBase = Html.component({
                                     }),
                                   ],
                                 }),
-                                header: h.span.attr("id", nameId).children(
-                                  TextLink(h, {
-                                    href: AppRoute.print(
-                                      AppRoute.TeamDetail({ params: { teamId: team.team.id } }),
-                                    ),
-                                    type: "card-title",
-                                    children: team.team.name,
-                                  }),
-                                ),
+                                header: TextLink(h, {
+                                  id: nameId,
+                                  href: AppRoute.print(
+                                    AppRoute.TeamDetail({ params: { teamId: team.team.id } }),
+                                  ),
+                                  type: "card-title",
+                                  children: team.team.name,
+                                }),
                                 labelledBy: nameId,
                                 meta: Text(h, {
                                   type: "meta",

@@ -29,6 +29,7 @@ import { ConfirmPrompt } from "#ui/shared-ui/ConfirmDialog.ts";
 import { DownloadLink } from "#ui/shared-ui/DownloadLink.ts";
 import { Form } from "#ui/shared-ui/Form.ts";
 import { formatReaderTime } from "#ui/shared-ui/formatTime.ts";
+import { Fragment } from "#ui/shared-ui/Fragment.ts";
 import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { XIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
@@ -514,93 +515,95 @@ const AccountContentBase = Html.component({
                         },
                       },
                     })
-                  : h.div.class("contents").children(
-                      sessions.length === 0
-                        ? EmptyState(h, {
-                            title: "No sessions listed.",
-                            children: "Sign in again to see where this account is signed in.",
-                          })
-                        : RuleList(h, {
-                            children: sessions.map((session) =>
-                              RuleListItem(h, {
-                                key: session.id,
-                                children: [
-                                  Inline(h, {
-                                    gap: "sm",
-                                    justify: "between",
-                                    children: [
-                                      Text(h, {
-                                        as: "span",
-                                        type: "body-strong",
-                                        children: session.device,
-                                      }),
-                                      !session.current
-                                        ? IconButton(h, {
-                                            disabled:
-                                              model.endingOthers ||
-                                              model.signingOut ||
-                                              (model.endingId !== undefined &&
-                                                model.endingId !== session.id),
-                                            label: `End the ${session.device} session`,
-                                            state:
-                                              model.endingId === session.id ? "working" : "idle",
-                                            onPress: AccountContentMessage.EndSession({
-                                              id: session.id,
+                  : Fragment(h, {
+                      children: [
+                        sessions.length === 0
+                          ? EmptyState(h, {
+                              title: "No sessions listed.",
+                              children: "Sign in again to see where this account is signed in.",
+                            })
+                          : RuleList(h, {
+                              children: sessions.map((session) =>
+                                RuleListItem(h, {
+                                  key: session.id,
+                                  children: [
+                                    Inline(h, {
+                                      gap: "sm",
+                                      justify: "between",
+                                      children: [
+                                        Text(h, {
+                                          as: "span",
+                                          type: "body-strong",
+                                          children: session.device,
+                                        }),
+                                        !session.current
+                                          ? IconButton(h, {
+                                              disabled:
+                                                model.endingOthers ||
+                                                model.signingOut ||
+                                                (model.endingId !== undefined &&
+                                                  model.endingId !== session.id),
+                                              label: `End the ${session.device} session`,
+                                              state:
+                                                model.endingId === session.id ? "working" : "idle",
+                                              onPress: AccountContentMessage.EndSession({
+                                                id: session.id,
+                                              }),
+                                              children: XIcon(h, { size: "md" }),
+                                            })
+                                          : Button(h, {
+                                              disabled:
+                                                model.endingOthers || model.endingId !== undefined,
+                                              state: model.signingOut ? "working" : "idle",
+                                              variant: "secondary",
+                                              onPress: AccountContentMessage.SignOut(),
+                                              children: "Sign out this device",
                                             }),
-                                            children: XIcon(h, { size: "md" }),
-                                          })
-                                        : Button(h, {
-                                            disabled:
-                                              model.endingOthers || model.endingId !== undefined,
-                                            state: model.signingOut ? "working" : "idle",
-                                            variant: "secondary",
-                                            onPress: AccountContentMessage.SignOut(),
-                                            children: "Sign out this device",
-                                          }),
-                                    ],
-                                  }),
-                                  Text(h, {
-                                    type: "meta",
-                                    tone: "muted",
-                                    children: [
-                                      "Started ",
-                                      Time(h, {
-                                        datetime: session.startedAt,
-                                        children: formatReaderTime(session.startedAt),
-                                      }),
-                                      " · Last used ",
-                                      Time(h, {
-                                        datetime: session.lastUsedAt,
-                                        children: formatReaderTime(session.lastUsedAt),
-                                      }),
-                                    ],
-                                  }),
-                                ],
-                              }),
-                            ),
+                                      ],
+                                    }),
+                                    Text(h, {
+                                      type: "meta",
+                                      tone: "muted",
+                                      children: [
+                                        "Started ",
+                                        Time(h, {
+                                          datetime: session.startedAt,
+                                          children: formatReaderTime(session.startedAt),
+                                        }),
+                                        " · Last used ",
+                                        Time(h, {
+                                          datetime: session.lastUsedAt,
+                                          children: formatReaderTime(session.lastUsedAt),
+                                        }),
+                                      ],
+                                    }),
+                                  ],
+                                }),
+                              ),
+                            }),
+                        otherSessions.length > 0 &&
+                          Inline(h, {
+                            gap: "sm",
+                            children: ConfirmPrompt(h, {
+                              key: "end-other-sessions",
+                              props: {
+                                title: "End every other session?",
+                                description: "Other devices will need to sign in again.",
+                                confirmLabel: "End other sessions",
+                                triggerLabel: "End all other sessions",
+                                triggerVariant: "secondary",
+                                triggerTone: "danger",
+                                triggerDisabled: model.signingOut || model.endingId !== undefined,
+                                triggerState: model.endingOthers ? "working" : "idle",
+                              },
+                              onEmit: {
+                                Confirmed: () => AccountContentMessage.EndOtherSessions(),
+                                Cancelled: () => undefined,
+                              },
+                            }),
                           }),
-                      otherSessions.length > 0 &&
-                        Inline(h, {
-                          gap: "sm",
-                          children: ConfirmPrompt(h, {
-                            key: "end-other-sessions",
-                            props: {
-                              title: "End every other session?",
-                              description: "Other devices will need to sign in again.",
-                              confirmLabel: "End other sessions",
-                              triggerLabel: "End all other sessions",
-                              triggerVariant: "secondary",
-                              triggerTone: "danger",
-                              triggerDisabled: model.signingOut || model.endingId !== undefined,
-                              triggerState: model.endingOthers ? "working" : "idle",
-                            },
-                            onEmit: {
-                              Confirmed: () => AccountContentMessage.EndOtherSessions(),
-                              Cancelled: () => undefined,
-                            },
-                          }),
-                        }),
-                    ),
+                      ],
+                    }),
               Text(h, {
                 type: "meta",
                 tone: "muted",
@@ -651,38 +654,40 @@ const AccountContentBase = Html.component({
                       },
                     })
                   : exportStatus?.usable === true
-                    ? h.div.class("contents").children(
-                        Text(h, {
-                          children: "Your download is ready. After erasing, it is the only copy.",
-                        }),
-                        Form(h, {
-                          key: "erase-form",
-                          gap: "md",
-                          onSubmit: AccountContentMessage.SubmitErase(),
-                          children: [
-                            TextField(h, {
-                              key: "erase-confirmation",
-                              name: "confirmation",
-                              autocomplete: "off",
-                              error: model.confirmationError,
-                              label: "Type erase my account to confirm",
-                              value: model.confirmation,
-                              onUpdate: ({ value }) =>
-                                AccountContentMessage.ConfirmationChanged({ value }),
-                            }),
-                            Inline(h, {
-                              gap: "sm",
-                              children: Button(h, {
-                                state: model.erasing ? "working" : "idle",
-                                tone: "danger",
-                                type: "submit",
-                                variant: "primary",
-                                children: "Erase my account",
+                    ? Fragment(h, {
+                        children: [
+                          Text(h, {
+                            children: "Your download is ready. After erasing, it is the only copy.",
+                          }),
+                          Form(h, {
+                            key: "erase-form",
+                            gap: "md",
+                            onSubmit: AccountContentMessage.SubmitErase(),
+                            children: [
+                              TextField(h, {
+                                key: "erase-confirmation",
+                                name: "confirmation",
+                                autocomplete: "off",
+                                error: model.confirmationError,
+                                label: "Type erase my account to confirm",
+                                value: model.confirmation,
+                                onUpdate: ({ value }) =>
+                                  AccountContentMessage.ConfirmationChanged({ value }),
                               }),
-                            }),
-                          ],
-                        }),
-                      )
+                              Inline(h, {
+                                gap: "sm",
+                                children: Button(h, {
+                                  state: model.erasing ? "working" : "idle",
+                                  tone: "danger",
+                                  type: "submit",
+                                  variant: "primary",
+                                  children: "Erase my account",
+                                }),
+                              }),
+                            ],
+                          }),
+                        ],
+                      })
                     : exportStatus?.latest !== undefined
                       ? Text(h, {
                           type: "meta",

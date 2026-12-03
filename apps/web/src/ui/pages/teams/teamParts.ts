@@ -149,13 +149,17 @@ export function ScorePair<M>(
   h: Html.H<M>,
   options: { readonly score: ScoreView },
 ): View.Content<M> {
-  return h.span
-    .class("inline-flex items-baseline gap-1.5")
-    .children(
-      h.span.children(scoreText(options.score.points)),
-      h.span.class("text-ink-soft").children("–"),
-      h.span.children(scoreText(options.score.opponentPoints)),
-    );
+  return Inline(h, {
+    as: "span",
+    gap: "2xs",
+    align: "baseline",
+    nowrap: true,
+    children: [
+      Text(h, { as: "span", children: scoreText(options.score.points) }),
+      Text(h, { as: "span", tone: "muted", children: "–" }),
+      Text(h, { as: "span", children: scoreText(options.score.opponentPoints) }),
+    ],
+  });
 }
 
 export function MatchupLeadLine<M>(

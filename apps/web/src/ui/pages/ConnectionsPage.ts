@@ -24,6 +24,7 @@ import { BrowserFrame, type BrowserFrameEvent } from "#ui/shared-ui/BrowserFrame
 import { Button } from "#ui/shared-ui/Button.ts";
 import { Disclosure } from "#ui/shared-ui/Disclosure.ts";
 import { formatReaderTime } from "#ui/shared-ui/formatTime.ts";
+import { Fragment } from "#ui/shared-ui/Fragment.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
@@ -612,25 +613,27 @@ const ConnectionsPageBase = Html.component({
                           }),
                         ],
                       })
-                    : h.div.class("contents").children(
-                        Text(h, {
-                          type: "body",
-                          tone: "muted",
-                          children:
-                            "Sign in as usual in a private browser used only for this sign-in.",
-                        }),
-                        Inline(h, {
-                          gap: "sm",
-                          children: Button(h, {
-                            state: model.starting ? "working" : "idle",
-                            onPress: ConnectionsPageMessage.Start(),
+                    : Fragment(h, {
+                        children: [
+                          Text(h, {
+                            type: "body",
+                            tone: "muted",
                             children:
-                              model.failureMessage === undefined
-                                ? `Connect ${provider}`
-                                : "Try again",
+                              "Sign in as usual in a private browser used only for this sign-in.",
                           }),
-                        }),
-                      ),
+                          Inline(h, {
+                            gap: "sm",
+                            children: Button(h, {
+                              state: model.starting ? "working" : "idle",
+                              onPress: ConnectionsPageMessage.Start(),
+                              children:
+                                model.failureMessage === undefined
+                                  ? `Connect ${provider}`
+                                  : "Try again",
+                            }),
+                          }),
+                        ],
+                      }),
                   ActionFeedback(h, { feedback }),
                 ],
               }),

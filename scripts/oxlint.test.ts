@@ -574,6 +574,39 @@ it.concurrent.each([
   expect(result.output).toContain("add a token to brand-theme.css and design-system.css");
 });
 
+it.concurrent("rejects raw HTML builders and style escape hatches outside shared-ui", async () => {
+  const result = await checkLint({
+    "apps/web/src/ui/pages/ExamplePage.ts": [
+      "interface H { readonly div: { class(value: string): unknown }; readonly span: unknown }",
+      "declare function Button(h: H, options: { readonly class?: string }): unknown;",
+      "export function render(h: H): unknown {",
+      '  return [h.div.class("grid gap-2"), h.span, Button(h, { class: "p-4" })];',
+      "}",
+    ].join("\n"),
+  });
+
+  expect(result.status).toBeGreaterThan(0);
+  expect(result.output.match(/repository\(no-intrinsic-elements\)/g)).toHaveLength(2);
+  expect(result.output.match(/repository\(no-style-props\)/g)).toHaveLength(2);
+});
+
+it.concurrent("permits Html.H helpers in pages and raw HTML/classes in shared-ui", async () => {
+  const result = await checkLint({
+    "apps/web/src/ui/pages/ExamplePage.ts": [
+      "interface H { readonly props: { readonly title: string }; readonly queries: unknown; readonly reads: unknown; readonly slots: unknown }",
+      "export function render(h: H): readonly unknown[] {",
+      "  return [h.props.title, h.queries, h.reads, h.slots];",
+      "}",
+    ].join("\n"),
+    "apps/web/src/ui/shared-ui/Box.ts": [
+      "interface H { readonly div: { class(value: string): unknown } }",
+      'export function Box(h: H): unknown { return h.div.class("grid gap-2"); }',
+    ].join("\n"),
+  });
+
+  expect(result.status, result.output).toBe(0);
+});
+
 it.concurrent.each(["Calendar.test.ts"])("rejects unbound instance methods in %s", async (file) => {
   const result = await checkLint({
     [`apps/web/src/browser/calendar/${file}`]:

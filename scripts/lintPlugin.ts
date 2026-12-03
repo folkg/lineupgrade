@@ -291,12 +291,17 @@ const plugin = {
     },
     "no-intrinsic-elements": {
       create: (context: DesignSystemRuleContext) => ({
-        JSXOpeningElement: (node: DesignSystemJSXOpeningElement) => {
-          const name = designSystemIntrinsicName(node.name);
-          if (name !== undefined) {
+        MemberExpression: (node: DesignSystemMemberExpression) => {
+          if (
+            !node.computed &&
+            node.object.type === "Identifier" &&
+            node.object.name === "h" &&
+            node.property.type === "Identifier" &&
+            !designSystemHtmlBuilderHelpers.has(node.property.name)
+          ) {
             context.report({
               node,
-              message: `Rendering <${name}> outside the design system bypasses shared markup and accessibility; compose browser/shared-ui or browser/brand-ui components instead.`,
+              message: `Rendering \`h.${node.property.name}\` outside the design system bypasses shared markup and accessibility; compose shared-ui or brand-ui components instead.`,
             });
           }
         },
@@ -304,11 +309,28 @@ const plugin = {
     },
     "no-style-props": {
       create: (context: DesignSystemRuleContext) => ({
-        JSXAttribute: (node: DesignSystemJSXAttribute) => {
-          if (node.name.type === "JSXIdentifier" && designSystemStyleProps.has(node.name.name)) {
+        CallExpression: (node: DesignSystemCallExpression) => {
+          if (
+            node.callee.type === "MemberExpression" &&
+            !node.callee.computed &&
+            node.callee.property.type === "Identifier" &&
+            designSystemStyleProps.has(node.callee.property.name)
+          ) {
             context.report({
               node,
-              message: `Passing \`${node.name.name}\` bypasses design-system tokens; use a named prop such as variant, tone, size, or gap on a shared-ui or brand-ui component.`,
+              message: `Calling \`.${node.callee.property.name}()\` outside the design system bypasses design-system tokens; use a named prop such as variant, tone, size, or gap on a shared-ui or brand-ui component.`,
+            });
+          }
+        },
+        Property: (node: DesignSystemProperty) => {
+          if (
+            !node.computed &&
+            node.key.type === "Identifier" &&
+            designSystemStyleProps.has(node.key.name)
+          ) {
+            context.report({
+              node,
+              message: `Passing \`${node.key.name}\` outside the design system bypasses design-system tokens; use a named prop such as variant, tone, size, or gap on a shared-ui or brand-ui component.`,
             });
           }
         },
@@ -335,27 +357,6 @@ const plugin = {
           },
         };
       },
-    },
-    "no-state": {
-      create: (context: ViewRuleContext) => ({
-        ImportDeclaration: (node: ViewImportDeclaration) => {
-          if (node.source.value !== "solid-js" || node.importKind === "type") {
-            return;
-          }
-          for (const specifier of node.specifiers) {
-            if (
-              specifier.type === "ImportSpecifier" &&
-              specifier.importKind !== "type" &&
-              !viewRenderingImports.has(viewImportedName(specifier))
-            ) {
-              context.report({
-                node: specifier,
-                message: `\`${viewImportedName(specifier)}\` gives a view state or orchestration, which belongs to its controller; move it into a \`use*.ts\` controller and expose a model or intent.`,
-              });
-            }
-          }
-        },
-      }),
     },
     "production-services": {
       create: (context: VerificationScenarioRuleContext) => {
@@ -680,6 +681,8 @@ function importPackage(directory: string): ImportPackage | undefined {
 
 const designSystemStyleProps = new Set(["class", "className", "classList", "style"]);
 
+const designSystemHtmlBuilderHelpers = new Set(["props", "queries", "reads", "slots"]);
+
 const designSystemTokenUtility =
   /^(?:text|font|leading|tracking|bg|border(?:-[xytrblse])?|outline|ring(?:-offset)?|shadow|inset-shadow|drop-shadow|text-shadow|rounded(?:-[a-z]{1,2})?|ease|duration|delay|animate|decoration|fill|stroke|caret|accent|from|via|to|divide(?:-[xy])?)-[[(]/;
 
@@ -712,31 +715,6 @@ function designSystemWithoutVariants(token: string): string {
     }
   }
   return token.slice(start);
-}
-
-function designSystemIntrinsicName(name: DesignSystemJSXElementName): string | undefined {
-  if (name.type === "JSXNamespacedName") {
-    return `${name.namespace.name}:${name.name.name}`;
-  }
-  return name.type === "JSXIdentifier" && /^[a-z]/.test(name.name) ? name.name : undefined;
-}
-
-const viewRenderingImports = new Set([
-  "Errored",
-  "For",
-  "Loading",
-  "Match",
-  "Repeat",
-  "Reveal",
-  "Show",
-  "Switch",
-  "onSettled",
-]);
-
-function viewImportedName(specifier: ViewImportSpecifier): string {
-  return specifier.imported.type === "Identifier"
-    ? specifier.imported.name
-    : specifier.imported.value;
 }
 
 function verificationScenarioRestricted(name: string): boolean {
@@ -1335,51 +1313,37 @@ type DesignSystemRuleContext = {
 
 type DesignSystemAstNode = { readonly type: string };
 
-type DesignSystemJSXIdentifier = { readonly type: "JSXIdentifier"; readonly name: string };
-
-type DesignSystemJSXElementName =
-  | DesignSystemJSXIdentifier
-  | {
-      readonly type: "JSXNamespacedName";
-      readonly namespace: DesignSystemJSXIdentifier;
-      readonly name: DesignSystemJSXIdentifier;
-    }
-  | { readonly type: "JSXMemberExpression" };
-
-type DesignSystemJSXOpeningElement = DesignSystemAstNode & {
-  readonly name: DesignSystemJSXElementName;
+type DesignSystemIdentifier = {
+  readonly type: "Identifier";
+  readonly name: string;
 };
 
-type DesignSystemJSXAttribute = DesignSystemAstNode & {
-  readonly name: DesignSystemJSXIdentifier | { readonly type: "JSXNamespacedName" };
+type DesignSystemOtherNode = {
+  readonly type: "Other";
+};
+
+type DesignSystemMemberExpression = {
+  readonly type: "MemberExpression";
+  readonly computed: boolean;
+  readonly object: DesignSystemIdentifier | DesignSystemOtherNode;
+  readonly property: DesignSystemIdentifier | DesignSystemOtherNode;
+};
+
+type DesignSystemCallExpression = {
+  readonly type: "CallExpression";
+  readonly callee: DesignSystemMemberExpression | DesignSystemOtherNode;
+};
+
+type DesignSystemProperty = {
+  readonly type: "Property";
+  readonly computed: boolean;
+  readonly key: DesignSystemIdentifier | DesignSystemOtherNode;
 };
 
 type DesignSystemLiteral = DesignSystemAstNode & { readonly value: unknown };
 
 type DesignSystemTemplateElement = DesignSystemAstNode & {
   readonly value: { readonly raw: string; readonly cooked: string | null };
-};
-
-type ViewRuleContext = {
-  readonly report: (descriptor: { readonly node: ViewAstNode; readonly message: string }) => void;
-};
-
-type ViewAstNode = { readonly type: string };
-
-type ViewImportSpecifier = ViewAstNode & {
-  readonly type: "ImportSpecifier";
-  readonly importKind?: "type" | "value";
-  readonly imported:
-    | { readonly type: "Identifier"; readonly name: string }
-    | { readonly type: "Literal"; readonly value: string };
-};
-
-type ViewImportDeclaration = ViewAstNode & {
-  readonly importKind?: "type" | "value";
-  readonly source: { readonly value: string };
-  readonly specifiers: ReadonlyArray<
-    ViewImportSpecifier | { readonly type: "ImportDefaultSpecifier" | "ImportNamespaceSpecifier" }
-  >;
 };
 
 type VerificationScenarioRuleContext = {

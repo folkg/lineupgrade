@@ -7,8 +7,8 @@ import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { AppRoute } from "#ui/routes.ts";
-import { WorkMark } from "#ui/shared-ui/ActionMarks.ts";
-import { Heading } from "#ui/shared-ui/Heading.ts";
+import { Fragment } from "#ui/shared-ui/Fragment.ts";
+import { NavigationProgress, RouteLoadError } from "#ui/shared-ui/NavigationProgress.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
 import { TextLink } from "#ui/shared-ui/TextLink.ts";
@@ -120,14 +120,12 @@ const AppRouteView = Html.component({
   view: (h) => {
     const lazyFallback = (result: Component.Lazy.Result): View.Content<never> => {
       if (result._tag !== "Failure") {
-        return h.div.class("contents");
+        return Fragment(h);
       }
-      return h.main
-        .class("mx-auto grid max-w-3xl gap-2 px-6 py-16")
-        .children(
-          Heading(h, { level: 1, type: "section-title", children: "Could not load page" }),
-          Text(h, { type: "body", tone: "muted", children: "Reload the page to try again." }),
-        );
+      return RouteLoadError(h, {
+        title: "Could not load page",
+        message: "Reload the page to try again.",
+      });
     };
 
     switch (h.props.route._tag) {
@@ -322,24 +320,15 @@ const AppBase = Html.component({
         UnsavedChangesProvider(h, {
           key: "unsaved",
           view: () =>
-            h.div.class("contents").children(
-              model.pendingRoute !== undefined &&
-                h.div
-                  .attr("aria-hidden", "true")
-                  .class(
-                    "pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-transparent",
-                  )
-                  .children(
-                    WorkMark(h, {
-                      trackClass: "inset-0",
-                      barClass: "inset-y-0 w-[34%] bg-action",
-                    }),
-                  ),
-              AppRouteView(h, {
-                key: "route-view",
-                props: { route: model.displayedRoute },
-              }),
-            ),
+            Fragment(h, {
+              children: [
+                model.pendingRoute !== undefined && NavigationProgress(h),
+                AppRouteView(h, {
+                  key: "route-view",
+                  props: { route: model.displayedRoute },
+                }),
+              ],
+            }),
         }),
     }),
 });

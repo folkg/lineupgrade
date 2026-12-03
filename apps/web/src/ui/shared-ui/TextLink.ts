@@ -11,6 +11,7 @@ export function TextLink<
 >(
   h: Html.H<M>,
   options: {
+    readonly id?: string | undefined;
     readonly href: string;
     readonly type?: Extract<TextType, "card-title" | "body-strong" | "meta"> | undefined;
     readonly tone?: "action" | "quiet" | undefined;
@@ -19,7 +20,7 @@ export function TextLink<
   },
 ): View.Content<M, View.Requirements<CBody> | View.Requirements<CIcon>> {
   return h.a
-    .attr("href", options.href)
+    .attrs({ id: options.id, href: options.href })
     .class(
       cx(
         "justify-self-start focus-visible:outline-none focus-visible:shadow-focus",
