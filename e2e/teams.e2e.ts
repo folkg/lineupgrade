@@ -139,8 +139,8 @@ test("renders the teams surface before client scripts and hydrates its navigatio
   }
 
   await expect(page.getByRole("link", { name: "Teams", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Connect an account" }).click();
-  await expect(page).toHaveURL("/account");
+  await page.getByRole("link", { name: "Connect Yahoo" }).click();
+  await expect(page).toHaveURL("/connections?connect=yahoo");
   expect(hydrationWarnings).toEqual([]);
 });
 

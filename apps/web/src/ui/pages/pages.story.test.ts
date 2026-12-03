@@ -150,8 +150,9 @@ describe("ConnectionsPage stories", () => {
           expect(story.model.ready).toBe(true);
           expect(story.model.sessionId).toBeUndefined();
           expect(story.model.streamPath).toBeUndefined();
-          expect(story.pending).toHaveLength(2);
+          expect(story.pending).toHaveLength(1);
           story.resolve(firstCommand(story), undefined);
+          expect(story.pending).toHaveLength(1);
           story.resolve(firstCommand(story), undefined);
           expect(story.pending).toHaveLength(0);
         }),

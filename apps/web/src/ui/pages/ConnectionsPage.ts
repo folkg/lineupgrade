@@ -151,6 +151,7 @@ const ConnectionsPageMessage = UiSchema.TaggedEnum({
   StreamFrame: { url: Schema.String },
   StreamRefused: { message: Schema.String },
   StreamReady: {},
+  LinkedRefreshed: {},
   StreamFailed: { message: Schema.String },
   StreamExpired: {},
   StreamDisconnected: {},
@@ -378,9 +379,11 @@ const ConnectionsPageBase = Html.component({
           expiresAt: undefined,
           frameUrl: undefined,
         }).run(
-          RefreshAfterLinkingCommand.make({}).pipe(Command.asNoop),
-          Router.push(AppRoute, AppRoute.Teams()).pipe(Command.asNoop),
+          RefreshAfterLinkingCommand.make({}).pipe(
+            Command.as(ConnectionsPageMessage.LinkedRefreshed()),
+          ),
         ),
+      LinkedRefreshed: () => $.run(Router.push(AppRoute, AppRoute.Teams()).pipe(Command.asNoop)),
       StreamFailed: ({ message: errorMessage }) => {
         const activeSessionId = $.model.sessionId;
         const next = $.evolve({

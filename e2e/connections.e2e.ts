@@ -38,6 +38,7 @@ test("keeps another person's connections invisible", async ({ page, newUser, ser
 
   const other = await newUser();
   await signUp(other);
+  await other.goto("/account");
 
   await expect(other.getByText("No connections yet.", { exact: true })).toBeVisible();
   await expect(
