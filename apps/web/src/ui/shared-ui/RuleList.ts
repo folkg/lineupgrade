@@ -28,18 +28,12 @@ export function RuleListItem<M, C extends View.Input<M, unknown>>(
     readonly key?: string | undefined;
     readonly layout?: "stack" | "columns" | "leading" | undefined;
     readonly dense?: boolean | undefined;
-    readonly leaving?: boolean | undefined;
     readonly children: C;
   },
 ): View.Content<M, View.Requirements<C>> {
   const li = options.key === undefined ? h.li : h.li.key(options.key);
   return li
-    .class(
-      cx(
-        "grid grid-rows-[1fr] border-b border-rule transition-[grid-template-rows,opacity] duration-reveal ease-out-cubic",
-        options.leaving === true && "grid-rows-[0fr] opacity-0",
-      ),
-    )
+    .class("grid border-b border-rule")
     .children(
       h.div
         .class(
@@ -53,7 +47,6 @@ export function RuleListItem<M, C extends View.Input<M, unknown>>(
               "min-[560px]:grid-cols-[minmax(0,1fr)_auto] min-[560px]:items-start min-[560px]:gap-x-4",
             options.layout === "leading" &&
               "md:grid-cols-[8.5rem_minmax(0,1fr)] md:items-start md:gap-6",
-            options.leaving === true && "overflow-hidden",
           ),
         )
         .children(options.children),

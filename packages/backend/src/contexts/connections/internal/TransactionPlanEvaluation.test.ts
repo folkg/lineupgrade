@@ -1479,6 +1479,43 @@ it("refuses a drop of a player who has already played today", () => {
   );
 });
 
+it("allows a waiver claim or next-day drop of a player whose game already started today", () => {
+  const evaluation = evaluate({
+    facts: facts({
+      slots: [bench("BN", 1)],
+      constraints: constraints(1),
+      roster: [locked("p1", "Locked One", "BN")],
+      pool: [
+        {
+          key: "w1",
+          name: "Waiver Target",
+          positions: ["RB"],
+          availability: "waiver",
+        },
+      ],
+      timing: {
+        rule: "next_day",
+        timeZone: "America/New_York",
+        currentDate: "2026-11-10",
+        periodStart: "2026-11-09",
+      },
+      today: "2026-11-10",
+    }),
+    moves: [
+      move("claim-next-day", {
+        kind: "waiver_claim",
+        adds: [player("w1", "Waiver Target")],
+        drops: [player("p1", "Locked One")],
+        effectiveDate: "2026-11-11",
+        decision: "now",
+      }),
+    ],
+  });
+
+  assert.strictEqual(evaluation.moves[0]?.validation.status, "current");
+  assert.deepStrictEqual(evaluation.moves[0]?.validation.reasons, []);
+});
+
 it("refuses moving a player whose place is locked today", () => {
   const evaluation = evaluate({
     facts: facts({

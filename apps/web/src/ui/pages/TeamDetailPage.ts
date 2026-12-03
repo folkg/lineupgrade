@@ -60,7 +60,7 @@ import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
-import { BadgeSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
+import { BadgeSkeleton, TableSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
 import { Split } from "#ui/shared-ui/Split.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Table } from "#ui/shared-ui/Table.ts";
@@ -242,14 +242,41 @@ function renderSeasonOverviewSkeleton<M>(
               : Badge(h, { tone: "neutral", children: formatLabel }),
           children: title,
         }),
-        Stack(h, {
-          gap: "xs",
-          children: [
-            TextSkeleton(h, { type: "body-strong", width: "w-28" }),
-            points && format !== "rotisserie" && TextSkeleton(h, { type: "meta", width: "w-40" }),
-            TextSkeleton(h, { type: "meta", width: "w-48" }),
-          ],
-        }),
+        format === "rotisserie"
+          ? TableSkeleton(h, {
+              label: "Loading category standings",
+              columns: [
+                { label: "Category" },
+                { label: "Stat", align: "end", width: "w-16" },
+                { label: "Place", align: "end", width: "w-14" },
+                { label: "Pts", align: "end", width: "w-12" },
+              ],
+              rows: 10,
+              footerLabel: "Total points",
+            })
+          : Stack(h, {
+              gap: "md",
+              children: [
+                Stack(h, {
+                  gap: "xs",
+                  children: [
+                    TextSkeleton(h, { type: "body-strong", width: "w-28" }),
+                    points && TextSkeleton(h, { type: "meta", width: "w-40" }),
+                    TextSkeleton(h, { type: "meta", width: "w-48" }),
+                  ],
+                }),
+                format === "head_to_head_categories" &&
+                  TableSkeleton(h, {
+                    label: "Loading matchup categories",
+                    columns: [
+                      { label: "Category" },
+                      { label: "You", align: "end", width: "w-16" },
+                      { label: "Them", align: "end", width: "w-16" },
+                    ],
+                    rows: 10,
+                  }),
+              ],
+            }),
       ],
     }),
   });

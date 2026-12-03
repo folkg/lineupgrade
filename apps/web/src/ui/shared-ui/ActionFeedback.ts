@@ -29,18 +29,20 @@ export function ActionFeedback<M>(
   const feedback = options.feedback;
   const recovery =
     feedback === undefined || feedback.type === "pending" ? undefined : feedback.recovery;
-  return h.div.children(
-    FormMessage(h, {
-      tone: feedback?.type === "attention" ? "danger" : "neutral",
-      children: feedback?.message,
-    }),
-    recovery !== undefined &&
-      Button(h, {
-        disabled: options.recoveryDisabled,
-        state: recovery.state,
-        variant: "quiet",
-        onPress: recovery.onPress,
-        children: recovery.label,
+  return h.div
+    .class(feedback === undefined ? "sr-only" : "flex flex-wrap items-center gap-x-3 gap-y-1")
+    .children(
+      FormMessage(h, {
+        tone: feedback?.type === "attention" ? "danger" : "neutral",
+        children: feedback?.message,
       }),
-  );
+      recovery !== undefined &&
+        Button(h, {
+          disabled: options.recoveryDisabled,
+          state: recovery.state,
+          variant: "quiet",
+          onPress: recovery.onPress,
+          children: recovery.label,
+        }),
+    );
 }

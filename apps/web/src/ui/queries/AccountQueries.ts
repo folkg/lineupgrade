@@ -11,7 +11,7 @@ export class AccountExportStatusQuery extends Query.Service<AccountExportStatusQ
   {
     success: jsonView<AccountExportStatusView>(),
     error: AppQueryError,
-    staleTime: "0 seconds",
+    staleTime: "30 seconds",
     idleTimeToLive: "1 day",
     refetchInterval: (result) =>
       result._tag === "Success" && result.value.usable ? undefined : "5 seconds",

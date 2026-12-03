@@ -132,7 +132,6 @@ test("proposes a move into one team queue and runs it from the transactions page
   );
   await expect(page.getByRole("img", { name: "Ran immediately" })).toBeVisible();
   await expect(page.getByText("Drop Riverside Receiver", { exact: true })).toBeVisible();
-  await expect(page.getByText("1 move", { exact: true })).toBeVisible();
 
   const content = await page.content();
   expect(content).not.toContain("461.p.90001");

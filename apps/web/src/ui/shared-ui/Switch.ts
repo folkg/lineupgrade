@@ -49,7 +49,7 @@ export function Switch<M, C extends View.Input<M, unknown>>(
             .attr("aria-hidden", "true")
             .class(
               cx(
-                "relative inline-flex h-[1.375rem] w-[2.5rem] shrink-0 items-center overflow-hidden p-[3px] ring-2 ring-rule-strong ring-inset transition-colors duration-quick ease-out-cubic",
+                "relative inline-flex h-[1.5rem] w-[2.75rem] shrink-0 items-center overflow-hidden p-[4px] ring-2 ring-rule-strong ring-inset transition-colors duration-quick ease-out-cubic",
                 options.checked ? "bg-action" : "bg-paper",
               ),
             )
@@ -58,17 +58,16 @@ export function Switch<M, C extends View.Input<M, unknown>>(
                 h.span.class(
                   cx(
                     "size-4 transition-transform duration-quick ease-out-cubic",
-                    options.checked
-                      ? "translate-x-[1.125rem] bg-on-action"
-                      : "translate-x-0 bg-ink",
+                    options.checked ? "translate-x-[1.25rem] bg-on-action" : "translate-x-0 bg-ink",
                   ),
                 ),
               ),
               working &&
                 WorkMark(h, {
-                  class: cx(
-                    "inset-x-0 bottom-0 w-[34%]",
-                    options.checked ? "bg-on-action" : "bg-rule-strong",
+                  trackClass: "inset-[2px]",
+                  barClass: cx(
+                    "bottom-0 h-[2px] w-[34%]",
+                    options.checked ? "bg-on-action" : "bg-action",
                   ),
                 }),
             ),

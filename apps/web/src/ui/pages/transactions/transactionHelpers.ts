@@ -170,6 +170,49 @@ export function cardIsOpenToday(card: GroupCard): boolean {
   );
 }
 
+export function cardIsScheduled(card: GroupCard): boolean {
+  const members = cardMembers(card);
+  return (
+    !members.some((move) => move.status === "open_undecided") &&
+    members.some((move) => move.status === "open_saved" || move.status === "open_confirmed")
+  );
+}
+
+export function cardAttentionDetails(card: GroupCard): ReadonlyArray<string> {
+  const details: Array<string> = [];
+  const seen = new Set<string>();
+  const add = (value: string | undefined): void => {
+    const trimmed = value?.trim();
+    if (trimmed === undefined || trimmed.length === 0 || seen.has(trimmed)) {
+      return;
+    }
+    seen.add(trimmed);
+    details.push(trimmed);
+  };
+
+  if (
+    card.group !== undefined &&
+    (card.group.status === "failed" ||
+      card.group.status === "blocked" ||
+      card.group.status === "partly_done")
+  ) {
+    add(card.group.detail);
+  }
+
+  for (const move of cardMembers(card)) {
+    if (!isSettledMoveStatus(move.status)) {
+      add(move.resultDetail);
+    }
+    if (move.validation.status === "stale" || move.validation.status === "illegal") {
+      for (const reason of move.validation.reasons) {
+        add(reason.detail);
+      }
+    }
+  }
+
+  return details;
+}
+
 export function cardStatusLabel(card: GroupCard): {
   readonly tone: "neutral" | "accent";
   readonly label: string;
@@ -194,8 +237,8 @@ export function cardStatusLabel(card: GroupCard): {
   if (statuses.some((status) => status === "open_undecided")) {
     return { tone: "accent", label: "Needs your decision" };
   }
-  if (statuses.every((status) => status === "open_saved")) {
-    return { tone: "neutral", label: "Saved for later" };
+  if (statuses.every((status) => status === "open_saved" || status === "open_confirmed")) {
+    return { tone: "neutral", label: "Scheduled" };
   }
   if (
     statuses.some(
@@ -218,6 +261,9 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
     return members.length > 1
       ? `${moveCount(undecided)} run together in order once you decide.`
       : `${moveCount(undecided)} needs your decision before it can run.`;
+  }
+  if (cardAttentionDetails(card).length > 0) {
+    return undefined;
   }
   if (card.group?.detail !== undefined) {
     return card.group.detail;

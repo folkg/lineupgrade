@@ -527,6 +527,7 @@ const FeedbackContentBase = Html.component({
                         children: reports.map((report) => {
                           const reportAbout = feedbackContextSummary(report.context);
                           return RuleListItem(h, {
+                            key: report.id,
                             children: [
                               Inline(h, {
                                 gap: "sm",

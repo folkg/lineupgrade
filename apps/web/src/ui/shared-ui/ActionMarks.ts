@@ -5,16 +5,21 @@ import { cx } from "#ui/shared-ui/cx.ts";
 
 export function WorkMark<M>(
   h: Html.H<M>,
-  options: { readonly class?: string | undefined } = {},
+  options: {
+    readonly trackClass?: string | undefined;
+    readonly barClass?: string | undefined;
+  } = {},
 ): View.Content<M> {
   return h.span
     .attrs({
       "aria-hidden": "true",
       "data-action-track": "",
     })
-    .class("pointer-events-none absolute inset-0")
+    .class(cx("pointer-events-none absolute overflow-hidden", options.trackClass ?? "inset-0"))
     .children(
-      h.span.attr("data-action-mark", "work").class(cx("absolute h-px bg-current", options.class)),
+      h.span
+        .attr("data-action-mark", "work")
+        .class(cx("absolute start-0", options.barClass ?? "bottom-0 h-[2px] w-[34%] bg-current")),
     );
 }
 

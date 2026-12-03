@@ -49,6 +49,7 @@ const TeamsPageFeedbackSchema = Schema.Struct({
   type: Schema.Literals(["success", "attention"]),
   message: Schema.String,
   needsSignIn: Schema.Boolean,
+  teamId: Schema.optional(Schema.String),
 });
 
 class EnableTeamCardsCommand extends Command.Service<EnableTeamCardsCommand>()(
@@ -80,7 +81,11 @@ const TeamsPageMessage = UiSchema.TaggedEnum({
   ReloadList: {},
   ControlTeam: { team: Schema.String, action: TeamActionSchema },
   ControlSucceeded: {},
-  ControlFailed: { message: Schema.String, needsSignIn: Schema.Boolean },
+  ControlFailed: {
+    team: Schema.String,
+    message: Schema.String,
+    needsSignIn: Schema.Boolean,
+  },
   GoToSignIn: {},
 });
 
@@ -144,6 +149,7 @@ const TeamsPageBase = Html.component({
               onFailure: (error) => {
                 const described = describeTeamQueryError(error, "control");
                 return TeamsPageMessage.ControlFailed({
+                  team,
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
                 });
@@ -158,13 +164,13 @@ const TeamsPageBase = Html.component({
           settlingControlTeamId: $.model.pendingControlTeamId,
           settlingControlAction: $.model.pendingControlAction,
         }),
-      ControlFailed: ({ message: errorMessage, needsSignIn }) =>
+      ControlFailed: ({ team, message: errorMessage, needsSignIn }) =>
         $.evolve({
           pendingControlTeamId: undefined,
           pendingControlAction: undefined,
           settlingControlTeamId: undefined,
           settlingControlAction: undefined,
-          feedback: { type: "attention", message: errorMessage, needsSignIn },
+          feedback: { type: "attention", message: errorMessage, needsSignIn, teamId: team },
         }),
       GoToSignIn: () =>
         $.run(
@@ -185,21 +191,25 @@ const TeamsPageBase = Html.component({
     const showProvider = showsProvider(teams);
     const now = new Date();
 
-    const feedback: ActionFeedbackState<typeof TeamsPageMessage.Type> | undefined =
-      model.feedback === undefined
+    const toFeedbackState = (
+      entry: typeof TeamsPageFeedbackSchema.Type,
+    ): ActionFeedbackState<typeof TeamsPageMessage.Type> => ({
+      type: entry.type,
+      message: entry.message,
+      ...(entry.needsSignIn
+        ? {
+            recovery: {
+              label: "Sign in again",
+              onPress: TeamsPageMessage.GoToSignIn(),
+            },
+          }
+        : {}),
+    });
+
+    const pageFeedback: ActionFeedbackState<typeof TeamsPageMessage.Type> | undefined =
+      model.feedback === undefined || model.feedback.teamId !== undefined
         ? undefined
-        : {
-            type: model.feedback.type,
-            message: model.feedback.message,
-            ...(model.feedback.needsSignIn
-              ? {
-                  recovery: {
-                    label: "Sign in again",
-                    onPress: TeamsPageMessage.GoToSignIn(),
-                  },
-                }
-              : {}),
-          };
+        : toFeedbackState(model.feedback);
 
     return AppShell(h, {
       key: "shell",
@@ -238,6 +248,7 @@ const TeamsPageBase = Html.component({
                     srOnly: true,
                     children: model.refreshState === "done" ? "Teams refreshed." : "",
                   }),
+                  ActionFeedback(h, { feedback: pageFeedback }),
                   !isLoading &&
                     !loadFailed &&
                     allTeamsIdle(teams) &&
@@ -317,7 +328,14 @@ const TeamsPageBase = Html.component({
                               const next = nextCheckStatus(displayTeam, now);
                               const last = lastCheckStatus(teamLastRun(team), now);
 
+                              const cardFeedback =
+                                model.feedback !== undefined &&
+                                model.feedback.teamId === team.team.id
+                                  ? toFeedbackState(model.feedback)
+                                  : undefined;
+
                               return Card(h, {
+                                key: team.team.id,
                                 as: "li",
                                 badge:
                                   format === undefined
@@ -411,7 +429,7 @@ const TeamsPageBase = Html.component({
                                                     children: "No checks yet",
                                                   })
                                                 : Stack(h, {
-                                                    gap: "none",
+                                                    gap: "2xs",
                                                     children: [
                                                       Text(h, {
                                                         type: "body-strong",
@@ -430,6 +448,7 @@ const TeamsPageBase = Html.component({
                                         ],
                                       }),
                                     }),
+                                    ActionFeedback(h, { feedback: cardFeedback }),
                                   ],
                                 }),
                               });
@@ -437,7 +456,6 @@ const TeamsPageBase = Html.component({
                           }),
                 ],
               }),
-              ActionFeedback(h, { feedback }),
             ],
           }),
         }),

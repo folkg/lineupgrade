@@ -62,11 +62,10 @@ export function IconButton<M, R = never, const C extends View.Input<M, unknown> 
           h.span.attr("aria-hidden", "true").class(iconButtonFrameClass),
           h.span.attr("data-action-glyph", "").class("relative").children(options.children),
           working &&
-            h.span
-              .class(
-                "pointer-events-none absolute inset-x-2 bottom-[calc(0.5rem+1px)] h-px overflow-hidden",
-              )
-              .children(WorkMark(h, { class: "start-0 top-0 w-[34%]" })),
+            WorkMark(h, {
+              trackClass: "inset-x-[calc(0.5rem+1px)] bottom-[calc(0.5rem+1px)] h-[2px]",
+              barClass: "top-0 h-full w-[34%] bg-action",
+            }),
           state === "done" &&
             options.confirmed === true &&
             ConfirmedMark(h, { class: "tick-alone inset-0 grid place-items-center" }),

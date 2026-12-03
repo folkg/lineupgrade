@@ -5,6 +5,7 @@ import { cx } from "#ui/shared-ui/cx.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
+import { Table, type TableColumn } from "#ui/shared-ui/Table.ts";
 import { type TextType, typeClass } from "#ui/shared-ui/type.ts";
 
 export type SkeletonTextType = Extract<
@@ -17,20 +18,64 @@ export function TextSkeleton<M>(
   options: {
     readonly type: SkeletonTextType;
     readonly width?: string | undefined;
+    readonly reserve?: "two-lines" | undefined;
   },
 ): View.Content<M> {
   return h.span
     .attr("aria-hidden", "true")
-    .class(cx("relative block", typeClass[options.type]))
+    .class(
+      cx(
+        "relative block max-w-full",
+        typeClass[options.type],
+        options.width ?? "w-24",
+        options.reserve === "two-lines" && "min-h-[2lh]",
+      ),
+    )
     .children(
       h.span.class("invisible whitespace-nowrap").children("Aa"),
       h.span.class(
         cx(
-          "absolute left-0 top-1/2 h-[0.62em] -translate-y-1/2 animate-pulse bg-rule motion-reduce:animate-none",
-          options.width ?? "w-24",
+          "absolute inset-x-0 h-[0.62em] animate-pulse bg-rule motion-reduce:animate-none",
+          options.reserve === "two-lines" ? "top-[0.19em]" : "top-1/2 -translate-y-1/2",
         ),
       ),
     );
+}
+
+export function TableSkeleton<M>(
+  h: Html.H<M>,
+  options: {
+    readonly label: string;
+    readonly columns: ReadonlyArray<TableColumn>;
+    readonly rows: number;
+    readonly footerLabel?: string | undefined;
+  },
+): View.Content<M> {
+  return Table(h, {
+    label: options.label,
+    columns: options.columns,
+    rows: Array.from({ length: options.rows }, () =>
+      options.columns.map((column, columnIndex) =>
+        TextSkeleton(h, {
+          type: "body",
+          width: columnIndex === 0 ? "w-28" : column.align === "end" ? "w-full" : "w-20",
+        }),
+      ),
+    ),
+    ...(options.footerLabel === undefined
+      ? {}
+      : {
+          footer: Inline(h, {
+            gap: "sm",
+            justify: "between",
+            fullWidth: true,
+            children: [
+              TextSkeleton(h, { type: "body-strong", width: "w-24" }),
+              TextSkeleton(h, { type: "body-strong", width: "w-12" }),
+            ],
+          }),
+        }),
+  });
 }
 
 export function ListSkeleton<M>(
@@ -61,6 +106,7 @@ export function ListSkeleton<M>(
               children: [
                 Inline(h, {
                   gap: "sm",
+                  fullWidth: true,
                   children: [
                     h.span.class(
                       "size-5 shrink-0 animate-pulse bg-rule motion-reduce:animate-none",

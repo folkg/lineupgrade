@@ -7,6 +7,8 @@ import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { ThemeProvider } from "#ui/app-shell/ThemeProvider.ts";
 import { UnsavedChangesProvider } from "#ui/app-shell/UnsavedChanges.ts";
 import { AppRoute } from "#ui/routes.ts";
+import { WorkMark } from "#ui/shared-ui/ActionMarks.ts";
+import { Heading } from "#ui/shared-ui/Heading.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
 import { TextLink } from "#ui/shared-ui/TextLink.ts";
@@ -121,10 +123,10 @@ const AppRouteView = Html.component({
         return h.div.class("contents");
       }
       return h.main
-        .class("mx-auto max-w-3xl px-6 py-16")
+        .class("mx-auto grid max-w-3xl gap-2 px-6 py-16")
         .children(
-          h.h1.class("text-xl font-semibold text-ink").children("Could not load page"),
-          h.p.class("mt-2 text-sm text-ink-soft").children("Reload the page to try again."),
+          Heading(h, { level: 1, type: "section-title", children: "Could not load page" }),
+          Text(h, { type: "body", tone: "muted", children: "Reload the page to try again." }),
         );
     };
 
@@ -237,6 +239,53 @@ const AppBase = Html.component({
     Router.subscription(AppRoute, model.pendingRoute ?? model.displayedRoute, (route) =>
       AppMessage.RouteChanged({ route }),
     ),
+    Router.prefetch(AppRoute, {
+      Landing: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Auth: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Consent: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Erased: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Connections: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Account: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Feedback: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Teams: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      TeamDetail: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      RunDetail: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      Transactions: (route) => {
+        void preloadRoute(route);
+        return [];
+      },
+      NotFound: () => [],
+    }),
   ],
   head: () => [
     Head.title(`${productName}: your fantasy lineup, checked every hour`),
@@ -281,9 +330,10 @@ const AppBase = Html.component({
                     "pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-transparent",
                   )
                   .children(
-                    h.div.class(
-                      "h-full w-1/3 bg-action animate-[work-mark_var(--theme-duration-work)_linear_infinite] motion-reduce:w-full motion-reduce:animate-none",
-                    ),
+                    WorkMark(h, {
+                      trackClass: "inset-0",
+                      barClass: "inset-y-0 w-[34%] bg-action",
+                    }),
                   ),
               AppRouteView(h, {
                 key: "route-view",

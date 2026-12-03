@@ -10,6 +10,7 @@ import { ExternalNavigation } from "#ui/session/externalNavigation.ts";
 import { ActionBar } from "#ui/shared-ui/ActionBar.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
 import { Button } from "#ui/shared-ui/Button.ts";
+import { LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { Form } from "#ui/shared-ui/Form.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
@@ -115,6 +116,7 @@ const ConsentPageBase = Html.component({
       DecisionFailed: () => $.evolve({ pendingDecision: "idle", failed: true }),
     }),
   view: (h, model) => {
+    const isLoading = h.queries.request._tag === "Initial";
     const requestData =
       h.queries.request._tag === "Success" &&
       h.queries.request.value._tag === "Ok" &&
@@ -138,13 +140,22 @@ const ConsentPageBase = Html.component({
       },
       slots: {
         body: Page(h, {
-          title: requestData === undefined ? "Invalid authorization request" : "Connect a client?",
-          lede:
-            requestData === undefined
+          title: isLoading
+            ? "Authorization request"
+            : requestData === undefined
+              ? "Invalid authorization request"
+              : "Connect a client?",
+          lede: isLoading
+            ? "Checking the permissions requested by this client."
+            : requestData === undefined
               ? "No access can be granted from this page."
               : "Connect only a client you trust, after reviewing the permissions.",
-          children:
-            requestData === undefined
+          children: isLoading
+            ? LoadingState(h, {
+                label: "Loading authorization request",
+                children: "Loading request details…",
+              })
+            : requestData === undefined
               ? Text(h, {
                   children:
                     "Return to your client and start again; this request is missing, invalid, or expired.",
@@ -175,6 +186,7 @@ const ConsentPageBase = Html.component({
                         RuleList(h, {
                           children: requestData.scopes.map((scope) =>
                             RuleListItem(h, {
+                              key: scope.name,
                               dense: true,
                               children: Text(h, { type: "body", children: scope.description }),
                             }),

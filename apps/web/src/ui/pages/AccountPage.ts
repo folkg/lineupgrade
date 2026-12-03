@@ -536,6 +536,11 @@ const AccountContentBase = Html.component({
                                       }),
                                       !session.current
                                         ? IconButton(h, {
+                                            disabled:
+                                              model.endingOthers ||
+                                              model.signingOut ||
+                                              (model.endingId !== undefined &&
+                                                model.endingId !== session.id),
                                             label: `End the ${session.device} session`,
                                             state:
                                               model.endingId === session.id ? "working" : "idle",
@@ -545,6 +550,8 @@ const AccountContentBase = Html.component({
                                             children: XIcon(h, { size: "md" }),
                                           })
                                         : Button(h, {
+                                            disabled:
+                                              model.endingOthers || model.endingId !== undefined,
                                             state: model.signingOut ? "working" : "idle",
                                             variant: "secondary",
                                             onPress: AccountContentMessage.SignOut(),
@@ -584,6 +591,7 @@ const AccountContentBase = Html.component({
                               triggerLabel: "End all other sessions",
                               triggerVariant: "secondary",
                               triggerTone: "danger",
+                              triggerDisabled: model.signingOut || model.endingId !== undefined,
                               triggerState: model.endingOthers ? "working" : "idle",
                             },
                             onEmit: {

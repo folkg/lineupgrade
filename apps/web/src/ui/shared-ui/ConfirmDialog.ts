@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import { ActionBar } from "#ui/shared-ui/ActionBar.ts";
 import type { ActionState } from "#ui/shared-ui/actionState.ts";
 import { Button, type ButtonOptions, buttonClass } from "#ui/shared-ui/Button.ts";
+import { typeClass } from "#ui/shared-ui/type.ts";
 
 const dialogContentClass =
   "animate-dialog-in fixed left-1/2 top-1/2 z-50 max-h-[calc(100svh-2rem)] w-[min(calc(100vw-2rem),26rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-rule-strong bg-paper p-6 focus:outline-none";
@@ -40,7 +41,9 @@ export function ConfirmDialog<M>(
         alertDialog.portal(h.dialog)?.children(
           alertDialog.backdrop(h.div.class("animate-overlay-in fixed inset-0 z-40 bg-scrim")),
           alertDialog.popup(h.div.class(dialogContentClass)).children(
-            alertDialog.title(h.h2.class("text-card-title text-ink")).children(options.title),
+            alertDialog
+              .title(h.h2.class(`${typeClass["card-title"]} text-ink`))
+              .children(options.title),
             alertDialog
               .description(h.p.class("mt-2 text-body text-ink-soft"))
               .children(options.description),

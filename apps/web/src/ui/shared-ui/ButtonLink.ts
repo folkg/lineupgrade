@@ -35,7 +35,11 @@ export function ButtonLink<M, C extends View.Input<M, unknown>>(
     )
     .children(
       options.children,
-      working && WorkMark(h, { class: "inset-x-0 bottom-0 w-[34%]" }),
+      working &&
+        WorkMark(h, {
+          trackClass: options.variant === "quiet" ? "inset-0" : "inset-[2px]",
+          barClass: "bottom-0 h-[2px] w-[34%] bg-current",
+        }),
       state === "done" &&
         options.confirmed === true &&
         ConfirmedMark(h, { class: "start-3 top-1/2 -translate-y-1/2" }),

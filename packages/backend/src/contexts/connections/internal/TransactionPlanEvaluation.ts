@@ -371,7 +371,13 @@ function identityReasons(
   byId: ReadonlyMap<TransactionMoveId, TransactionPlanMove>,
 ): Reasons {
   const reasons = emptyReasons();
-  const dueToday = runDayOf(move, facts.today) === facts.today;
+  const runDay = runDayOf(move, facts.today);
+  const dueToday = runDay === facts.today;
+  const effectiveDate = effectiveDateFor(move, runDay, facts.timing);
+  const affectsTodayLineup =
+    dueToday &&
+    move.kind !== "waiver_claim" &&
+    (effectiveDate === undefined || effectiveDate <= facts.today);
   if (needsSlotWrite(move) && facts.slotWrites.status === "not_published") {
     stale(
       reasons,
@@ -389,7 +395,7 @@ function identityReasons(
         drop.key,
         leftRosterDetail(nameOf(drop), "drop them", drop.key, projection, byId),
       );
-    } else if (dueToday && !player.editable) {
+    } else if (affectsTodayLineup && !player.editable) {
       stale(
         reasons,
         "player_locked",
@@ -465,7 +471,7 @@ function identityReasons(
           player.key,
           leftRosterDetail(nameOf(player), "place them", player.key, projection, byId),
         );
-      } else if (dueToday && !rostered.editable) {
+      } else if (affectsTodayLineup && !rostered.editable) {
         stale(
           reasons,
           "player_locked",
@@ -518,7 +524,7 @@ function identityReasons(
             byId,
           ),
         );
-      } else if (dueToday && !player.editable) {
+      } else if (affectsTodayLineup && !player.editable) {
         stale(
           reasons,
           "player_locked",

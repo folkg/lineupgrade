@@ -21,7 +21,7 @@ export function Notice<
     .attrs({ id: options.id })
     .class(
       cx(
-        "grid max-w-[42.5rem] gap-1.5 border-l-2 ps-4",
+        "grid max-w-[42.5rem] gap-1.5 border-s-2 ps-4",
         options.tone === "danger" ? "border-danger" : "border-rule-strong",
       ),
     )

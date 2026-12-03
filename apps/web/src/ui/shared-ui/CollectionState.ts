@@ -1,6 +1,8 @@
 import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 
+import { WorkMark } from "#ui/shared-ui/ActionMarks.ts";
+
 const stateClass =
   "grid min-h-[96px] content-center justify-items-start gap-1.5 border-t border-rule py-5 text-body text-ink-soft";
 
@@ -36,7 +38,7 @@ export function LoadingState<M, C extends View.Input<M, unknown>>(
       h.span
         .attr("aria-hidden", "true")
         .class("relative block h-1 w-[120px] overflow-hidden bg-rule")
-        .children(h.span.class("absolute inset-y-0 w-1/3 animate-loading-slide bg-action")),
+        .children(WorkMark(h, { trackClass: "inset-0", barClass: "inset-y-0 w-[34%] bg-action" })),
       h.span.children(options.children),
     );
 }

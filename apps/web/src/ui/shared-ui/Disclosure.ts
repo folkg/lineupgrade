@@ -32,7 +32,8 @@ export function Disclosure<
   return details.class("group").children(
     h.summary.class(disclosureSummaryClass).children(
       ChevronRightIcon(h, {
-        class: "mt-0.5 shrink-0 transition-transform group-open:rotate-90",
+        class:
+          "mt-0.5 shrink-0 transition-transform duration-quick ease-out-cubic motion-reduce:transition-none group-open:rotate-90",
         size: "sm",
       }),
       h.span.class("min-w-0").children(options.summary),

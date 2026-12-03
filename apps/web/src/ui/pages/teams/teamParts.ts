@@ -153,7 +153,7 @@ export function ScorePair<M>(
     .class("inline-flex items-baseline gap-1.5")
     .children(
       h.span.children(scoreText(options.score.points)),
-      h.span.class("text-ink-muted").children("–"),
+      h.span.class("text-ink-soft").children("–"),
       h.span.children(scoreText(options.score.opponentPoints)),
     );
 }
@@ -190,7 +190,8 @@ function CardSeasonFactsSkeleton<M>(
           TextSkeleton(h, { type: "meta", width: "w-12" }),
           TextSkeleton(h, { type: "body-strong", width: "w-32" }),
           period && TextSkeleton(h, { type: "meta", width: "w-36" }),
-          points && TextSkeleton(h, { type: "meta", width: "w-44" }),
+          period && TextSkeleton(h, { type: "meta", width: "w-44" }),
+          points && TextSkeleton(h, { type: "meta", width: "w-48" }),
         ],
       }),
       matchup &&
@@ -201,13 +202,7 @@ function CardSeasonFactsSkeleton<M>(
               TextSkeleton(h, { type: "meta", width: "w-24" }),
               TextSkeleton(h, { type: "body-strong", width: "w-24" }),
               projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
-              Stack(h, {
-                gap: "none",
-                children: [
-                  TextSkeleton(h, { type: "meta", width: "w-48" }),
-                  TextSkeleton(h, { type: "meta", width: "w-28" }),
-                ],
-              }),
+              TextSkeleton(h, { type: "meta", width: "w-48", reserve: "two-lines" }),
             ],
           }),
         }),
@@ -274,9 +269,13 @@ export function TeamSeasonFacts<M>(
             }),
           facts.period !== undefined &&
             Text(h, { type: "meta", tone: "muted", children: facts.period.headline }),
-          ...(facts.period?.details ?? []).map((detail) =>
-            Text(h, { type: "meta", tone: "muted", children: detail }),
-          ),
+          facts.period !== undefined &&
+            facts.period.details.length > 0 &&
+            Text(h, {
+              type: "meta",
+              tone: "muted",
+              children: facts.period.details.join(" · "),
+            }),
           facts.pointsLine !== undefined &&
             Text(h, { numeric: true, type: "meta", tone: "muted", children: facts.pointsLine }),
         ],

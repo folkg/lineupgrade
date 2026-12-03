@@ -22,7 +22,7 @@ export type ButtonOptions =
     };
 
 const buttonBase =
-  "relative inline-flex items-center justify-center gap-2 overflow-hidden border-0 no-underline transition-[color,background-color,border-color,transform] duration-quick ease-out-cubic focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+  "relative inline-flex items-center justify-center gap-2 overflow-hidden border-0 no-underline focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
 const confirmedShape = "ps-9 pe-9";
 const filledShape = "min-h-button px-5 text-label uppercase";
@@ -36,11 +36,11 @@ export const iconButtonClass = cx(
 );
 
 export const iconButtonFrameClass =
-  "pointer-events-none absolute inset-2 border-2 border-rule-strong transition-colors duration-quick ease-out-cubic group-hover:border-action group-focus-visible:border-action";
+  "pointer-events-none absolute inset-2 border-2 border-rule-strong group-hover:border-action group-focus-visible:border-action";
 
 const buttonStyles: Record<ButtonStyleKey, string> = {
   "google:neutral":
-    "relative inline-flex min-h-button items-center justify-center gap-2.5 overflow-hidden border border-google-stroke bg-google-fill px-3 font-google text-google font-medium text-google-ink no-underline transition-transform duration-quick ease-out-cubic focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    "relative inline-flex min-h-button items-center justify-center gap-2.5 overflow-hidden border border-google-stroke bg-google-fill px-3 font-google text-google font-medium text-google-ink no-underline focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
   "primary:danger": cx(
     buttonBase,
     filledShape,
@@ -126,7 +126,11 @@ export function Button<M, R = never, const C extends View.Input<M, unknown> = un
     .class(cx(buttonClass(options), options.confirmed === true && confirmedShape, options.class))
     .children(
       options.children,
-      working && WorkMark(h, { class: "inset-x-0 bottom-0 w-[34%]" }),
+      working &&
+        WorkMark(h, {
+          trackClass: options.variant === "quiet" ? "inset-0" : "inset-[2px]",
+          barClass: "bottom-0 h-[2px] w-[34%] bg-current",
+        }),
       state === "done" &&
         options.confirmed === true &&
         ConfirmedMark(h, { class: "start-3 top-1/2 -translate-y-1/2" }),

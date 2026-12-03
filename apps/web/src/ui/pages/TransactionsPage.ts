@@ -11,7 +11,9 @@ import type {
 import { AppApi } from "#ui/api/AppApi.ts";
 import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
+  cardAttentionDetails,
   cardIsOpenToday,
+  cardIsScheduled,
   cardMembers,
   cardNextActionLine,
   cardStatusLabel,
@@ -29,6 +31,7 @@ import {
   resultTimeLine,
   submittedLine,
   timingLine,
+  type TransactionOutcomeIconName,
 } from "#ui/pages/transactions/transactionHelpers.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
 import { TransactionsTag } from "#ui/queries/tags.ts";
@@ -65,6 +68,7 @@ import {
   XIcon,
 } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
+import { Notice } from "#ui/shared-ui/Notice.ts";
 import { Page } from "#ui/shared-ui/Page.ts";
 import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
@@ -187,6 +191,51 @@ class RetryTransactionMoveCommand extends Command.Service<RetryTransactionMoveCo
   );
 }
 
+class RunScheduledNowCommand extends Command.Service<RunScheduledNowCommand>()(
+  "transactions/RunScheduledNowCommand",
+  {
+    args: {
+      team: Schema.String,
+      leadMove: Schema.String,
+      moves: Schema.Array(Schema.String),
+      runDay: Schema.String,
+      key: Schema.String,
+    },
+    success: jsonView<
+      | { readonly phase: "save_refused"; readonly detail: string }
+      | { readonly phase: "confirmed"; readonly result: TransactionMoveConfirmationData }
+    >(),
+    error: AppQueryError,
+    invalidates: () => [TransactionsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      AppApi,
+      (api) =>
+        ({ team, leadMove, moves, runDay, key }) =>
+          Effect.gen(function* () {
+            const saved = yield* unwrapUseCase(
+              api.saveTransactionMove({ team, move: leadMove, runDay }),
+            );
+            if (saved.status === "refused") {
+              return {
+                phase: "save_refused" as const,
+                detail:
+                  saved.refusals[0]?.detail ??
+                  "That scheduled move could not be moved to today right now.",
+              };
+            }
+            const result = yield* unwrapUseCase(api.confirmTransactionMoves({ team, moves, key }));
+            return {
+              phase: "confirmed" as const,
+              result,
+            };
+          }),
+    ),
+  );
+}
+
 class LoadMoreTimelineCommand extends Command.Service<LoadMoreTimelineCommand>()(
   "transactions/LoadMoreTimelineCommand",
   {
@@ -209,6 +258,28 @@ class LoadMoreTimelineCommand extends Command.Service<LoadMoreTimelineCommand>()
   );
 }
 
+class LoadMoreEarlierCommand extends Command.Service<LoadMoreEarlierCommand>()(
+  "transactions/LoadMoreEarlierCommand",
+  {
+    args: {},
+    success: Schema.Void,
+    error: AppQueryError,
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const cache = yield* Query.Cache;
+      const moves = yield* TransactionMovesQuery;
+      return () =>
+        TransactionMovesQuery.loadMore({ state: "ended" }).pipe(
+          Effect.provideService(Query.Cache, cache),
+          Effect.provideService(TransactionMovesQuery, moves),
+          Effect.asVoid,
+        );
+    }),
+  );
+}
+
 class RefreshTransactionsCommand extends Command.Service<RefreshTransactionsCommand>()(
   "transactions/RefreshTransactionsCommand",
   {
@@ -220,8 +291,6 @@ class RefreshTransactionsCommand extends Command.Service<RefreshTransactionsComm
 ) {
   static readonly layer = this.toLayer(Effect.succeed(() => Effect.void));
 }
-
-import type { TransactionOutcomeIconName } from "#ui/pages/transactions/transactionHelpers.ts";
 
 function renderOutcomeIcon<M>(h: Html.H<M>, icon: TransactionOutcomeIconName): View.Content<M> {
   switch (icon) {
@@ -256,6 +325,7 @@ const TxFeedbackSchema = Schema.Struct({
   type: Schema.Literals(["success", "attention"]),
   message: Schema.String,
   needsSignIn: Schema.Boolean,
+  cardKey: Schema.optional(Schema.String),
 });
 
 const TransactionsPageModel = Schema.Struct({
@@ -265,11 +335,19 @@ const TransactionsPageModel = Schema.Struct({
   scheduleDate: Schema.optional(Schema.String),
   scheduleError: Schema.optional(Schema.String),
   loadingMore: Schema.Boolean,
+  loadingMoreEarlier: Schema.Boolean,
   feedback: Schema.optional(TxFeedbackSchema),
 });
 
 const TransactionsPageMessage = UiSchema.TaggedEnum({
   RunNow: { key: Schema.String, team: Schema.String, moves: Schema.Array(Schema.String) },
+  RunScheduledNow: {
+    key: Schema.String,
+    team: Schema.String,
+    leadMove: Schema.String,
+    moves: Schema.Array(Schema.String),
+    runDay: Schema.String,
+  },
   RunSucceeded: { count: Schema.Number },
   DiscardMove: { key: Schema.String, team: Schema.String, move: Schema.String },
   DiscardGroup: {
@@ -291,10 +369,16 @@ const TransactionsPageMessage = UiSchema.TaggedEnum({
   SaveSucceeded: { runDay: Schema.String },
   RetryMove: { key: Schema.String, team: Schema.String, move: Schema.String },
   RetrySucceeded: {},
-  MutationFailed: { message: Schema.String, needsSignIn: Schema.Boolean },
+  MutationFailed: {
+    message: Schema.String,
+    needsSignIn: Schema.Boolean,
+    cardKey: Schema.optional(Schema.String),
+  },
   ToggleEarlier: {},
   LoadMoreOpen: {},
   LoadMoreFinished: {},
+  LoadMoreEarlier: {},
+  LoadMoreEarlierFinished: {},
   Refresh: {},
   GoToSignIn: {},
 });
@@ -321,6 +405,7 @@ const TransactionsPageBase = Html.component({
   init: () => ({
     showEarlier: false,
     loadingMore: false,
+    loadingMoreEarlier: false,
   }),
   update: ($, message) =>
     TransactionsPageMessage.match(message, {
@@ -334,6 +419,7 @@ const TransactionsPageBase = Html.component({
                     message:
                       result.refusals[0]?.detail ?? "Those moves could not be confirmed right now.",
                     needsSignIn: false,
+                    cardKey: key,
                   });
                 }
                 if (
@@ -344,8 +430,9 @@ const TransactionsPageBase = Html.component({
                   return TransactionsPageMessage.MutationFailed({
                     message:
                       result.refusals[0]?.detail ??
-                      `Completed ${String(result.counts.executed + result.counts.pending)} of ${moveCount(result.counts.moves)}; review the card details below.`,
+                      `Completed ${String(result.counts.executed + result.counts.pending)} of ${moveCount(result.counts.moves)}.`,
                     needsSignIn: false,
+                    cardKey: key,
                   });
                 }
                 return TransactionsPageMessage.RunSucceeded({
@@ -357,6 +444,62 @@ const TransactionsPageBase = Html.component({
                 return TransactionsPageMessage.MutationFailed({
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
+                  cardKey: key,
+                });
+              },
+            }),
+          ),
+        ),
+      RunScheduledNow: ({ key, team, leadMove, moves, runDay }) =>
+        $.evolve({ busyKey: key, schedulingKey: undefined, feedback: undefined }).run(
+          RunScheduledNowCommand.make({
+            team,
+            leadMove,
+            moves,
+            runDay,
+            key: `run-scheduled:${key}:${runDay}`,
+          }).pipe(
+            Command.match({
+              onSuccess: (outcome) => {
+                if (outcome.phase === "save_refused") {
+                  return TransactionsPageMessage.MutationFailed({
+                    message: outcome.detail,
+                    needsSignIn: false,
+                    cardKey: key,
+                  });
+                }
+                const result = outcome.result;
+                if (result.status === "refused") {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ?? "Those moves could not be confirmed right now.",
+                    needsSignIn: false,
+                    cardKey: key,
+                  });
+                }
+                if (
+                  result.counts.failed > 0 ||
+                  result.counts.unknown > 0 ||
+                  result.counts.skipped > 0
+                ) {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ??
+                      `Completed ${String(result.counts.executed + result.counts.pending)} of ${moveCount(result.counts.moves)}.`,
+                    needsSignIn: false,
+                    cardKey: key,
+                  });
+                }
+                return TransactionsPageMessage.RunSucceeded({
+                  count: result.confirmed.length > 0 ? result.confirmed.length : moves.length,
+                });
+              },
+              onFailure: (error) => {
+                const described = describeTransactionQueryError(error);
+                return TransactionsPageMessage.MutationFailed({
+                  message: described.message,
+                  needsSignIn: described.kind === "authentication",
+                  cardKey: key,
                 });
               },
             }),
@@ -381,6 +524,7 @@ const TransactionsPageBase = Html.component({
                 return TransactionsPageMessage.MutationFailed({
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
+                  cardKey: key,
                 });
               },
             }),
@@ -396,6 +540,7 @@ const TransactionsPageBase = Html.component({
                 return TransactionsPageMessage.MutationFailed({
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
+                  cardKey: key,
                 });
               },
             }),
@@ -445,6 +590,7 @@ const TransactionsPageBase = Html.component({
                       result.refusals[0]?.detail ??
                       "That move could not be scheduled for that day.",
                     needsSignIn: false,
+                    cardKey: key,
                   });
                 }
                 return TransactionsPageMessage.SaveSucceeded({ runDay: trimmed });
@@ -454,6 +600,7 @@ const TransactionsPageBase = Html.component({
                 return TransactionsPageMessage.MutationFailed({
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
+                  cardKey: key,
                 });
               },
             }),
@@ -482,6 +629,7 @@ const TransactionsPageBase = Html.component({
                     message:
                       result.refusals[0]?.detail ?? "That move could not be retried right now.",
                     needsSignIn: false,
+                    cardKey: key,
                   });
                 }
                 if (
@@ -490,10 +638,9 @@ const TransactionsPageBase = Html.component({
                   result.counts.skipped > 0
                 ) {
                   return TransactionsPageMessage.MutationFailed({
-                    message:
-                      result.refusals[0]?.detail ??
-                      "The retry did not complete all moves; review the card details below.",
+                    message: result.refusals[0]?.detail ?? "The retry did not complete all moves.",
                     needsSignIn: false,
+                    cardKey: key,
                   });
                 }
                 return TransactionsPageMessage.RetrySucceeded();
@@ -503,6 +650,7 @@ const TransactionsPageBase = Html.component({
                 return TransactionsPageMessage.MutationFailed({
                   message: described.message,
                   needsSignIn: described.kind === "authentication",
+                  cardKey: key,
                 });
               },
             }),
@@ -517,10 +665,15 @@ const TransactionsPageBase = Html.component({
             needsSignIn: false,
           },
         }),
-      MutationFailed: ({ message: errorMessage, needsSignIn }) =>
+      MutationFailed: ({ message: errorMessage, needsSignIn, cardKey }) =>
         $.evolve({
           busyKey: undefined,
-          feedback: { type: "attention", message: errorMessage, needsSignIn },
+          feedback: {
+            type: "attention",
+            message: errorMessage,
+            needsSignIn,
+            ...(cardKey === undefined ? {} : { cardKey }),
+          },
         }),
       ToggleEarlier: () => $.evolve({ showEarlier: !$.model.showEarlier }),
       LoadMoreOpen: () =>
@@ -535,6 +688,18 @@ const TransactionsPageBase = Html.component({
               ),
             ),
       LoadMoreFinished: () => $.evolve({ loadingMore: false }),
+      LoadMoreEarlier: () =>
+        $.model.loadingMoreEarlier
+          ? $.model
+          : $.evolve({ loadingMoreEarlier: true }).run(
+              LoadMoreEarlierCommand.make({}).pipe(
+                Command.match({
+                  onSuccess: () => TransactionsPageMessage.LoadMoreEarlierFinished(),
+                  onFailure: () => TransactionsPageMessage.LoadMoreEarlierFinished(),
+                }),
+              ),
+            ),
+      LoadMoreEarlierFinished: () => $.evolve({ loadingMoreEarlier: false }),
       Refresh: () => $.run(RefreshTransactionsCommand.make({}).pipe(Command.asNoop)),
       GoToSignIn: () =>
         $.run(
@@ -569,35 +734,42 @@ const TransactionsPageBase = Html.component({
         : { open: 0, today: 0, saved: 0, ended: 0 };
 
     const todayDay = days.find((day) => day.today);
+    const todayDate = todayDay?.day ?? new Date().toISOString().slice(0, 10);
     const todayTeamCards = dayTeamCards(todayDay, groups);
     const todayOpenCount = todayTeamCards
       .flatMap((entry) => entry.cards)
       .filter(cardIsOpenToday)
       .flatMap(cardMembers).length;
 
-    const endedMoves: ReadonlyArray<TransactionMoveView> =
-      endedQuery._tag === "Success"
-        ? endedQuery.value.pages
-            .flatMap((page) => page.moves)
-            .filter((move) => move.status !== "discarded")
-        : [];
+    const endedPages = endedQuery._tag === "Success" ? endedQuery.value.pages : [];
+    const endedMoves: ReadonlyArray<TransactionMoveView> = endedPages
+      .flatMap((page) => page.moves)
+      .filter((move) => move.status !== "discarded");
+    const hasMoreEarlier =
+      endedPages.length > 0 && endedPages[endedPages.length - 1]?.page.next !== undefined;
     const endedLoading = endedQuery._tag === "Initial";
+    const remainingEarlier =
+      counts.ended > endedMoves.length ? counts.ended - endedMoves.length : 3;
 
-    const feedback: ActionFeedbackState<typeof TransactionsPageMessage.Type> | undefined =
-      model.feedback === undefined
+    const toFeedbackState = (
+      entry: typeof TxFeedbackSchema.Type,
+    ): ActionFeedbackState<typeof TransactionsPageMessage.Type> => ({
+      type: entry.type,
+      message: entry.message,
+      ...(entry.needsSignIn
+        ? {
+            recovery: {
+              label: "Sign in again",
+              onPress: TransactionsPageMessage.GoToSignIn(),
+            },
+          }
+        : {}),
+    });
+
+    const pageFeedback: ActionFeedbackState<typeof TransactionsPageMessage.Type> | undefined =
+      model.feedback === undefined || model.feedback.cardKey !== undefined
         ? undefined
-        : {
-            type: model.feedback.type,
-            message: model.feedback.message,
-            ...(model.feedback.needsSignIn
-              ? {
-                  recovery: {
-                    label: "Sign in again",
-                    onPress: TransactionsPageMessage.GoToSignIn(),
-                  },
-                }
-              : {}),
-          };
+        : toFeedbackState(model.feedback);
 
     return AppShell(h, {
       key: "shell",
@@ -615,48 +787,62 @@ const TransactionsPageBase = Html.component({
                 children: `${openMoveCount(counts.open)} · ${String(todayOpenCount)} today · ${String(counts.saved)} later`,
               }),
           title: "Transactions",
-          children: isLoading
-            ? Stack(h, {
+          children: loadFailed
+            ? ActionFeedback(h, {
+                feedback: {
+                  type: "attention",
+                  message: loadIsAuthError
+                    ? "Your session ended before your moves could be read. Sign in again to continue."
+                    : "We could not load your open moves. Try again.",
+                  recovery: loadIsAuthError
+                    ? { label: "Sign in again", onPress: TransactionsPageMessage.GoToSignIn() }
+                    : { label: "Try again", onPress: TransactionsPageMessage.Refresh() },
+                },
+              })
+            : Stack(h, {
                 gap: "2xl",
                 children: [
-                  Stack(h, {
-                    as: "section",
-                    gap: "md",
-                    labelledBy: "transactions-today-title",
-                    children: [
-                      SectionTitle(h, { id: "transactions-today-title", children: "Today" }),
-                      LoadingState(h, { label: "Loading moves", children: "Loading your moves…" }),
-                    ],
-                  }),
-                ],
-              })
-            : loadFailed
-              ? ActionFeedback(h, {
-                  feedback: {
-                    type: "attention",
-                    message: loadIsAuthError
-                      ? "Your session ended before your moves could be read. Sign in again to continue."
-                      : "We could not load your open moves. Try again.",
-                    recovery: loadIsAuthError
-                      ? { label: "Sign in again", onPress: TransactionsPageMessage.GoToSignIn() }
-                      : { label: "Try again", onPress: TransactionsPageMessage.Refresh() },
-                  },
-                })
-              : Stack(h, {
-                  gap: "2xl",
-                  children: [
-                    ActionFeedback(h, { feedback }),
-                    days.length === 0
+                  ActionFeedback(h, { feedback: pageFeedback }),
+                  isLoading
+                    ? Stack(h, {
+                        gap: "xl",
+                        children: [
+                          Stack(h, {
+                            as: "section",
+                            gap: "md",
+                            labelledBy: "transactions-today-title",
+                            children: [
+                              SectionTitle(h, {
+                                id: "transactions-today-title",
+                                children: "Today",
+                              }),
+                              LoadingState(h, {
+                                label: "Loading moves",
+                                children: "Loading your moves…",
+                              }),
+                            ],
+                          }),
+                        ],
+                      })
+                    : days.length === 0
                       ? Stack(h, {
-                          as: "section",
-                          gap: "md",
-                          labelledBy: "transactions-today-title",
+                          gap: "xl",
                           children: [
-                            SectionTitle(h, { id: "transactions-today-title", children: "Today" }),
-                            EmptyState(h, {
-                              title: "Nothing needs you today",
-                              children:
-                                "When an agent proposes adds, drops, trades, or waiver claims, they appear here for your review.",
+                            Stack(h, {
+                              as: "section",
+                              gap: "md",
+                              labelledBy: "transactions-today-title",
+                              children: [
+                                SectionTitle(h, {
+                                  id: "transactions-today-title",
+                                  children: "Today",
+                                }),
+                                EmptyState(h, {
+                                  title: "Nothing needs you today",
+                                  children:
+                                    "When an agent proposes adds, drops, trades, or waiver claims, they appear here for your review.",
+                                }),
+                              ],
                             }),
                           ],
                         })
@@ -711,6 +897,7 @@ const TransactionsPageBase = Html.component({
                                             const canRun = members.some(
                                               (m) => m.status === "open_undecided",
                                             );
+                                            const isScheduled = cardIsScheduled(card);
                                             const canRetry =
                                               card.group?.status !== "partly_done" &&
                                               members.some(
@@ -722,6 +909,7 @@ const TransactionsPageBase = Html.component({
                                               );
                                             const canDiscardAttention =
                                               !canRun &&
+                                              !isScheduled &&
                                               (canRetry ||
                                                 card.group?.status === "partly_done" ||
                                                 card.group?.status === "failed" ||
@@ -730,6 +918,17 @@ const TransactionsPageBase = Html.component({
                                             const reasons = members
                                               .map((m) => readableReason(m.reason))
                                               .filter((r) => r.length > 0);
+                                            const attentionDetails = cardAttentionDetails(card);
+                                            const cardFeedback =
+                                              model.feedback !== undefined &&
+                                              model.feedback.cardKey === card.key
+                                                ? toFeedbackState(model.feedback)
+                                                : undefined;
+                                            const hasCardActions =
+                                              canRun ||
+                                              isScheduled ||
+                                              canDiscardAttention ||
+                                              canRetry;
 
                                             return Card(h, {
                                               as: "li",
@@ -766,6 +965,12 @@ const TransactionsPageBase = Html.component({
                                                       }),
                                                     ),
                                                   }),
+                                                  attentionDetails.length > 0 &&
+                                                    Notice(h, {
+                                                      tone: "danger",
+                                                      title: "Why it stopped",
+                                                      items: attentionDetails,
+                                                    }),
                                                   reasons.length > 0 &&
                                                     Disclosure(h, {
                                                       summary: "Why these moves",
@@ -780,6 +985,7 @@ const TransactionsPageBase = Html.component({
                                                         ),
                                                       }),
                                                     }),
+                                                  ActionFeedback(h, { feedback: cardFeedback }),
                                                   model.schedulingKey === card.key
                                                     ? Form(h, {
                                                         key: `schedule-${card.key}`,
@@ -790,7 +996,8 @@ const TransactionsPageBase = Html.component({
                                                           move: card.lead.move,
                                                           runDay:
                                                             model.scheduleDate ??
-                                                            nextCalendarDay(day.day),
+                                                            day.day ??
+                                                            nextCalendarDay(todayDate),
                                                         }),
                                                         children: [
                                                           TextField(h, {
@@ -799,7 +1006,8 @@ const TransactionsPageBase = Html.component({
                                                             type: "date",
                                                             value:
                                                               model.scheduleDate ??
-                                                              nextCalendarDay(day.day),
+                                                              day.day ??
+                                                              nextCalendarDay(todayDate),
                                                             error: model.scheduleError,
                                                             description:
                                                               "Lineupgrade sends the move on this league day.",
@@ -825,9 +1033,12 @@ const TransactionsPageBase = Html.component({
                                                           }),
                                                         ],
                                                       })
-                                                    : ActionBar(h, {
+                                                    : hasCardActions &&
+                                                      ActionBar(h, {
                                                         destructive:
-                                                          canRun || canDiscardAttention
+                                                          canRun ||
+                                                          isScheduled ||
+                                                          canDiscardAttention
                                                             ? Button(h, {
                                                                 variant: "quiet",
                                                                 tone: "danger",
@@ -876,7 +1087,25 @@ const TransactionsPageBase = Html.component({
                                                               "aria-label",
                                                               `Schedule instead: ${leadSummary}`,
                                                             )
-                                                          : undefined,
+                                                          : isScheduled
+                                                            ? Button(h, {
+                                                                variant: "secondary",
+                                                                disabled: isBusy,
+                                                                onPress:
+                                                                  TransactionsPageMessage.StartSchedule(
+                                                                    {
+                                                                      key: card.key,
+                                                                      defaultDate:
+                                                                        day.day ??
+                                                                        nextCalendarDay(todayDate),
+                                                                    },
+                                                                  ),
+                                                                children: "Reschedule",
+                                                              }).attr(
+                                                                "aria-label",
+                                                                `Reschedule: ${leadSummary}`,
+                                                              )
+                                                            : undefined,
                                                         primary: canRun
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",
@@ -892,21 +1121,42 @@ const TransactionsPageBase = Html.component({
                                                               "aria-label",
                                                               `Run now: ${leadSummary}`,
                                                             )
-                                                          : canRetry
+                                                          : isScheduled
                                                             ? Button(h, {
                                                                 state: isBusy ? "working" : "idle",
                                                                 disabled: isBusy,
                                                                 onPress:
-                                                                  TransactionsPageMessage.RetryMove(
+                                                                  TransactionsPageMessage.RunScheduledNow(
                                                                     {
                                                                       key: card.key,
                                                                       team: card.lead.team.id,
-                                                                      move: card.lead.move,
+                                                                      leadMove: card.lead.move,
+                                                                      moves: moveIds,
+                                                                      runDay: todayDate,
                                                                     },
                                                                   ),
-                                                                children: "Retry",
-                                                              })
-                                                            : undefined,
+                                                                children: "Run now",
+                                                              }).attr(
+                                                                "aria-label",
+                                                                `Run now: ${leadSummary}`,
+                                                              )
+                                                            : canRetry
+                                                              ? Button(h, {
+                                                                  state: isBusy
+                                                                    ? "working"
+                                                                    : "idle",
+                                                                  disabled: isBusy,
+                                                                  onPress:
+                                                                    TransactionsPageMessage.RetryMove(
+                                                                      {
+                                                                        key: card.key,
+                                                                        team: card.lead.team.id,
+                                                                        move: card.lead.move,
+                                                                      },
+                                                                    ),
+                                                                  children: "Retry",
+                                                                })
+                                                              : undefined,
                                                       }),
                                                 ],
                                               }),
@@ -919,16 +1169,17 @@ const TransactionsPageBase = Html.component({
                             });
                           }),
                         }),
-                    hasMoreOpen &&
-                      Inline(h, {
-                        gap: "sm",
-                        children: Button(h, {
-                          variant: "secondary",
-                          state: model.loadingMore ? "working" : "idle",
-                          onPress: TransactionsPageMessage.LoadMoreOpen(),
-                          children: model.loadingMore ? "Loading more moves" : "Show more moves",
-                        }),
+                  hasMoreOpen &&
+                    Inline(h, {
+                      gap: "sm",
+                      children: Button(h, {
+                        variant: "secondary",
+                        state: model.loadingMore ? "working" : "idle",
+                        onPress: TransactionsPageMessage.LoadMoreOpen(),
+                        children: model.loadingMore ? "Loading more moves" : "Show more moves",
                       }),
+                    }),
+                  !isLoading &&
                     Stack(h, {
                       as: "section",
                       gap: "md",
@@ -946,17 +1197,10 @@ const TransactionsPageBase = Html.component({
                           }),
                           children: "Earlier",
                         }),
-                        !model.showEarlier &&
-                          counts.ended > 0 &&
-                          Text(h, {
-                            type: "meta",
-                            tone: "muted",
-                            children: moveCount(counts.ended),
-                          }),
                         model.showEarlier &&
                           (endedLoading
                             ? ListSkeleton(h, {
-                                count: counts.ended > 0 ? counts.ended : 3,
+                                count: counts.ended > 0 ? Math.min(counts.ended, 3) : 3,
                                 fade: counts.ended > 3 || counts.ended === 0,
                                 label: "Loading earlier moves",
                               })
@@ -966,13 +1210,8 @@ const TransactionsPageBase = Html.component({
                                   children: "Completed moves appear here.",
                                 })
                               : Stack(h, {
-                                  gap: "sm",
+                                  gap: "md",
                                   children: [
-                                    Text(h, {
-                                      type: "meta",
-                                      tone: "muted",
-                                      children: moveCount(endedMoves.length),
-                                    }),
                                     RuleList(h, {
                                       children: endedMoves.map((move) => {
                                         const outcome = moveOutcome(move);
@@ -1042,12 +1281,28 @@ const TransactionsPageBase = Html.component({
                                         });
                                       }),
                                     }),
+                                    model.loadingMoreEarlier &&
+                                      ListSkeleton(h, {
+                                        count: Math.min(remainingEarlier, 3),
+                                        fade: remainingEarlier > 3,
+                                        label: "Loading more earlier moves",
+                                      }),
+                                    hasMoreEarlier &&
+                                      !model.loadingMoreEarlier &&
+                                      Inline(h, {
+                                        gap: "sm",
+                                        children: Button(h, {
+                                          variant: "secondary",
+                                          onPress: TransactionsPageMessage.LoadMoreEarlier(),
+                                          children: "Show more moves",
+                                        }),
+                                      }),
                                   ],
                                 })),
                       ],
                     }),
-                  ],
-                }),
+                ],
+              }),
         }),
       },
     });
@@ -1065,7 +1320,9 @@ export const TransactionsPage = TransactionsPageBase.pipe(
       DiscardTransactionGroupCommand.layer,
       SaveTransactionMoveCommand.layer,
       RetryTransactionMoveCommand.layer,
+      RunScheduledNowCommand.layer,
       LoadMoreTimelineCommand.layer.pipe(Layer.provide(TransactionTimelineQuery.layer)),
+      LoadMoreEarlierCommand.layer.pipe(Layer.provide(TransactionMovesQuery.layer)),
       RefreshTransactionsCommand.layer,
     ),
   ),

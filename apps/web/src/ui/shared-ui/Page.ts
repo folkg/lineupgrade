@@ -53,7 +53,7 @@ export function Page<
                 .children(renderPageTitle(h, variant, options.title), options.titleAside)
             : renderPageTitle(h, variant, options.title),
           options.kicker !== undefined &&
-            h.div.class(`${typeClass.meta} text-ink-muted`).children(options.kicker),
+            h.div.class(`${typeClass.meta} text-ink-soft`).children(options.kicker),
           options.lede !== undefined &&
             Text(h, { type: "body", tone: "muted", children: options.lede }),
         ),

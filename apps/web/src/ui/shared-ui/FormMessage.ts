@@ -12,7 +12,7 @@ export function FormMessage<M, C extends View.Input<M, unknown> = undefined>(
     .attr("role", "status")
     .class(
       "text-meta",
-      options.children === undefined ? "sr-only" : "mt-3 min-h-[18px]",
+      options.children === undefined ? "sr-only" : "min-h-[18px]",
       options.tone === "danger" ? "text-danger" : "text-ink-soft",
     )
     .children(options.children);

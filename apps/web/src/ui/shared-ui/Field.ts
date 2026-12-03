@@ -18,7 +18,7 @@ export function fieldControlClass(
       : "hover:border-action focus:border-action";
 
   return cx(
-    "w-full select-text border-2 bg-paper px-3 text-body text-ink transition-[border-color,box-shadow] duration-quick ease-out-cubic placeholder:text-ink-soft focus:outline-none focus-visible:shadow-focus",
+    "w-full select-text border-2 bg-paper px-3 text-body text-ink placeholder:text-ink-soft focus:outline-none focus-visible:shadow-focus",
     border,
     interaction,
   );

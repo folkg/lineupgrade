@@ -250,16 +250,18 @@ const ConnectionsSectionBase = Html.component({
           tone: "muted",
           children: "Lineupgrade stores the encrypted sign-in session, not your password.",
         }),
-        !isLoading &&
-          Inline(h, {
-            gap: "sm",
-            children: hasConnection
+        Inline(h, {
+          gap: "sm",
+          children:
+            isLoading || hasConnection
               ? ButtonLink(h, {
                   href: AppRoute.print(
                     AppRoute.Connections({ search: { connect: defaultProviderKey } }),
                   ),
                   variant: "secondary",
-                  children: "Connect another account",
+                  children: isLoading
+                    ? `Connect ${defaultProviderName()}`
+                    : "Connect another account",
                 })
               : ButtonLink(h, {
                   href: AppRoute.print(
@@ -267,7 +269,7 @@ const ConnectionsSectionBase = Html.component({
                   ),
                   children: `Connect ${defaultProviderName()}`,
                 }),
-          }),
+        }),
         isLoading
           ? LoadingState(h, {
               label: "Loading connections",
@@ -351,6 +353,7 @@ const ConnectionsSectionBase = Html.component({
                         Inline(h, {
                           gap: "sm",
                           justify: "end",
+                          fullWidthOnSmall: true,
                           children: [
                             connection.status === "reconnect-required" &&
                               Button(h, {
