@@ -57,6 +57,7 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
       ignoreDependencies: ["@tailwindcss/vite"],
       project: ["src/**/*.ts!", "src/**/*.css!", "!src/**/*Test.ts!"],
       entry: [
+        "src/edge/cloudflareEdgeProxy.ts!",
         "src/server/targets/*.ts!",
         "src/server/uiServerEntry.ts!",
         "src/server/nodeEntry.ts!",
@@ -111,6 +112,7 @@ const productionTestSeams: Record<string, Array<"exports" | "types">> = {
   "packages/backend/src/runtime/GoogleCloudTelemetry.ts": ["exports"],
   "packages/backend/src/contexts/auth/AuthSession.ts": ["types"],
   "packages/backend/src/contexts/connections/Connection.ts": ["exports"],
+  "apps/web/src/edge/cloudflareEdgeProxy.ts": ["exports", "types"],
   "apps/web/src/server/mcp/mcpServer.ts": ["exports"],
   "apps/web/src/server/telemetry/telemetryServer.ts": ["exports"],
   "apps/web/src/server/backendEntry.ts": ["exports"],

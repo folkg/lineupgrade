@@ -400,6 +400,53 @@ container-bound first paint rather than add an edge cache. Revisit that only
 with a registered domain and measured traffic that makes the edge worth its
 cost and the auth-origin change.
 
+### Cloudflare Edge UI (Optional $0 Static Assets + API Proxy)
+
+To serve the SPA shell and static assets from Cloudflare's edge (0 ms cold start,
+unlimited free static requests) while keeping Cloud Run for `/api/*`, `/mcp`,
+`/.well-known/*`, `/healthz`, and the hourly lineup worker:
+
+- **Static assets + SPA fallback**: [apps/web/wrangler.jsonc](../apps/web/wrangler.jsonc)
+  publishes `apps/web/.output/public` via Cloudflare Workers Static Assets with
+  `not_found_handling: "single-page-application"`. Static bundles under
+  `/assets/*`, `/brand/*`, and `/favicon.ico` bypass the Worker completely
+  (unlimited free static requests).
+- **Earliest-millisecond Cloud Run wake**: Document navigations (`/`, `/teams`,
+  `/transactions`, `/account`) run through the Worker, which immediately serves
+  `index.html` from `env.ASSETS.fetch(request)` while firing a non-blocking
+  `ctx.waitUntil(fetch("<UPSTREAM_ORIGIN>/healthz"))` at the edge PoP. Cloud Run
+  begins booting before `index.html` finishes returning to the browser — overlapping
+  container startup with client RTT, JS download, and UI mount.
+- **Thin API proxy**: [apps/web/src/edge/cloudflareEdgeProxy.ts](../apps/web/src/edge/cloudflareEdgeProxy.ts)
+  proxies `/api/*`, `/mcp`, `/mcp/*`, `/.well-known/*`, and `/healthz` to
+  `UPSTREAM_ORIGIN`, forwarding cookies, query strings, WebSocket upgrades
+  (`/api/hosted-linking/*`), `x-forwarded-host`, and `x-forwarded-proto`, and
+  rewriting same-origin `Location` redirects back to the edge origin.
+- **Instant team skeletons**: `TeamsPage` caches non-sensitive team layout
+  metadata in `localStorage` (`lineupgrade:teams-layout:v1`) so returning
+  visitors see format-matched team cards immediately while Cloud Run wakes in
+  the background. The cache is cleared on sign-out, account erasure, or
+  `AuthenticationRequired`.
+
+Deployment steps (requires Cloudflare authentication and updating
+`BETTER_AUTH_URL` to the Cloudflare edge origin so auth cookies and redirects
+match):
+
+```sh
+# 1. Build the production SPA bundle
+bun --filter @lineupkeep/web build:node
+
+# 2. Authenticate Wrangler (one-time) and deploy the edge Worker
+bunx wrangler login
+bunx wrangler deploy \
+  --config apps/web/wrangler.jsonc \
+  --var UPSTREAM_ORIGIN:https://lineupkeepweb-web-cloud-run-aptkd6b27csgvtcc-602042678335.us-east1.run.app
+
+# 3. Point BETTER_AUTH_URL in ~/.config/lineupkeep/infra.env to the deployed
+#    Cloudflare origin (e.g. https://lineupgrade-edge.<subdomain>.workers.dev)
+#    and redeploy the Cloud Run stack so Better Auth accepts the new origin.
+```
+
 ### Retention and the zero bill
 
 Two Google Cloud line items grew without bound before 2026-10-31, and both are

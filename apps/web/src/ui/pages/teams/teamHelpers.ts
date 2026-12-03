@@ -27,7 +27,16 @@ export function teamLastRun(team: TeamSummaryView): LineupRunView | undefined {
   return team.pending === undefined ? team.lastRun : team.pending.lastRun;
 }
 
-export function teamContextLabel(team: TeamView, showProvider: boolean): string {
+export function teamContextLabel(
+  team: {
+    readonly league: TeamView["league"];
+    readonly leagueName?: string | undefined;
+    readonly provider: string;
+    readonly season: number;
+    readonly sport: TeamView["sport"];
+  },
+  showProvider: boolean,
+): string {
   const sportAndSeason =
     team.leagueName === undefined
       ? `${sportDisplayName(team.sport)} · ${leagueDisplayName(team.league)} ${String(team.season)}`

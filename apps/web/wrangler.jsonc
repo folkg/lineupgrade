@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lineupgrade-edge",
+  "main": "src/edge/cloudflareEdgeProxy.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./.output/public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/*", "!/assets/*", "!/brand/*", "!/favicon.ico"],
+  },
+}

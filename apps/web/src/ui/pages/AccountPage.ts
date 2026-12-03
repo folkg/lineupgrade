@@ -8,6 +8,7 @@ import { AppShell } from "#ui/app-shell/AppShell.ts";
 import { type ThemePreference } from "#ui/app-shell/theme.ts";
 import { ThemeProvider, ThemeProviderMessage } from "#ui/app-shell/ThemeProvider.ts";
 import { ConnectionsSection } from "#ui/pages/ConnectionsSection.ts";
+import { clearCachedTeamLayout } from "#ui/pages/teams/teamSkeletonCache.ts";
 import { AccountExportStatusQuery } from "#ui/queries/AccountQueries.ts";
 import { AppQueryError, unwrapUseCase } from "#ui/queries/schema.ts";
 import { SignInSessionsQuery } from "#ui/queries/SessionQueries.ts";
@@ -307,10 +308,12 @@ const AccountContentBase = Html.component({
           : $.evolve({ signingOut: true }).run(
               SignOutCommand.make({}).pipe(Command.as(AccountContentMessage.SignedOut())),
             ),
-      SignedOut: () =>
-        $.evolve({ signingOut: false }).run(
+      SignedOut: () => {
+        clearCachedTeamLayout();
+        return $.evolve({ signingOut: false }).run(
           Router.replace(AppRoute, AppRoute.Landing()).pipe(Command.asNoop),
-        ),
+        );
+      },
       EndSession: ({ id }) =>
         $.evolve({ endingId: id, sessionFeedback: undefined }).run(
           EndSignInSessionCommand.make({ session: id }).pipe(
@@ -406,10 +409,12 @@ const AccountContentBase = Html.component({
           ),
         );
       },
-      EraseSucceeded: () =>
-        $.evolve({ erasing: false }).run(
+      EraseSucceeded: () => {
+        clearCachedTeamLayout();
+        return $.evolve({ erasing: false }).run(
           Router.replace(AppRoute, AppRoute.Erased()).pipe(Command.asNoop),
-        ),
+        );
+      },
       EraseFailed: ({ message: errorMessage, needsSignIn }) =>
         $.evolve({
           erasing: false,

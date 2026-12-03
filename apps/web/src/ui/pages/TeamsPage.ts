@@ -1,6 +1,6 @@
 import { Command, Component, Router, UiSchema } from "@effect/ui";
 import { Html } from "@effect/ui/html";
-import { Effect, Layer, Schema } from "effect";
+import { Cause, Effect, Layer, Schema } from "effect";
 
 import { AppShell } from "#ui/app-shell/AppShell.ts";
 import {
@@ -25,6 +25,11 @@ import {
   TeamProviderLink,
   TeamSeasonFacts,
 } from "#ui/pages/teams/teamParts.ts";
+import {
+  clearCachedTeamLayout,
+  readCachedTeamLayout,
+  writeCachedTeamLayout,
+} from "#ui/pages/teams/teamSkeletonCache.ts";
 import { TeamCardsQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
@@ -38,7 +43,7 @@ import { Notice } from "#ui/shared-ui/Notice.ts";
 import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
-import { BadgeSkeleton } from "#ui/shared-ui/Skeleton.ts";
+import { BadgeSkeleton, TextSkeleton } from "#ui/shared-ui/Skeleton.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
 import { TextLink } from "#ui/shared-ui/TextLink.ts";
@@ -188,6 +193,18 @@ const TeamsPageBase = Html.component({
     const loadFailed = teamsQuery._tag === "Failure";
     const cardsLoading = cardsQuery._tag === "Initial";
     const cardsFailed = cardsQuery._tag === "Failure";
+    if (teamsQuery._tag === "Success") {
+      writeCachedTeamLayout(teams);
+    } else if (teamsQuery._tag === "Failure") {
+      const error = Cause.findErrorOption(teamsQuery.cause);
+      if (error._tag === "Some" && error.value._tag === "AuthenticationRequired") {
+        clearCachedTeamLayout();
+      }
+    }
+    const cachedTeams = isLoading ? readCachedTeamLayout() : [];
+    const showCachedProvider =
+      cachedTeams[0] !== undefined &&
+      cachedTeams.some((team) => team.provider !== cachedTeams[0]?.provider);
     const showProvider = showsProvider(teams);
     const now = new Date();
 
@@ -260,10 +277,104 @@ const TeamsPageBase = Html.component({
                       }),
                     }),
                   isLoading
-                    ? LoadingState(h, {
-                        label: "Loading teams",
-                        children: "Loading your teams…",
-                      })
+                    ? cachedTeams.length > 0
+                      ? RuleList(h, {
+                          busy: true,
+                          surface: "cards",
+                          children: cachedTeams.map((team) => {
+                            const format = cardFormatLabel(team.scoringFormat);
+                            const nameId = `team-card-${team.id}`;
+                            return Card(h, {
+                              key: team.id,
+                              as: "li",
+                              badge:
+                                format === undefined
+                                  ? team.connectionStatus === "ready"
+                                    ? BadgeSkeleton(h)
+                                    : undefined
+                                  : Badge(h, { tone: "neutral", children: format }),
+                              footer: Inline(h, {
+                                gap: "md",
+                                justify: "between",
+                                fullWidth: true,
+                                children: [
+                                  TextSkeleton(h, { type: "meta", width: "w-24" }),
+                                  TextSkeleton(h, { type: "body-strong", width: "w-36" }),
+                                ],
+                              }),
+                              header: TextLink(h, {
+                                id: nameId,
+                                href: AppRoute.print(
+                                  AppRoute.TeamDetail({ params: { teamId: team.id } }),
+                                ),
+                                type: "card-title",
+                                children: team.name,
+                              }),
+                              labelledBy: nameId,
+                              meta: Text(h, {
+                                type: "meta",
+                                tone: "muted",
+                                children: teamContextLabel(team, showCachedProvider),
+                              }),
+                              children: Stack(h, {
+                                gap: "sm",
+                                children: [
+                                  team.connectionStatus === "ready"
+                                    ? TeamSeasonFacts(h, {
+                                        facts: undefined,
+                                        failed: false,
+                                        format: team.scoringFormat,
+                                        loading: true,
+                                      })
+                                    : TextSkeleton(h, { type: "meta", width: "w-48" }),
+                                  CardNote(h, {
+                                    children: Inline(h, {
+                                      gap: "lg",
+                                      justify: "between",
+                                      align: "start",
+                                      children: [
+                                        Stack(h, {
+                                          gap: "2xs",
+                                          children: [
+                                            Text(h, {
+                                              type: "meta",
+                                              tone: "muted",
+                                              children: "Next check",
+                                            }),
+                                            TextSkeleton(h, {
+                                              type: "body-strong",
+                                              width: "w-24",
+                                            }),
+                                            TextSkeleton(h, { type: "meta", width: "w-28" }),
+                                          ],
+                                        }),
+                                        Stack(h, {
+                                          gap: "2xs",
+                                          children: [
+                                            Text(h, {
+                                              type: "meta",
+                                              tone: "muted",
+                                              children: "Last check",
+                                            }),
+                                            TextSkeleton(h, {
+                                              type: "body-strong",
+                                              width: "w-24",
+                                            }),
+                                            TextSkeleton(h, { type: "meta", width: "w-28" }),
+                                          ],
+                                        }),
+                                      ],
+                                    }),
+                                  }),
+                                ],
+                              }),
+                            });
+                          }),
+                        })
+                      : LoadingState(h, {
+                          label: "Loading teams",
+                          children: "Loading your teams…",
+                        })
                     : loadFailed
                       ? ActionFeedback(h, {
                           feedback: {
