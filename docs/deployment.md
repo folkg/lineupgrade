@@ -436,7 +436,7 @@ Deployment steps (managed entirely by Alchemy):
 
 ```sh
 # 1. Authenticate Cloudflare once in your Alchemy profile (if not already configured)
-node node_modules/alchemy/bin/cli.js profile configure cloudflare
+sh -c 'cd infra && set -a && . ~/.config/lineupkeep/infra.env && set +a && node ../node_modules/alchemy/bin/cli.js profile edit --add Cloudflare'
 
 # 2. Deploy the stack as usual — Alchemy deploys Cloud Run and the Cloudflare
 #    Edge Worker together and prints the Worker URL.
