@@ -24,7 +24,6 @@ export type ButtonOptions =
 const buttonBase =
   "relative inline-flex items-center justify-center gap-2 overflow-hidden border-0 no-underline focus-visible:outline-none focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
-const confirmedShape = "ps-9 pe-9";
 const filledShape = "min-h-button max-sm:min-h-tap-target px-4 text-label uppercase";
 const quietShape = "min-h-button max-sm:min-h-tap-target px-2 text-label uppercase";
 const quietNeutral = "text-ink-soft hover:text-action";
@@ -121,11 +120,17 @@ export function Button<M, R = never, const C extends View.Input<M, unknown> = un
   })
     .attrs({
       "aria-busy": working ? "true" : undefined,
+      "data-confirmation": options.confirmed === true ? "tick" : undefined,
       "data-state": state,
     })
-    .class(cx(buttonClass(options), options.confirmed === true && confirmedShape, options.class))
+    .class(cx(buttonClass(options), options.class))
     .children(
-      options.children,
+      options.confirmed === true
+        ? h.span
+            .attr("data-action-glyph", "")
+            .class("inline-flex items-center justify-center gap-2")
+            .children(options.children)
+        : options.children,
       working &&
         WorkMark(h, {
           trackClass: options.variant === "quiet" ? "inset-0" : "inset-[2px]",
@@ -133,6 +138,6 @@ export function Button<M, R = never, const C extends View.Input<M, unknown> = un
         }),
       state === "done" &&
         options.confirmed === true &&
-        ConfirmedMark(h, { class: "start-3 top-1/2 -translate-y-1/2" }),
+        ConfirmedMark(h, { class: "tick-alone inset-0 grid place-items-center" }),
     );
 }

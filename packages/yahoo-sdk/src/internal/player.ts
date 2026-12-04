@@ -5,6 +5,7 @@ import { Option as EffectOption } from "effect";
 import {
   IntFromStringOrNumber,
   decodePayload,
+  minutesOrNumberOrNull,
   numberOrNull,
   optionalNonEmpty,
   percentOrNull,
@@ -245,7 +246,7 @@ function statSeriesOf(
       coverage,
       values: EffectArray.map(stats.stats, ({ stat }) => ({
         statId: stat.stat_id,
-        value: numberOrNull(stat.value),
+        value: stat.stat_id === 28 ? minutesOrNumberOrNull(stat.value) : numberOrNull(stat.value),
       })),
     };
   });

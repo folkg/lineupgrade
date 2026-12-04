@@ -753,6 +753,7 @@ const TeamDetailContentBase = Html.component({
 
     const baselineNote = team?.team.ownerNote ?? "";
     const noteDraft = model.noteDraft ?? baselineNote;
+    const noteChanged = noteDraft !== baselineNote;
     const noteCount = Array.from(noteDraft).length;
     const lastRun = team === undefined ? undefined : teamLastRun(team);
 
@@ -916,6 +917,7 @@ const TeamDetailContentBase = Html.component({
                             ActionBar(h, {
                               primary: Button(h, {
                                 confirmed: true,
+                                disabled: !noteChanged,
                                 state: model.noteState,
                                 type: "submit",
                                 children: "Save note",

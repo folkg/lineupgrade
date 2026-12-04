@@ -75,6 +75,20 @@ export function numberOrNull(value: number | string | null | undefined): number 
   return null;
 }
 
+export function minutesOrNumberOrNull(value: number | string | null | undefined): number | null {
+  const numeric = numberOrNull(value);
+  if (numeric !== null) {
+    return numeric;
+  }
+  if (typeof value === "string") {
+    const match = /^(\d+):([0-5]\d)$/u.exec(value);
+    if (match !== null) {
+      return Number(match[1]) + Number(match[2]) / 60;
+    }
+  }
+  return null;
+}
+
 export function percentOrNull(
   value: number | string | null | undefined,
   operation: string,

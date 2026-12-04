@@ -3686,13 +3686,9 @@ it.effect("serves a hockey recent window as the sum of batched daily reads", () 
         { statId: 1, value: 4 },
         { statId: 14, value: 10 },
         { statId: 22, value: 2 },
+        { statId: 23, value: 2.5 },
       ],
       notAggregated: [
-        {
-          statId: 23,
-          detail:
-            "A rate or percentage is not summed across days; your league publishes this category only as a season total or a single date.",
-        },
         {
           statId: 26,
           detail:
@@ -3721,6 +3717,77 @@ it.effect("serves a hockey recent window as the sum of batched daily reads", () 
     );
   }).pipe(Effect.provide(yahooLayer(internet)));
 });
+
+it.effect(
+  "aggregates hockey goalie GAA and SV% across a recent daily window when constituent stats exist",
+  () => {
+    const internet = recordingInternet((request) => {
+      const date = request.url.searchParams.get("stats.date") ?? "2026-10-26";
+      const stats =
+        date === "2026-10-20"
+          ? [
+              { statId: 22, value: "0" },
+              { statId: 23, value: "0.00" },
+              { statId: 24, value: "28" },
+              { statId: 25, value: "28" },
+              { statId: 26, value: "1.000" },
+              { statId: 28, value: "60:00" },
+            ]
+          : date === "2026-10-23"
+            ? [
+                { statId: 22, value: "3" },
+                { statId: 23, value: "3.08" },
+                { statId: 24, value: "32" },
+                { statId: 25, value: "29" },
+                { statId: 26, value: ".906" },
+                { statId: 28, value: "58:30" },
+              ]
+            : [
+                { statId: 22, value: "-" },
+                { statId: 23, value: "-" },
+                { statId: 24, value: "-" },
+                { statId: 25, value: "-" },
+                { statId: 26, value: "-" },
+                { statId: 28, value: "-" },
+              ];
+      return jsonResponse(
+        yahooNhlDatePlayerDetails(date, [
+          { playerKey: "466.p.30010", name: "Synthetic Goalie", stats },
+        ]),
+      );
+    });
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-26T18:00:00Z")));
+      const provider = yield* testProvider;
+
+      const details = yield* provider.readPlayerDetails({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4002",
+        providerPlayerKeys: ["466.p.30010"],
+        sport: "hockey",
+        period: { kind: "last_days", days: 7 },
+        currentPeriod: 4,
+        ...hockeySeasonWindow,
+      });
+
+      const goalie = EffectOption.getOrUndefined(
+        EffectArray.findFirst(details, (player) => player.providerPlayerKey === "466.p.30010"),
+      );
+      assert.deepStrictEqual(goalie?.actual, {
+        basis: { type: "date_range", start: "2026-10-20", end: "2026-10-26", days: 7 },
+        stats: [
+          { statId: 22, value: 3 },
+          { statId: 24, value: 60 },
+          { statId: 25, value: 57 },
+          { statId: 28, value: 118.5 },
+          { statId: 23, value: 1.52 },
+          { statId: 26, value: 0.95 },
+        ],
+        notAggregated: [],
+      });
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
 
 it.effect("serves a range that covers the declared season as the season series", () => {
   const internet = recordingInternet(() => jsonResponse(yahooNhlSeasonPlayerDetails));

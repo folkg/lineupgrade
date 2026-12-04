@@ -198,6 +198,16 @@
       opacity: 1;
     }
   }
+
+  @keyframes action-done-settle {
+    from {
+      opacity: 1;
+    }
+
+    to {
+      opacity: 0.5;
+    }
+  }
 }
 
 :root {
@@ -240,6 +250,12 @@
 
 [data-state="working"]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
+}
+
+[data-confirmation="tick"][data-state="done"]:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  animation: action-done-settle var(--theme-duration-tick) var(--theme-ease-out)
+    calc(var(--theme-duration-tick) + var(--theme-duration-confirm)) forwards;
 }
 
 [data-motion="settle"] {

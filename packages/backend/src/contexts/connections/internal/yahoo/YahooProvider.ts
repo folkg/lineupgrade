@@ -168,8 +168,12 @@ const reviewHosts: Readonly<Record<FantasySport, string>> = {
   football: "football.fantasysports.yahoo.com",
   hockey: "hockey.fantasysports.yahoo.com",
 };
+const goalsAgainstStatId = 22;
 const goalsAgainstAverageStatId = 23;
+const shotsAgainstStatId = 24;
+const savesStatId = 25;
 const savePercentageStatId = 26;
+const goalieTimeOnIceStatId = 28;
 const maximumSelectedPlayers = 25;
 const playerRankTypes = [
   "last30days",
@@ -1821,13 +1825,29 @@ function aggregateDailyDetails(
   const rateStatIds = sport === "hockey" ? hockeyRateStatIds : new Set<number>();
   const players = new Map<
     string,
-    { head: ProviderPlayerDetail; sums: Map<number, number | null> }
+    {
+      head: ProviderPlayerDetail;
+      sums: Map<number, number | null>;
+      inferredGoalieMinutes: { valid: boolean; total: number };
+    }
   >();
   for (const day of days) {
     for (const detail of day.details) {
-      const entry = players.get(detail.providerPlayerKey) ?? { head: detail, sums: new Map() };
+      const entry = players.get(detail.providerPlayerKey) ?? {
+        head: detail,
+        sums: new Map<number, number | null>(),
+        inferredGoalieMinutes: { valid: true, total: 0 },
+      };
       entry.head = detail;
-      for (const stat of detail.actual?.stats ?? []) {
+      const dayStats = detail.actual?.stats ?? [];
+      let dayGa: number | null = null;
+      let dayGaa: number | null = null;
+      for (const stat of dayStats) {
+        if (stat.statId === goalsAgainstStatId) {
+          dayGa = stat.value;
+        } else if (stat.statId === goalsAgainstAverageStatId) {
+          dayGaa = stat.value;
+        }
         if (rateStatIds.has(stat.statId)) {
           entry.sums.set(stat.statId, null);
         } else if (stat.value !== null) {
@@ -1836,32 +1856,79 @@ function aggregateDailyDetails(
           entry.sums.set(stat.statId, null);
         }
       }
+      if (sport === "hockey" && dayGaa !== null) {
+        if (dayGa !== null && dayGa > 0 && dayGaa > 0) {
+          entry.inferredGoalieMinutes.total += (dayGa * 60) / dayGaa;
+        } else {
+          entry.inferredGoalieMinutes.valid = false;
+        }
+      }
       players.set(detail.providerPlayerKey, entry);
     }
   }
-  return EffectArray.map([...players.values()], ({ head, sums }) => ({
-    ...head,
-    actual:
-      sums.size === 0
-        ? undefined
-        : {
-            basis,
-            stats: EffectArray.map(
-              EffectArray.filter([...sums], ([statId]) => !rateStatIds.has(statId)),
-              ([statId, value]) => ({ statId, value }),
-            ),
-            notAggregated: EffectArray.map(
-              sortWithComparator(
-                EffectArray.filter([...rateStatIds], (statId) => sums.has(statId)),
-                (left, right) => left - right,
+  return EffectArray.map([...players.values()], ({ head, sums, inferredGoalieMinutes }) => {
+    const derivedRates = new Map<number, number | null>();
+    if (sport === "hockey") {
+      if (sums.has(savePercentageStatId)) {
+        const saves = sums.get(savesStatId);
+        const shotsAgainst = sums.get(shotsAgainstStatId);
+        if (typeof saves === "number" && typeof shotsAgainst === "number") {
+          derivedRates.set(
+            savePercentageStatId,
+            shotsAgainst > 0 ? Math.round((saves / shotsAgainst) * 1000) / 1000 : null,
+          );
+        }
+      }
+      if (sums.has(goalsAgainstAverageStatId)) {
+        const goalsAgainst = sums.get(goalsAgainstStatId);
+        const publishedToi = sums.get(goalieTimeOnIceStatId);
+        const minutes =
+          typeof publishedToi === "number"
+            ? publishedToi
+            : inferredGoalieMinutes.valid && inferredGoalieMinutes.total > 0
+              ? inferredGoalieMinutes.total
+              : undefined;
+        if (typeof goalsAgainst === "number" && typeof minutes === "number") {
+          derivedRates.set(
+            goalsAgainstAverageStatId,
+            minutes > 0 ? Math.round(((goalsAgainst * 60) / minutes) * 100) / 100 : null,
+          );
+        }
+      }
+    }
+    return {
+      ...head,
+      actual:
+        sums.size === 0
+          ? undefined
+          : {
+              basis,
+              stats: [
+                ...EffectArray.map(
+                  EffectArray.filter([...sums], ([statId]) => !rateStatIds.has(statId)),
+                  ([statId, value]) => ({ statId, value }),
+                ),
+                ...EffectArray.map(
+                  sortWithComparator([...derivedRates], ([left], [right]) => left - right),
+                  ([statId, value]) => ({ statId, value }),
+                ),
+              ],
+              notAggregated: EffectArray.map(
+                sortWithComparator(
+                  EffectArray.filter(
+                    [...rateStatIds],
+                    (statId) => sums.has(statId) && !derivedRates.has(statId),
+                  ),
+                  (left, right) => left - right,
+                ),
+                (statId): ProviderStatOmission => ({
+                  statId,
+                  detail: rateStatNotAggregated,
+                }),
               ),
-              (statId): ProviderStatOmission => ({
-                statId,
-                detail: rateStatNotAggregated,
-              }),
-            ),
-          },
-  }));
+            },
+    };
+  });
 }
 
 function calendarDays(start: string, end: string): ReadonlyArray<string> {
