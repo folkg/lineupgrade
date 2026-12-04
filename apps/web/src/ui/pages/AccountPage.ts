@@ -23,6 +23,7 @@ import {
 import { AppRoute } from "#ui/routes.ts";
 import { AuthClient } from "#ui/session/authClient.ts";
 import { ActionFeedback, type ActionFeedbackState } from "#ui/shared-ui/ActionFeedback.ts";
+import { Badge } from "#ui/shared-ui/Badge.ts";
 import { Button } from "#ui/shared-ui/Button.ts";
 import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { ConfirmPrompt } from "#ui/shared-ui/ConfirmDialog.ts";
@@ -34,7 +35,7 @@ import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { XIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
 import { Page, PageSections } from "#ui/shared-ui/Page.ts";
-import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
+import { RuleList, RuleListFooter, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { SelectField } from "#ui/shared-ui/SelectField.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
@@ -480,18 +481,40 @@ const AccountContentBase = Html.component({
             labelledBy: "appearance-title",
             children: [
               SectionTitle(h, { id: "appearance-title", children: "Appearance" }),
-              Stack(h, {
-                gap: "sm",
-                measure: "control",
-                children: SelectField(h, {
-                  key: "theme-select",
-                  name: "theme",
-                  description: "System follows your device's light or dark setting.",
-                  label: "Theme",
-                  options: themeOptions,
-                  value: h.reads.theme?.preference ?? "system",
-                  onUpdate: ({ value }) => AccountContentMessage.ChangeTheme({ value }),
-                }),
+              RuleList(h, {
+                children: [
+                  RuleListItem(h, {
+                    key: "theme",
+                    dense: true,
+                    layout: "columns",
+                    children: [
+                      Stack(h, {
+                        gap: "2xs",
+                        children: [
+                          Text(h, { type: "body-strong", children: "Theme" }),
+                          Text(h, {
+                            type: "meta",
+                            tone: "muted",
+                            children: "System follows your device's light or dark setting.",
+                          }),
+                        ],
+                      }),
+                      Inline(h, {
+                        gap: "sm",
+                        justify: "end",
+                        fullWidthOnSmall: true,
+                        children: SelectField(h, {
+                          key: "theme-select",
+                          name: "theme",
+                          ariaLabel: "Theme",
+                          options: themeOptions,
+                          value: h.reads.theme?.preference ?? "system",
+                          onUpdate: ({ value }) => AccountContentMessage.ChangeTheme({ value }),
+                        }),
+                      }),
+                    ],
+                  }),
+                ],
               }),
             ],
           }),
@@ -518,100 +541,139 @@ const AccountContentBase = Html.component({
                         },
                       },
                     })
-                  : Fragment(h, {
-                      children: [
-                        sessions.length === 0
-                          ? EmptyState(h, {
-                              title: "No sessions listed.",
-                              children: "Sign in again to see where this account is signed in.",
-                            })
-                          : RuleList(h, {
-                              children: sessions.map((session) =>
-                                RuleListItem(h, {
-                                  key: session.id,
-                                  children: [
-                                    Inline(h, {
-                                      gap: "sm",
-                                      justify: "between",
-                                      children: [
-                                        Text(h, {
-                                          as: "span",
-                                          type: "body-strong",
-                                          children: session.device,
-                                        }),
-                                        !session.current
-                                          ? IconButton(h, {
-                                              disabled:
-                                                model.endingOthers ||
-                                                model.signingOut ||
-                                                (model.endingId !== undefined &&
-                                                  model.endingId !== session.id),
-                                              label: `End the ${session.device} session`,
-                                              state:
-                                                model.endingId === session.id ? "working" : "idle",
-                                              onPress: AccountContentMessage.EndSession({
-                                                id: session.id,
-                                              }),
-                                              children: XIcon(h, { size: "md" }),
-                                            })
-                                          : Button(h, {
-                                              disabled:
-                                                model.endingOthers || model.endingId !== undefined,
-                                              state: model.signingOut ? "working" : "idle",
-                                              variant: "secondary",
-                                              onPress: AccountContentMessage.SignOut(),
-                                              children: "Sign out this device",
+                  : sessions.length === 0
+                    ? EmptyState(h, {
+                        title: "No sessions listed.",
+                        children: "Sign in again to see where this account is signed in.",
+                      })
+                    : Stack(h, {
+                        gap: "none",
+                        children: [
+                          RuleList(h, {
+                            children: sessions.map((session) =>
+                              RuleListItem(h, {
+                                key: session.id,
+                                dense: true,
+                                layout: "columns",
+                                children: [
+                                  Stack(h, {
+                                    gap: "2xs",
+                                    children: [
+                                      Inline(h, {
+                                        gap: "sm",
+                                        children: [
+                                          Text(h, {
+                                            as: "span",
+                                            type: "body-strong",
+                                            children: session.device,
+                                          }),
+                                          session.current &&
+                                            Badge(h, {
+                                              tone: "neutral",
+                                              children: "This device",
                                             }),
-                                      ],
+                                        ],
+                                      }),
+                                      Text(h, {
+                                        type: "meta",
+                                        tone: "muted",
+                                        children: [
+                                          "Started ",
+                                          Time(h, {
+                                            datetime: session.startedAt,
+                                            children: formatReaderTime(session.startedAt),
+                                          }),
+                                          " · Last used ",
+                                          Time(h, {
+                                            datetime: session.lastUsedAt,
+                                            children: formatReaderTime(session.lastUsedAt),
+                                          }),
+                                        ],
+                                      }),
+                                    ],
+                                  }),
+                                  Inline(h, {
+                                    gap: "sm",
+                                    justify: "end",
+                                    fullWidthOnSmall: true,
+                                    children: !session.current
+                                      ? IconButton(h, {
+                                          disabled:
+                                            model.endingOthers ||
+                                            model.signingOut ||
+                                            (model.endingId !== undefined &&
+                                              model.endingId !== session.id),
+                                          label: `End the ${session.device} session`,
+                                          state: model.endingId === session.id ? "working" : "idle",
+                                          onPress: AccountContentMessage.EndSession({
+                                            id: session.id,
+                                          }),
+                                          children: XIcon(h, { size: "md" }),
+                                        })
+                                      : Button(h, {
+                                          disabled:
+                                            model.endingOthers || model.endingId !== undefined,
+                                          state: model.signingOut ? "working" : "idle",
+                                          variant: "secondary",
+                                          onPress: AccountContentMessage.SignOut(),
+                                          children: "Sign out this device",
+                                        }),
+                                  }),
+                                ],
+                              }),
+                            ),
+                          }),
+                          otherSessions.length > 0 &&
+                            RuleListFooter(h, {
+                              children: [
+                                Stack(h, {
+                                  gap: "2xs",
+                                  children: [
+                                    Text(h, {
+                                      type: "body-strong",
+                                      children: "Other devices",
                                     }),
                                     Text(h, {
                                       type: "meta",
                                       tone: "muted",
-                                      children: [
-                                        "Started ",
-                                        Time(h, {
-                                          datetime: session.startedAt,
-                                          children: formatReaderTime(session.startedAt),
-                                        }),
-                                        " · Last used ",
-                                        Time(h, {
-                                          datetime: session.lastUsedAt,
-                                          children: formatReaderTime(session.lastUsedAt),
-                                        }),
-                                      ],
+                                      children:
+                                        "Sign out every device except this one. Times can lag by up to five minutes.",
                                     }),
                                   ],
                                 }),
-                              ),
+                                Inline(h, {
+                                  gap: "sm",
+                                  justify: "end",
+                                  fullWidthOnSmall: true,
+                                  children: ConfirmPrompt(h, {
+                                    key: "end-other-sessions",
+                                    props: {
+                                      title: "End every other session?",
+                                      description: "Other devices will need to sign in again.",
+                                      confirmLabel: "End other sessions",
+                                      triggerLabel: "End all other sessions",
+                                      triggerVariant: "quiet",
+                                      triggerTone: "danger",
+                                      triggerDisabled:
+                                        model.signingOut || model.endingId !== undefined,
+                                      triggerState: model.endingOthers ? "working" : "idle",
+                                    },
+                                    onEmit: {
+                                      Confirmed: () => AccountContentMessage.EndOtherSessions(),
+                                      Cancelled: () => undefined,
+                                    },
+                                  }),
+                                }),
+                              ],
                             }),
-                        otherSessions.length > 0 &&
-                          Inline(h, {
-                            gap: "sm",
-                            children: ConfirmPrompt(h, {
-                              key: "end-other-sessions",
-                              props: {
-                                title: "End every other session?",
-                                description: "Other devices will need to sign in again.",
-                                confirmLabel: "End other sessions",
-                                triggerLabel: "End all other sessions",
-                                triggerVariant: "secondary",
-                                triggerTone: "danger",
-                                triggerDisabled: model.signingOut || model.endingId !== undefined,
-                                triggerState: model.endingOthers ? "working" : "idle",
-                              },
-                              onEmit: {
-                                Confirmed: () => AccountContentMessage.EndOtherSessions(),
-                                Cancelled: () => undefined,
-                              },
-                            }),
-                          }),
-                      ],
-                    }),
-              Text(h, {
-                type: "meta",
-                tone: "muted",
-                children: "Times can lag by up to five minutes.",
-              }),
+                        ],
+                      }),
+              otherSessions.length === 0 &&
+                Text(h, {
+                  type: "meta",
+                  tone: "muted",
+                  children: "Times can lag by up to five minutes.",
+                }),
               ActionFeedback(h, { feedback: toFeedback(model.sessionFeedback) }),
             ],
           }),
@@ -621,94 +683,147 @@ const AccountContentBase = Html.component({
             labelledBy: "data-title",
             children: [
               SectionTitle(h, { id: "data-title", children: "Your data" }),
-              Text(h, {
-                children:
-                  "Download a copy of your account, connections, teams, lineup runs, transaction proposals, feedback, and sign-in records. Passwords, sign-in sessions, and agent tokens stay out, so the file cannot be used to sign in.",
-              }),
-              DownloadLink(h, { href: accountExportPath, children: "Download your data" }),
-              exportStatus?.latest !== undefined &&
-                Text(h, {
-                  type: "meta",
-                  tone: "muted",
-                  children: [
-                    "Last download ",
-                    Time(h, {
-                      datetime: exportStatus.latest.takenAt,
-                      children: formatReaderTime(exportStatus.latest.takenAt),
-                    }),
-                    ` · ${recordCountLabel(exportStatus.latest.records)} · counts for ${freshnessPhrase(exportStatus.freshForMinutes)}.`,
-                  ],
-                }),
-              Text(h, {
-                children:
-                  "Erasing deletes everything in that download, every sign-in session, and every agent grant. It happens immediately and cannot be undone.",
-              }),
-              exportLoading
-                ? Text(h, { type: "meta", tone: "muted", children: "Checking your download…" })
-                : exportFailureMessage !== undefined
-                  ? ActionFeedback(h, {
-                      feedback: {
-                        type: "attention",
-                        message: exportFailureMessage,
-                        recovery: {
-                          label: "Check again",
-                          onPress: AccountContentMessage.RefreshExportStatus(),
-                        },
-                      },
-                    })
-                  : exportStatus?.usable === true
-                    ? Fragment(h, {
+              RuleList(h, {
+                children: [
+                  RuleListItem(h, {
+                    key: "export-data",
+                    dense: true,
+                    layout: "columns",
+                    children: [
+                      Stack(h, {
+                        gap: "2xs",
                         children: [
+                          Text(h, { type: "body-strong", children: "Export your data" }),
                           Text(h, {
-                            children: "Your download is ready. After erasing, it is the only copy.",
+                            type: "meta",
+                            tone: "muted",
+                            children:
+                              "Download a copy of your account, connections, teams, lineup runs, transaction proposals, feedback, and sign-in records. Passwords, sign-in sessions, and agent tokens stay out.",
                           }),
-                          Form(h, {
-                            key: "erase-form",
-                            gap: "md",
-                            onSubmit: AccountContentMessage.SubmitErase(),
-                            children: [
-                              TextField(h, {
-                                key: "erase-confirmation",
-                                name: "confirmation",
-                                autocomplete: "off",
-                                error: model.confirmationError,
-                                label: "Type erase my account to confirm",
-                                value: model.confirmation,
-                                onUpdate: ({ value }) =>
-                                  AccountContentMessage.ConfirmationChanged({ value }),
-                              }),
-                              Inline(h, {
-                                gap: "sm",
-                                children: Button(h, {
-                                  state: model.erasing ? "working" : "idle",
-                                  tone: "danger",
-                                  type: "submit",
-                                  variant: "primary",
-                                  children: "Erase my account",
+                          exportStatus?.latest !== undefined &&
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children: [
+                                "Last download ",
+                                Time(h, {
+                                  datetime: exportStatus.latest.takenAt,
+                                  children: formatReaderTime(exportStatus.latest.takenAt),
                                 }),
+                                ` · ${recordCountLabel(exportStatus.latest.records)} · counts for ${freshnessPhrase(exportStatus.freshForMinutes)}.`,
+                              ],
+                            }),
+                        ],
+                      }),
+                      Inline(h, {
+                        gap: "sm",
+                        justify: "end",
+                        fullWidthOnSmall: true,
+                        children: DownloadLink(h, {
+                          href: accountExportPath,
+                          children: "Download your data",
+                        }),
+                      }),
+                    ],
+                  }),
+                  RuleListItem(h, {
+                    key: "erase-account",
+                    dense: true,
+                    layout: "stack",
+                    children: [
+                      Stack(h, {
+                        gap: "sm",
+                        children: [
+                          Stack(h, {
+                            gap: "2xs",
+                            children: [
+                              Text(h, { type: "body-strong", children: "Erase account" }),
+                              Text(h, {
+                                type: "meta",
+                                tone: "muted",
+                                children:
+                                  "Erasing deletes everything in that download, every sign-in session, and every agent grant immediately and cannot be undone.",
                               }),
                             ],
                           }),
+                          exportLoading
+                            ? Text(h, {
+                                type: "meta",
+                                tone: "muted",
+                                children: "Checking your download…",
+                              })
+                            : exportFailureMessage !== undefined
+                              ? ActionFeedback(h, {
+                                  feedback: {
+                                    type: "attention",
+                                    message: exportFailureMessage,
+                                    recovery: {
+                                      label: "Check again",
+                                      onPress: AccountContentMessage.RefreshExportStatus(),
+                                    },
+                                  },
+                                })
+                              : exportStatus?.usable === true
+                                ? Fragment(h, {
+                                    children: [
+                                      Text(h, {
+                                        type: "meta",
+                                        children:
+                                          "Your download is ready. After erasing, it is the only copy.",
+                                      }),
+                                      Form(h, {
+                                        key: "erase-form",
+                                        gap: "md",
+                                        onSubmit: AccountContentMessage.SubmitErase(),
+                                        children: [
+                                          TextField(h, {
+                                            key: "erase-confirmation",
+                                            name: "confirmation",
+                                            autocomplete: "off",
+                                            error: model.confirmationError,
+                                            label: "Type erase my account to confirm",
+                                            value: model.confirmation,
+                                            onUpdate: ({ value }) =>
+                                              AccountContentMessage.ConfirmationChanged({ value }),
+                                          }),
+                                          Inline(h, {
+                                            gap: "sm",
+                                            children: Button(h, {
+                                              state: model.erasing ? "working" : "idle",
+                                              tone: "danger",
+                                              type: "submit",
+                                              variant: "primary",
+                                              children: "Erase my account",
+                                            }),
+                                          }),
+                                        ],
+                                      }),
+                                    ],
+                                  })
+                                : exportStatus?.latest !== undefined
+                                  ? Text(h, {
+                                      type: "meta",
+                                      tone: "muted",
+                                      children: [
+                                        "Your last download was ",
+                                        Time(h, {
+                                          datetime: exportStatus.latest.takenAt,
+                                          children: formatReaderTime(exportStatus.latest.takenAt),
+                                        }),
+                                        ", and it is too old to use. Download a fresh copy above before erasing.",
+                                      ],
+                                    })
+                                  : Text(h, {
+                                      type: "meta",
+                                      tone: "muted",
+                                      children: `Download a copy above before erasing; it must be from the last ${freshnessWindow(exportStatus?.freshForMinutes ?? 60)}.`,
+                                    }),
                         ],
-                      })
-                    : exportStatus?.latest !== undefined
-                      ? Text(h, {
-                          type: "meta",
-                          tone: "muted",
-                          children: [
-                            "Your last download was ",
-                            Time(h, {
-                              datetime: exportStatus.latest.takenAt,
-                              children: formatReaderTime(exportStatus.latest.takenAt),
-                            }),
-                            ", and it is too old to use. Download a fresh copy above before erasing.",
-                          ],
-                        })
-                      : Text(h, {
-                          type: "meta",
-                          tone: "muted",
-                          children: `Download a copy above before erasing; it must be from the last ${freshnessWindow(exportStatus?.freshForMinutes ?? 60)}.`,
-                        }),
+                      }),
+                    ],
+                  }),
+                ],
+              }),
               ActionFeedback(h, { feedback: toFeedback(model.accountFeedback) }),
             ],
           }),

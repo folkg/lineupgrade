@@ -21,7 +21,7 @@ import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { formatReaderTime } from "#ui/shared-ui/formatTime.ts";
 import { Heading } from "#ui/shared-ui/Heading.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
-import { RuleList, RuleListItem } from "#ui/shared-ui/RuleList.ts";
+import { RuleList, RuleListFooter, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
@@ -282,7 +282,7 @@ const ConnectionsSectionBase = Html.component({
                   }),
                 })
               : Stack(h, {
-                  gap: "md",
+                  gap: "none",
                   children: [
                     RuleList(h, {
                       children: connections.map((connection) => {
@@ -297,7 +297,7 @@ const ConnectionsSectionBase = Html.component({
                           layout: "columns",
                           children: [
                             Stack(h, {
-                              gap: "sm",
+                              gap: "2xs",
                               children: [
                                 Inline(h, {
                                   gap: "sm",
@@ -316,18 +316,15 @@ const ConnectionsSectionBase = Html.component({
                                 Text(h, {
                                   numeric: true,
                                   type: "meta",
+                                  tone: "muted",
                                   children: [
                                     `${teamCountLabel(connection.teamCount)} · ${timeLabel} `,
                                     Time(h, {
                                       datetime: timestamp,
                                       children: formatReaderTime(timestamp),
                                     }),
+                                    ` · ${capabilityLabel(connection.status)}`,
                                   ],
-                                }),
-                                Text(h, {
-                                  type: "body",
-                                  tone: "muted",
-                                  children: capabilityLabel(connection.status),
                                 }),
                                 connection.linkingExpiresAt !== undefined &&
                                   Text(h, {
@@ -376,23 +373,34 @@ const ConnectionsSectionBase = Html.component({
                         });
                       }),
                     }),
-                    Inline(h, {
-                      gap: "md",
-                      justify: "between",
-                      fullWidth: true,
+                    RuleListFooter(h, {
                       children: [
-                        Text(h, {
-                          type: "meta",
-                          tone: "muted",
-                          children:
-                            "Lineupgrade stores the encrypted sign-in session, not your password.",
+                        Stack(h, {
+                          gap: "2xs",
+                          children: [
+                            Text(h, {
+                              type: "body-strong",
+                              children: "Add a provider account",
+                            }),
+                            Text(h, {
+                              type: "meta",
+                              tone: "muted",
+                              children:
+                                "Lineupgrade stores the encrypted sign-in session, not your password.",
+                            }),
+                          ],
                         }),
-                        ButtonLink(h, {
-                          href: AppRoute.print(
-                            AppRoute.Connections({ search: { connect: defaultProviderKey } }),
-                          ),
-                          variant: "secondary",
-                          children: "Connect another account",
+                        Inline(h, {
+                          gap: "sm",
+                          justify: "end",
+                          fullWidthOnSmall: true,
+                          children: ButtonLink(h, {
+                            href: AppRoute.print(
+                              AppRoute.Connections({ search: { connect: defaultProviderKey } }),
+                            ),
+                            variant: "secondary",
+                            children: "Connect another account",
+                          }),
                         }),
                       ],
                     }),

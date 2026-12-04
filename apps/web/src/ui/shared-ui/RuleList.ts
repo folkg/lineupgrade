@@ -52,3 +52,16 @@ export function RuleListItem<M, C extends View.Input<M, unknown>>(
         .children(options.children),
     );
 }
+
+export function RuleListFooter<M, C extends View.Input<M, unknown>>(
+  h: Html.H<M>,
+  options: {
+    readonly children: C;
+  },
+): View.Content<M, View.Requirements<C>> {
+  return h.div
+    .class(
+      "grid min-h-0 gap-3 border-t border-rule py-3 min-[560px]:grid-cols-[minmax(0,1fr)_auto] min-[560px]:items-center min-[560px]:gap-x-4",
+    )
+    .children(options.children);
+}
