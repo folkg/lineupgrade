@@ -110,7 +110,7 @@ export const fantasyQueryTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
   Tool.make("search_players", {
     description:
-      "Search one league's pool; rows are compact discovery. Use `get_players` for stats and full detail. Add `gamesWindow` for games. Pages are byte-budgeted.",
+      'Search one league\'s pool; rows are compact discovery. Use `get_players` for stats and full detail. Pass `gamesWindow: { kind: "current" }` for `gameDays`/`gameWeeks`. Pages are byte-budgeted.',
     parameters: SearchPlayersInput,
     success: Schema.toCodecJson(SearchPlayersResult),
     failure: ToolFailure,

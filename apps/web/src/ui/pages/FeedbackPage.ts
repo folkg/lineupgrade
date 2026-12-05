@@ -86,7 +86,9 @@ function feedbackStatusDetail(report: FeedbackReportView): string {
     case "open":
       return "Received. Nobody has reviewed it yet.";
     case "acknowledged":
-      return "Reviewed and being worked on.";
+      return report.resolutionNote === undefined
+        ? "Reviewed and being worked on."
+        : `Acknowledged: ${report.resolutionNote}`;
     case "resolved":
       return report.resolutionNote === undefined
         ? "Closed as resolved."

@@ -127,7 +127,7 @@ const DiscardedTransactionPlan = Schema.Struct({
 export const proposalTools = Toolkit.make(
   Tool.make("propose_transactions", {
     description:
-      "Add or amend a team's queue: add, claim, drop, stash, or activate. Stash/activate name `player`; the server chooses the place. Name no slot. `window` is the send day, not the effective date. A saved move waits in Today for the owner to confirm it; no tool confirms a move. `fallbacks` are tried if the league does not award it.",
+      "Add or amend a team's queue: add, claim, drop, stash, or activate. Stash/activate name `player`; the server chooses the place. Name no slot. `window` is the send day, not the effective date. A saved move waits in Today for the owner to confirm it; no tool confirms a move. `fallbacks` are tried if the league does not award it. Cross-league refs are refused (`reference_invalid`).",
     parameters: ProposeAgentTransactionsInput,
     success: Schema.toCodecJson(ProposedTransactions),
     failure: ToolFailure,

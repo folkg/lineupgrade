@@ -92,7 +92,7 @@ export const FeedbackRow = FeedbackSelect.pipe(
           if (row.status === "resolved" && row.resolutionNote === null) {
             return yield* Effect.die(new Error("A resolved feedback record requires a note"));
           }
-          if (!closed && row.resolutionNote !== null) {
+          if (row.status === "open" && row.resolutionNote !== null) {
             return yield* Effect.die(
               new Error("An open feedback record cannot own a resolution note"),
             );

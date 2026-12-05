@@ -134,6 +134,7 @@ function readSnapshot(
               team: input.team,
               availability: "free_agent",
               sort: "ownership",
+              gamesWindow: { kind: "current" },
               limit: 25,
             }),
           ),
