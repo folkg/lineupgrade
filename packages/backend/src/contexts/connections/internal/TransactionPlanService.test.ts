@@ -5955,3 +5955,159 @@ it.effect("releases all claimed team plans when runDue fails midway through a ba
     assert.strictEqual(recovered.counts.executed, 2);
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "revalidates newly locked players as stale on timeline and list reload for both daily same-day and weekly-lock leagues",
+  () => {
+    const facts = new Map<TeamId, TransactionPlanTeamFacts>();
+    return Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+      yield* seedTeam(database, owner, secondTeam);
+
+      const weeklyTiming = {
+        rule: "weekly_lock" as const,
+        timeZone: "America/New_York",
+        currentDate: "2026-11-14",
+        periodStart: "2026-11-10",
+      };
+      facts.set(team, league([rostered("a1", "Daily Player", "BN", ["RB"])], []).facts);
+      facts.set(
+        secondTeam,
+        league([rostered("w1", "Weekly Player", "BN", ["RB"])], [], {
+          timing: weeklyTiming,
+        }).facts,
+      );
+
+      const dailyProposal = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [drop("a1", "Daily Player")],
+      });
+      const weeklyProposal = yield* service.propose(owner, {
+        team: secondTeam,
+        proposedBy: proposer,
+        moves: [{ ...drop("w1", "Weekly Player"), runDay: "2026-11-15" }],
+      });
+      assert.deepStrictEqual(dailyProposal.refused, []);
+      assert.deepStrictEqual(weeklyProposal.refused, []);
+
+      facts.set(team, league([locked("a1", "Daily Player", "BN", ["RB"])], []).facts);
+      facts.set(
+        secondTeam,
+        league([locked("w1", "Weekly Player", "BN", ["RB"])], [], {
+          timing: weeklyTiming,
+        }).facts,
+      );
+
+      const timeline = yield* service.timeline(owner, {});
+      const dailyTimelineMove = timeline.days
+        .flatMap((day) => day.teams)
+        .filter((entry) => entry.team.id === team)
+        .flatMap((t) => t.moves)[0];
+      assert.strictEqual(dailyTimelineMove?.validation.status, "stale");
+      assert.strictEqual(dailyTimelineMove?.validation.reasons[0]?.code, "player_locked");
+      assert.include(
+        dailyTimelineMove?.validation.reasons[0]?.detail ?? "",
+        "Try again on 2026-11-15",
+      );
+
+      const listed = yield* service.list(owner, { team: secondTeam, state: "saved" });
+      const weeklyListMove = listed.moves[0];
+      assert.strictEqual(weeklyListMove?.validation.status, "stale");
+      assert.strictEqual(weeklyListMove?.validation.reasons[0]?.code, "player_locked");
+      assert.include(
+        weeklyListMove?.validation.reasons[0]?.detail ?? "",
+        "Try again on 2026-11-17",
+      );
+    }).pipe(Effect.provide(mutableFactsLayer(facts)));
+  },
+);
+
+it.effect(
+  "refuses ungrouped drop-then-add across two separate propose calls on a full roster",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+
+      const first = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [drop("a1", "Roster One")],
+      });
+      assert.deepStrictEqual(first.refused, []);
+      assert.strictEqual(first.plan.moves.length, 1);
+
+      const second = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [add("fa1", "Free Agent One")],
+      });
+      assert.deepStrictEqual(
+        EffectArray.map(second.refused, ({ code, team: refusedTeam, moves }) => [
+          code,
+          refusedTeam,
+          moves,
+        ]),
+        [["roster_full", team, [0]]],
+      );
+      assert.include(second.refused[0]?.detail ?? "", "not linked");
+      assert.strictEqual(second.plan.moves.length, 1);
+    }).pipe(
+      Effect.provide(
+        serviceLayer([
+          league(
+            [rostered("a1", "Roster One", "BN", ["RB"])],
+            [freeAgent("fa1", "Free Agent One", ["RB"])],
+            { slots: [bench("BN", 1)], constraints: constraints(1) },
+          ),
+        ]),
+      ),
+    ),
+);
+
+it.effect("refuses a second standalone add when only one roster spot is open", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const first = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [add("fa1", "Free Agent One")],
+    });
+    assert.deepStrictEqual(first.refused, []);
+
+    const second = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [add("fa2", "Free Agent Two")],
+    });
+    assert.deepStrictEqual(
+      EffectArray.map(second.refused, ({ code, team: refusedTeam, moves }) => [
+        code,
+        refusedTeam,
+        moves,
+      ]),
+      [["roster_full", team, [0]]],
+    );
+    assert.strictEqual(second.plan.moves.length, 1);
+  }).pipe(
+    Effect.provide(
+      serviceLayer([
+        league(
+          [rostered("a1", "Roster One", "BN", ["RB"])],
+          [freeAgent("fa1", "Free Agent One", ["RB"]), freeAgent("fa2", "Free Agent Two", ["RB"])],
+          { slots: [bench("BN", 2)], constraints: constraints(2) },
+        ),
+      ]),
+    ),
+  ),
+);

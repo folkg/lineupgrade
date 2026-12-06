@@ -12,11 +12,13 @@ import { AppApi } from "#ui/api/AppApi.ts";
 import type { GroupCard } from "#ui/pages/transactions/transactionHelpers.ts";
 import {
   cardAttentionDetails,
+  cardIsBlockedByValidation,
   cardIsOpenToday,
   cardIsScheduled,
   cardMembers,
   cardNextActionLine,
   cardStatusLabel,
+  cardSuggestedScheduleDate,
   dayTeamCards,
   describeTransactionQueryError,
   earlierTeamLine,
@@ -1027,6 +1029,8 @@ const TransactionsPageBase = Html.component({
                                             : cardNextActionLine(card);
                                           const leadSummary = moveSummary(card.lead);
                                           const isBusy = model.busyKeys.includes(card.key);
+                                          const isBlockedByValidation =
+                                            !isCompleted && cardIsBlockedByValidation(card);
                                           const canRun = members.some(
                                             (m) => m.status === "open_undecided",
                                           );
@@ -1119,7 +1123,13 @@ const TransactionsPageBase = Html.component({
                                                 attentionDetails.length > 0 &&
                                                   Notice(h, {
                                                     tone: "danger",
-                                                    title: "Why it stopped",
+                                                    title:
+                                                      isBlockedByValidation &&
+                                                      !canRetry &&
+                                                      card.group?.status !== "failed" &&
+                                                      card.group?.status !== "partly_done"
+                                                        ? "Cannot run right now"
+                                                        : "Why it stopped",
                                                     items: attentionDetails,
                                                   }),
                                                 reasons.length > 0 &&
@@ -1228,9 +1238,11 @@ const TransactionsPageBase = Html.component({
                                                               TransactionsPageMessage.StartSchedule(
                                                                 {
                                                                   key: card.key,
-                                                                  defaultDate: nextCalendarDay(
-                                                                    day.day,
-                                                                  ),
+                                                                  defaultDate:
+                                                                    cardSuggestedScheduleDate(
+                                                                      card,
+                                                                      nextCalendarDay(day.day),
+                                                                    ),
                                                                 },
                                                               ),
                                                             children: "Schedule",
@@ -1247,10 +1259,18 @@ const TransactionsPageBase = Html.component({
                                                                 TransactionsPageMessage.StartSchedule(
                                                                   {
                                                                     key: card.key,
-                                                                    defaultDate: isScheduled
-                                                                      ? (day.day ??
-                                                                        nextCalendarDay(todayDate))
-                                                                      : nextCalendarDay(day.day),
+                                                                    defaultDate:
+                                                                      cardSuggestedScheduleDate(
+                                                                        card,
+                                                                        isScheduled
+                                                                          ? (day.day ??
+                                                                              nextCalendarDay(
+                                                                                todayDate,
+                                                                              ))
+                                                                          : nextCalendarDay(
+                                                                              day.day,
+                                                                            ),
+                                                                      ),
                                                                   },
                                                                 ),
                                                               children: "Reschedule",
@@ -1270,7 +1290,8 @@ const TransactionsPageBase = Html.component({
                                                         : canRun
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",
-                                                              disabled: isBusy,
+                                                              disabled:
+                                                                isBusy || isBlockedByValidation,
                                                               onPress:
                                                                 TransactionsPageMessage.RunNow({
                                                                   key: card.key,
@@ -1285,7 +1306,8 @@ const TransactionsPageBase = Html.component({
                                                           : isScheduled
                                                             ? Button(h, {
                                                                 state: isBusy ? "working" : "idle",
-                                                                disabled: isBusy,
+                                                                disabled:
+                                                                  isBusy || isBlockedByValidation,
                                                                 onPress:
                                                                   TransactionsPageMessage.RunScheduledNow(
                                                                     {

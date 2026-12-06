@@ -283,7 +283,7 @@ function rosterPlayers(roster: ProviderRoster): ReadonlyArray<{
     positions: player.eligiblePositions,
     slot: player.slot.status === "verified" ? player.slot.slot : undefined,
     injured: rosterPlayerInjured(player),
-    editable: player.isEditable === true,
+    editable: player.isEditable !== false,
   }));
 }
 

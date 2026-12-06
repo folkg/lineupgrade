@@ -178,6 +178,22 @@ export function cardIsScheduled(card: GroupCard): boolean {
   );
 }
 
+export function cardIsBlockedByValidation(card: GroupCard): boolean {
+  return cardMembers(card).some(
+    (move) => move.validation.status === "stale" || move.validation.status === "illegal",
+  );
+}
+
+export function cardSuggestedScheduleDate(card: GroupCard, fallback: string): string {
+  for (const detail of cardAttentionDetails(card)) {
+    const match = /\bTry again on (\d{4}-\d{2}-\d{2})\b/u.exec(detail);
+    if (match?.[1] !== undefined) {
+      return match[1];
+    }
+  }
+  return fallback;
+}
+
 export function cardAttentionDetails(card: GroupCard): ReadonlyArray<string> {
   const details: Array<string> = [];
   const seen = new Set<string>();
@@ -235,10 +251,14 @@ export function cardStatusLabel(card: GroupCard): {
     return { tone: "neutral", label: "Offer sent" };
   }
   if (statuses.some((status) => status === "open_undecided")) {
-    return { tone: "accent", label: "Needs your decision" };
+    return cardIsBlockedByValidation(card)
+      ? { tone: "accent", label: "Needs attention" }
+      : { tone: "accent", label: "Needs your decision" };
   }
   if (statuses.every((status) => status === "open_saved" || status === "open_confirmed")) {
-    return { tone: "neutral", label: "Scheduled" };
+    return cardIsBlockedByValidation(card)
+      ? { tone: "accent", label: "Needs attention" }
+      : { tone: "neutral", label: "Scheduled" };
   }
   if (
     statuses.some(
@@ -258,6 +278,9 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
   const members = cardMembers(card);
   const undecided = members.filter((move) => move.status === "open_undecided").length;
   if (undecided > 0) {
+    if (cardIsBlockedByValidation(card)) {
+      return undefined;
+    }
     return members.length > 1
       ? `${moveCount(undecided)} run together in order once you decide.`
       : `${moveCount(undecided)} needs your decision before it can run.`;

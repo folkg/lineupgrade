@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+
+import type { TransactionMoveView } from "#contracts/connections/transactionContract.ts";
+
+import {
+  cardIsBlockedByValidation,
+  cardNextActionLine,
+  cardStatusLabel,
+  cardSuggestedScheduleDate,
+  type GroupCard,
+} from "./transactionHelpers.ts";
+
+function makeMove(
+  overrides: {
+    readonly status?: TransactionMoveView["status"];
+    readonly decision?: TransactionMoveView["decision"];
+    readonly runDay?: string;
+    readonly validation?: TransactionMoveView["validation"];
+  } = {},
+): TransactionMoveView {
+  return {
+    move: "move-1",
+    team: { id: "team-1", name: "Sample Team", league: "nfl", sport: "football", season: 2026 },
+    position: 0,
+    kind: "drop",
+    decision: overrides.decision ?? "undecided",
+    status: overrides.status ?? "open_undecided",
+    attempts: [],
+    reason: "Stream defense",
+    adds: [],
+    fallbacks: [],
+    drops: [{ name: "Chiefs" }],
+    picks: [],
+    validation: overrides.validation ?? { status: "current", reasons: [] },
+    check: { status: "checked" },
+    ...(overrides.runDay === undefined ? {} : { runDay: overrides.runDay }),
+  };
+}
+
+function makeCard(move: TransactionMoveView): GroupCard {
+  return {
+    key: move.move,
+    lead: move,
+    moves: [move],
+    fixes: [],
+    group: undefined,
+    today: true,
+  };
+}
+
+describe("transactionHelpers stale validation state", () => {
+  it("marks a stale undecided card as blocked, changes badge to Needs attention, and extracts the unlock date", () => {
+    const card = makeCard(
+      makeMove({
+        status: "open_undecided",
+        validation: {
+          status: "stale",
+          reasons: [
+            {
+              code: "player_locked",
+              detail:
+                "Chiefs has already played or is locked this week, so this move cannot drop them. Try again on 2026-12-08, or choose another player.",
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(cardIsBlockedByValidation(card)).toBe(true);
+    expect(cardStatusLabel(card)).toEqual({ tone: "accent", label: "Needs attention" });
+    expect(cardNextActionLine(card)).toBeUndefined();
+    expect(cardSuggestedScheduleDate(card, "2026-12-06")).toBe("2026-12-08");
+  });
+
+  it("marks a stale scheduled card as Needs attention while preserving its schedule line", () => {
+    const card = makeCard(
+      makeMove({
+        status: "open_saved",
+        runDay: "2026-12-06",
+        validation: {
+          status: "stale",
+          reasons: [
+            {
+              code: "player_locked",
+              detail:
+                "Locked Player has already played or is locked today, so this move cannot drop them. Try again on 2026-12-07, or choose another player.",
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(cardIsBlockedByValidation(card)).toBe(true);
+    expect(cardStatusLabel(card)).toEqual({ tone: "accent", label: "Needs attention" });
+    expect(cardNextActionLine(card)).toContain("Scheduled for");
+    expect(cardSuggestedScheduleDate(card, "2026-12-06")).toBe("2026-12-07");
+  });
+
+  it("keeps a current undecided card runnable with fallback schedule date", () => {
+    const card = makeCard(makeMove({ status: "open_undecided" }));
+
+    expect(cardIsBlockedByValidation(card)).toBe(false);
+    expect(cardStatusLabel(card)).toEqual({ tone: "accent", label: "Needs your decision" });
+    expect(cardNextActionLine(card)).toBe("1 move needs your decision before it can run.");
+    expect(cardSuggestedScheduleDate(card, "2026-12-07")).toBe("2026-12-07");
+  });
+});
