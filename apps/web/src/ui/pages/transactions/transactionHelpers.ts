@@ -184,14 +184,18 @@ export function cardIsBlockedByValidation(card: GroupCard): boolean {
   );
 }
 
-export function cardSuggestedScheduleDate(card: GroupCard, fallback: string): string {
+export function cardUnlockDate(card: GroupCard): string | undefined {
   for (const detail of cardAttentionDetails(card)) {
     const match = /\bTry again on (\d{4}-\d{2}-\d{2})\b/u.exec(detail);
     if (match?.[1] !== undefined) {
       return match[1];
     }
   }
-  return fallback;
+  return undefined;
+}
+
+export function cardSuggestedScheduleDate(card: GroupCard, fallback: string): string {
+  return cardUnlockDate(card) ?? fallback;
 }
 
 export function cardAttentionDetails(card: GroupCard): ReadonlyArray<string> {

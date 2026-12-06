@@ -577,7 +577,7 @@ test("appends moves to one team queue without writing to the provider and reads 
   expect(lockedPlan.refused[0]?.code).toBe("player_locked");
   expect(lockedPlan.refused[0]?.detail).toContain("Harbor Back");
   expect(lockedPlan.refused[0]?.detail).toContain(
-    "Wait until the league unlocks Harbor Back, or choose another player.",
+    "Wait until next week, or choose another player.",
   );
 
   const read = await client.callTool("get_transaction_plan", { team: football.id });

@@ -19,6 +19,7 @@ import {
   cardNextActionLine,
   cardStatusLabel,
   cardSuggestedScheduleDate,
+  cardUnlockDate,
   dayTeamCards,
   describeTransactionQueryError,
   earlierTeamLine,
@@ -1031,6 +1032,9 @@ const TransactionsPageBase = Html.component({
                                           const isBusy = model.busyKeys.includes(card.key);
                                           const isBlockedByValidation =
                                             !isCompleted && cardIsBlockedByValidation(card);
+                                          const unlockDate = isBlockedByValidation
+                                            ? cardUnlockDate(card)
+                                            : undefined;
                                           const canRun = members.some(
                                             (m) => m.status === "open_undecided",
                                           );
@@ -1245,10 +1249,15 @@ const TransactionsPageBase = Html.component({
                                                                     ),
                                                                 },
                                                               ),
-                                                            children: "Schedule",
+                                                            children:
+                                                              unlockDate !== undefined
+                                                                ? `Schedule for ${formatCalendarDate(unlockDate)}`
+                                                                : "Schedule",
                                                           }).attr(
                                                             "aria-label",
-                                                            `Schedule instead: ${leadSummary}`,
+                                                            unlockDate !== undefined
+                                                              ? `Schedule for ${formatCalendarDate(unlockDate)}: ${leadSummary}`
+                                                              : `Schedule instead: ${leadSummary}`,
                                                           )
                                                         : canReschedule
                                                           ? Button(h, {
@@ -1273,10 +1282,15 @@ const TransactionsPageBase = Html.component({
                                                                       ),
                                                                   },
                                                                 ),
-                                                              children: "Reschedule",
+                                                              children:
+                                                                unlockDate !== undefined
+                                                                  ? `Reschedule for ${formatCalendarDate(unlockDate)}`
+                                                                  : "Reschedule",
                                                             }).attr(
                                                               "aria-label",
-                                                              `Reschedule: ${leadSummary}`,
+                                                              unlockDate !== undefined
+                                                                ? `Reschedule for ${formatCalendarDate(unlockDate)}: ${leadSummary}`
+                                                                : `Reschedule: ${leadSummary}`,
                                                             )
                                                           : undefined,
                                                       primary: isCompleted

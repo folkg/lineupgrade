@@ -644,14 +644,14 @@ function lockedPlayerDetail(
   facts: Pick<TransactionPlanTeamFacts, "today" | "timing">,
 ): string {
   if (facts.timing.rule === "weekly_lock") {
-    const unlockDate =
+    const nextEligibleDate =
       facts.timing.periodStart === undefined ? undefined : addDays(facts.timing.periodStart, 7);
-    return unlockDate === undefined
-      ? `${name} has already played or is locked this week, so this move cannot ${action}. Wait until the league unlocks ${name}, or choose another player.`
-      : `${name} has already played or is locked this week, so this move cannot ${action}. Try again on ${unlockDate}, or choose another player.`;
+    return nextEligibleDate === undefined
+      ? `${name} has already played or is locked this week, so this move cannot ${action}. Wait until next week, or choose another player.`
+      : `${name} has already played or is locked this week, so this move cannot ${action}. Try again on ${nextEligibleDate}, or choose another player.`;
   }
-  const unlockDate = nextDate(facts.today);
-  return `${name} has already played or is locked today, so this move cannot ${action}. Try again on ${unlockDate}, or choose another player.`;
+  const nextEligibleDate = nextDate(facts.today);
+  return `${name} has already played or is locked today, so this move cannot ${action}. Try again on ${nextEligibleDate}, or choose another player.`;
 }
 
 function leftRosterDetail(
