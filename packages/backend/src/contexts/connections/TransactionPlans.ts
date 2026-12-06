@@ -410,7 +410,7 @@ export const TransactionMoveRead = Schema.Struct({
   ),
   effectiveDate: Schema.optional(StoredMoveDate).pipe(
     Schema.annotate({
-      description: "The day the league applies it.",
+      description: "Day applied, or week start.",
     }),
   ),
   sendsAt: Schema.optional(Schema.DateTimeUtc).pipe(

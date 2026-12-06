@@ -193,7 +193,8 @@ describe("TransactionsPage stories", () => {
         Effect.gen(function* () {
           const story = yield* Story.make(TransactionsPage, {});
           expect(story.model.showEarlier).toBe(false);
-          expect(story.model.busyKey).toBeUndefined();
+          expect(story.model.busyKeys).toEqual([]);
+          expect(story.model.completedKeys).toEqual([]);
 
           story.keepPending("counts");
           story.keepPending("timeline");
@@ -208,7 +209,7 @@ describe("TransactionsPage stories", () => {
             team: "team-1",
             moves: ["move-1", "move-2"],
           });
-          expect(story.model.busyKey).toBe("group-1");
+          expect(story.model.busyKeys).toEqual(["group-1"]);
           expect(story.pending).toHaveLength(1);
 
           story.resolve(firstCommand(story), {
@@ -217,15 +218,15 @@ describe("TransactionsPage stories", () => {
             counts: { moves: 2, executed: 2, pending: 0, failed: 0, skipped: 0, unknown: 0 },
             refusals: [],
           });
-          expect(story.model.busyKey).toBeUndefined();
-          expect(story.model.feedback?.type).toBe("success");
+          expect(story.model.busyKeys).toEqual([]);
+          expect(story.model.completedKeys).toEqual(["group-1"]);
 
           story.send({ _tag: "DiscardMove", key: "move-3", team: "team-1", move: "move-3" });
-          expect(story.model.busyKey).toBe("move-3");
+          expect(story.model.busyKeys).toEqual(["move-3"]);
           expect(story.pending).toHaveLength(1);
 
           story.fail(firstCommand(story), AuthenticationRequired.make({}));
-          expect(story.model.busyKey).toBeUndefined();
+          expect(story.model.busyKeys).toEqual([]);
           expect(story.model.feedback?.needsSignIn).toBe(true);
         }),
       ),

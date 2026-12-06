@@ -9,6 +9,7 @@ import type {
   TransactionMoveView,
 } from "#contracts/connections/transactionContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
+import type { GroupCard } from "#ui/pages/transactions/transactionHelpers.ts";
 import {
   cardAttentionDetails,
   cardIsOpenToday,
@@ -320,6 +321,29 @@ function renderOutcomeIcon<M>(h: Html.H<M>, icon: TransactionOutcomeIconName): V
   }
 }
 
+type CompletedCardSnapshot = {
+  readonly dayKey: string;
+  readonly day: string | undefined;
+  readonly today: boolean;
+  readonly card: GroupCard;
+  readonly ranCount?: number | undefined;
+};
+
+const liveCardSnapshots = new Map<string, CompletedCardSnapshot>();
+const completedCardSnapshots = new Map<string, CompletedCardSnapshot>();
+
+function dayBucketKey(day: { readonly today: boolean; readonly day?: string | undefined }): string {
+  return day.today ? "today" : (day.day ?? "later");
+}
+
+function addKey(keys: ReadonlyArray<string>, key: string): ReadonlyArray<string> {
+  return keys.includes(key) ? keys : [...keys, key];
+}
+
+function removeKey(keys: ReadonlyArray<string>, key: string | undefined): ReadonlyArray<string> {
+  return key === undefined ? [] : keys.filter((entry) => entry !== key);
+}
+
 const TxFeedbackSchema = Schema.Struct({
   type: Schema.Literals(["success", "attention"]),
   message: Schema.String,
@@ -329,7 +353,8 @@ const TxFeedbackSchema = Schema.Struct({
 
 const TransactionsPageModel = Schema.Struct({
   showEarlier: Schema.Boolean,
-  busyKey: Schema.optional(Schema.String),
+  busyKeys: Schema.Array(Schema.String),
+  completedKeys: Schema.Array(Schema.String),
   schedulingKey: Schema.optional(Schema.String),
   scheduleDate: Schema.optional(Schema.String),
   scheduleError: Schema.optional(Schema.String),
@@ -347,7 +372,7 @@ const TransactionsPageMessage = UiSchema.TaggedEnum({
     moves: Schema.Array(Schema.String),
     runDay: Schema.String,
   },
-  RunSucceeded: { count: Schema.Number },
+  RunSucceeded: { key: Schema.String, count: Schema.Number },
   DiscardMove: { key: Schema.String, team: Schema.String, move: Schema.String },
   DiscardGroup: {
     key: Schema.String,
@@ -355,7 +380,7 @@ const TransactionsPageMessage = UiSchema.TaggedEnum({
     move: Schema.String,
     count: Schema.Number,
   },
-  DiscardSucceeded: { count: Schema.Number },
+  DiscardSucceeded: { key: Schema.String, count: Schema.Number },
   StartSchedule: { key: Schema.String, defaultDate: Schema.String },
   CancelSchedule: {},
   ScheduleDateChanged: { value: Schema.String },
@@ -364,10 +389,11 @@ const TransactionsPageMessage = UiSchema.TaggedEnum({
     team: Schema.String,
     move: Schema.String,
     runDay: Schema.String,
+    todayDate: Schema.String,
   },
-  SaveSucceeded: { runDay: Schema.String },
+  SaveSucceeded: { key: Schema.String, runDay: Schema.String, movedToToday: Schema.Boolean },
   RetryMove: { key: Schema.String, team: Schema.String, move: Schema.String },
-  RetrySucceeded: {},
+  RetrySucceeded: { key: Schema.String },
   MutationFailed: {
     message: Schema.String,
     needsSignIn: Schema.Boolean,
@@ -401,15 +427,27 @@ const TransactionsPageBase = Html.component({
     },
   },
 }).make({
-  init: () => ({
-    showEarlier: false,
-    loadingMore: false,
-    loadingMoreEarlier: false,
-  }),
+  init: () => {
+    completedCardSnapshots.clear();
+    return {
+      showEarlier: false,
+      busyKeys: [],
+      completedKeys: [],
+      loadingMore: false,
+      loadingMoreEarlier: false,
+    };
+  },
   update: ($, message) =>
     TransactionsPageMessage.match(message, {
-      RunNow: ({ key, team, moves }) =>
-        $.evolve({ busyKey: key, feedback: undefined }).run(
+      RunNow: ({ key, team, moves }) => {
+        const snapshot = liveCardSnapshots.get(key);
+        if (snapshot !== undefined) {
+          completedCardSnapshots.set(key, snapshot);
+        }
+        return $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          feedback: $.model.feedback?.cardKey === key ? undefined : $.model.feedback,
+        }).run(
           ConfirmTransactionMovesCommand.make({ team, moves, key: `confirm:${key}` }).pipe(
             Command.match({
               onSuccess: (result) => {
@@ -435,6 +473,7 @@ const TransactionsPageBase = Html.component({
                   });
                 }
                 return TransactionsPageMessage.RunSucceeded({
+                  key,
                   count: result.confirmed.length > 0 ? result.confirmed.length : moves.length,
                 });
               },
@@ -448,9 +487,18 @@ const TransactionsPageBase = Html.component({
               },
             }),
           ),
-        ),
-      RunScheduledNow: ({ key, team, leadMove, moves, runDay }) =>
-        $.evolve({ busyKey: key, schedulingKey: undefined, feedback: undefined }).run(
+        );
+      },
+      RunScheduledNow: ({ key, team, leadMove, moves, runDay }) => {
+        const snapshot = liveCardSnapshots.get(key);
+        if (snapshot !== undefined) {
+          completedCardSnapshots.set(key, snapshot);
+        }
+        return $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          schedulingKey: $.model.schedulingKey === key ? undefined : $.model.schedulingKey,
+          feedback: $.model.feedback?.cardKey === key ? undefined : $.model.feedback,
+        }).run(
           RunScheduledNowCommand.make({
             team,
             leadMove,
@@ -490,6 +538,7 @@ const TransactionsPageBase = Html.component({
                   });
                 }
                 return TransactionsPageMessage.RunSucceeded({
+                  key,
                   count: result.confirmed.length > 0 ? result.confirmed.length : moves.length,
                 });
               },
@@ -503,21 +552,23 @@ const TransactionsPageBase = Html.component({
               },
             }),
           ),
-        ),
-      RunSucceeded: ({ count }) =>
-        $.evolve({
-          busyKey: undefined,
-          feedback: {
-            type: "success",
-            message: `Ran ${moveCount(count)}.`,
-            needsSignIn: false,
-          },
-        }),
+        );
+      },
+      RunSucceeded: ({ key, count }) => {
+        const snapshot = completedCardSnapshots.get(key);
+        if (snapshot !== undefined) {
+          completedCardSnapshots.set(key, { ...snapshot, ranCount: count });
+        }
+        return $.evolve({
+          busyKeys: removeKey($.model.busyKeys, key),
+          completedKeys: addKey($.model.completedKeys, key),
+        });
+      },
       DiscardMove: ({ key, team, move }) =>
-        $.evolve({ busyKey: key, feedback: undefined }).run(
+        $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
           DiscardTransactionMoveCommand.make({ team, move }).pipe(
             Command.match({
-              onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ count: 1 }),
+              onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count: 1 }),
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
                 return TransactionsPageMessage.MutationFailed({
@@ -530,10 +581,10 @@ const TransactionsPageBase = Html.component({
           ),
         ),
       DiscardGroup: ({ key, team, move, count }) =>
-        $.evolve({ busyKey: key, feedback: undefined }).run(
+        $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
           DiscardTransactionGroupCommand.make({ team, move }).pipe(
             Command.match({
-              onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ count }),
+              onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count }),
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
                 return TransactionsPageMessage.MutationFailed({
@@ -545,9 +596,9 @@ const TransactionsPageBase = Html.component({
             }),
           ),
         ),
-      DiscardSucceeded: ({ count }) =>
+      DiscardSucceeded: ({ key, count }) =>
         $.evolve({
-          busyKey: undefined,
+          busyKeys: removeKey($.model.busyKeys, key),
           feedback: {
             type: "success",
             message: `Discarded ${moveCount(count)}.`,
@@ -572,14 +623,18 @@ const TransactionsPageBase = Html.component({
           scheduleDate: value,
           scheduleError: undefined,
         }),
-      SaveMove: ({ key, team, move, runDay }) => {
+      SaveMove: ({ key, team, move, runDay, todayDate }) => {
         const trimmed = runDay.trim();
         if (!/^\d{4}-\d{2}-\d{2}$/u.test(trimmed)) {
           return $.evolve({
             scheduleError: "Choose a valid date in YYYY-MM-DD format.",
           });
         }
-        return $.evolve({ busyKey: key, scheduleError: undefined, feedback: undefined }).run(
+        return $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          scheduleError: undefined,
+          feedback: undefined,
+        }).run(
           SaveTransactionMoveCommand.make({ team, move, runDay: trimmed }).pipe(
             Command.match({
               onSuccess: (result) => {
@@ -592,7 +647,11 @@ const TransactionsPageBase = Html.component({
                     cardKey: key,
                   });
                 }
-                return TransactionsPageMessage.SaveSucceeded({ runDay: trimmed });
+                return TransactionsPageMessage.SaveSucceeded({
+                  key,
+                  runDay: trimmed,
+                  movedToToday: trimmed <= todayDate,
+                });
               },
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
@@ -606,20 +665,22 @@ const TransactionsPageBase = Html.component({
           ),
         );
       },
-      SaveSucceeded: ({ runDay }) =>
+      SaveSucceeded: ({ key, runDay, movedToToday }) =>
         $.evolve({
-          busyKey: undefined,
+          busyKeys: removeKey($.model.busyKeys, key),
           schedulingKey: undefined,
           scheduleDate: undefined,
           scheduleError: undefined,
           feedback: {
             type: "success",
-            message: `Scheduled for ${formatCalendarDate(runDay)}.`,
+            message: movedToToday
+              ? "Moved to Today."
+              : `Scheduled for ${formatCalendarDate(runDay)}.`,
             needsSignIn: false,
           },
         }),
       RetryMove: ({ key, team, move }) =>
-        $.evolve({ busyKey: key, feedback: undefined }).run(
+        $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
           RetryTransactionMoveCommand.make({ team, move, key: `retry:${key}` }).pipe(
             Command.match({
               onSuccess: (result) => {
@@ -642,7 +703,7 @@ const TransactionsPageBase = Html.component({
                     cardKey: key,
                   });
                 }
-                return TransactionsPageMessage.RetrySucceeded();
+                return TransactionsPageMessage.RetrySucceeded({ key });
               },
               onFailure: (error) => {
                 const described = describeTransactionQueryError(error);
@@ -655,25 +716,29 @@ const TransactionsPageBase = Html.component({
             }),
           ),
         ),
-      RetrySucceeded: () =>
+      RetrySucceeded: ({ key }) =>
         $.evolve({
-          busyKey: undefined,
+          busyKeys: removeKey($.model.busyKeys, key),
           feedback: {
             type: "success",
             message: "Retried move.",
             needsSignIn: false,
           },
         }),
-      MutationFailed: ({ message: errorMessage, needsSignIn, cardKey }) =>
-        $.evolve({
-          busyKey: undefined,
+      MutationFailed: ({ message: errorMessage, needsSignIn, cardKey }) => {
+        if (cardKey !== undefined) {
+          completedCardSnapshots.delete(cardKey);
+        }
+        return $.evolve({
+          busyKeys: removeKey($.model.busyKeys, cardKey),
           feedback: {
             type: "attention",
             message: errorMessage,
             needsSignIn,
             ...(cardKey === undefined ? {} : { cardKey }),
           },
-        }),
+        });
+      },
       ToggleEarlier: () => $.evolve({ showEarlier: !$.model.showEarlier }),
       LoadMoreOpen: () =>
         $.model.loadingMore
@@ -816,7 +881,7 @@ const TransactionsPageBase = Html.component({
                       }),
                     ],
                   })
-                : days.length === 0
+                : days.length === 0 && model.completedKeys.length === 0
                   ? Stack(h, {
                       gap: "xl",
                       children: [
@@ -838,324 +903,434 @@ const TransactionsPageBase = Html.component({
                         }),
                       ],
                     })
-                  : Stack(h, {
-                      gap: "xl",
-                      children: days.map((day) => {
-                        const dayTitleId = day.today
-                          ? "transactions-today-title"
-                          : `transactions-day-${day.day}`;
+                  : (() => {
+                      const completedSet = new Set(model.completedKeys);
+                      const completedByDay = new Map<string, Array<CompletedCardSnapshot>>();
+                      for (const key of model.completedKeys) {
+                        const snapshot = completedCardSnapshots.get(key);
+                        if (snapshot === undefined) {
+                          continue;
+                        }
+                        const list = completedByDay.get(snapshot.dayKey) ?? [];
+                        list.push(snapshot);
+                        completedByDay.set(snapshot.dayKey, list);
+                      }
+                      const mergedDays: Array<{
+                        readonly key: string;
+                        readonly day: string | undefined;
+                        readonly today: boolean;
+                        readonly cards: ReadonlyArray<GroupCard>;
+                      }> = [];
+                      const seenDayKeys = new Set<string>();
+                      for (const day of days) {
+                        const dKey = dayBucketKey(day);
+                        seenDayKeys.add(dKey);
                         const teamCards = dayTeamCards(day, groups);
-                        const openCards = teamCards.flatMap((entry) =>
+                        const liveCards = teamCards.flatMap((entry) =>
                           entry.cards.filter((card) => cardMembers(card).length > 0),
                         );
-                        const totalMoves = openCards.flatMap(cardMembers).length;
+                        for (const card of liveCards) {
+                          liveCardSnapshots.set(card.key, {
+                            dayKey: dKey,
+                            day: day.day,
+                            today: day.today,
+                            card,
+                          });
+                        }
+                        const liveKeys = new Set(liveCards.map((card) => card.key));
+                        const retained = (completedByDay.get(dKey) ?? [])
+                          .filter((snapshot) => !liveKeys.has(snapshot.card.key))
+                          .map((snapshot) => snapshot.card);
+                        const combined = [...liveCards, ...retained].sort(
+                          (left, right) =>
+                            left.lead.position - right.lead.position ||
+                            left.lead.team.name.localeCompare(right.lead.team.name),
+                        );
+                        mergedDays.push({
+                          key: dKey,
+                          day: day.day,
+                          today: day.today,
+                          cards: combined,
+                        });
+                      }
+                      for (const [dKey, snapshots] of completedByDay) {
+                        if (seenDayKeys.has(dKey) || snapshots.length === 0) {
+                          continue;
+                        }
+                        const first = snapshots[0];
+                        if (first === undefined) {
+                          continue;
+                        }
+                        mergedDays.push({
+                          key: dKey,
+                          day: first.day,
+                          today: first.today,
+                          cards: snapshots
+                            .map((snapshot) => snapshot.card)
+                            .sort(
+                              (left, right) =>
+                                left.lead.position - right.lead.position ||
+                                left.lead.team.name.localeCompare(right.lead.team.name),
+                            ),
+                        });
+                      }
+                      return Stack(h, {
+                        gap: "xl",
+                        children: mergedDays.map((day) => {
+                          const dayTitleId = day.today
+                            ? "transactions-today-title"
+                            : `transactions-day-${day.day}`;
+                          const openCards = day.cards;
+                          const totalMoves = openCards.flatMap(cardMembers).length;
 
-                        return Stack(h, {
-                          as: "section",
-                          gap: "md",
-                          labelledBy: dayTitleId,
-                          children: [
-                            SectionTitle(h, {
-                              id: dayTitleId,
-                              children: day.today
-                                ? "Today"
-                                : day.day === undefined
-                                  ? "Later"
-                                  : formatCalendarDate(day.day),
-                            }),
-                            totalMoves === 0
-                              ? EmptyState(h, {
-                                  title: "Nothing needs you today",
-                                  children: "No moves are waiting for your decision in this queue.",
-                                })
-                              : Stack(h, {
-                                  gap: "md",
-                                  children: [
-                                    day.today &&
-                                      Text(h, {
-                                        type: "meta",
-                                        tone: "muted",
-                                        children: `${moveCount(totalMoves)} for today`,
-                                      }),
-                                    RuleList(h, {
-                                      surface: "cards",
-                                      children: openCards.map((card) => {
-                                        const members = cardMembers(card);
-                                        const status = cardStatusLabel(card);
-                                        const nextAction = cardNextActionLine(card);
-                                        const leadSummary = moveSummary(card.lead);
-                                        const isBusy = model.busyKey === card.key;
-                                        const canRun = members.some(
-                                          (m) => m.status === "open_undecided",
-                                        );
-                                        const isScheduled = cardIsScheduled(card);
-                                        const canRetry =
-                                          card.group?.status !== "partly_done" &&
-                                          members.some(
-                                            (m) =>
-                                              m.status === "failed" ||
-                                              m.status === "unknown" ||
-                                              m.status === "fallback_unknown" ||
-                                              m.status === "all_choices_failed",
-                                          );
-                                        const canDiscardAttention =
-                                          !canRun &&
-                                          !isScheduled &&
-                                          (canRetry ||
-                                            card.group?.status === "partly_done" ||
-                                            card.group?.status === "failed" ||
-                                            card.group?.status === "blocked");
-                                        const moveIds = members.map((m) => m.move);
-                                        const reasons = members
-                                          .map((m) => readableReason(m.reason))
-                                          .filter((r) => r.length > 0);
-                                        const attentionDetails = cardAttentionDetails(card);
-                                        const rawCardFeedback =
-                                          model.feedback !== undefined &&
-                                          model.feedback.cardKey === card.key
-                                            ? toFeedbackState(model.feedback)
+                          return Stack(h, {
+                            as: "section",
+                            gap: "md",
+                            labelledBy: dayTitleId,
+                            children: [
+                              SectionTitle(h, {
+                                id: dayTitleId,
+                                children: day.today
+                                  ? "Today"
+                                  : day.day === undefined
+                                    ? "Later"
+                                    : formatCalendarDate(day.day),
+                              }),
+                              totalMoves === 0
+                                ? EmptyState(h, {
+                                    title: "Nothing needs you today",
+                                    children:
+                                      "No moves are waiting for your decision in this queue.",
+                                  })
+                                : Stack(h, {
+                                    gap: "md",
+                                    children: [
+                                      day.today &&
+                                        Text(h, {
+                                          type: "meta",
+                                          tone: "muted",
+                                          children: `${moveCount(totalMoves)} for today`,
+                                        }),
+                                      RuleList(h, {
+                                        surface: "cards",
+                                        children: openCards.map((card) => {
+                                          const members = cardMembers(card);
+                                          const isCompleted = completedSet.has(card.key);
+                                          const completedSnapshot = isCompleted
+                                            ? completedCardSnapshots.get(card.key)
                                             : undefined;
-                                        const cardFeedback =
-                                          rawCardFeedback !== undefined &&
-                                          rawCardFeedback.type === "attention" &&
-                                          rawCardFeedback.recovery === undefined &&
-                                          attentionDetails.includes(rawCardFeedback.message)
-                                            ? undefined
-                                            : rawCardFeedback;
-                                        const canReschedule =
-                                          isScheduled || canRetry || canDiscardAttention;
-                                        const hasCardActions =
-                                          canRun || isScheduled || canDiscardAttention || canRetry;
-
-                                        return Card(h, {
-                                          as: "li",
-                                          header: Text(h, {
-                                            type: "body-strong",
-                                            children: card.lead.team.name,
-                                          }),
-                                          badge: Badge(h, {
-                                            tone: status.tone,
-                                            children: status.label,
-                                          }),
-                                          meta:
-                                            nextAction === undefined
+                                          const status = isCompleted
+                                            ? { tone: "neutral" as const, label: "Ran" }
+                                            : cardStatusLabel(card);
+                                          const nextAction = isCompleted
+                                            ? `Ran ${moveCount(completedSnapshot?.ranCount ?? members.length)}.`
+                                            : cardNextActionLine(card);
+                                          const leadSummary = moveSummary(card.lead);
+                                          const isBusy = model.busyKeys.includes(card.key);
+                                          const canRun = members.some(
+                                            (m) => m.status === "open_undecided",
+                                          );
+                                          const isScheduled = cardIsScheduled(card);
+                                          const canRetry =
+                                            card.group?.status !== "partly_done" &&
+                                            members.some(
+                                              (m) =>
+                                                m.status === "failed" ||
+                                                m.status === "unknown" ||
+                                                m.status === "fallback_unknown" ||
+                                                m.status === "all_choices_failed",
+                                            );
+                                          const canDiscardAttention =
+                                            !canRun &&
+                                            !isScheduled &&
+                                            (canRetry ||
+                                              card.group?.status === "partly_done" ||
+                                              card.group?.status === "failed" ||
+                                              card.group?.status === "blocked");
+                                          const moveIds = members.map((m) => m.move);
+                                          const reasons = members
+                                            .map((m) => readableReason(m.reason))
+                                            .filter((r) => r.length > 0);
+                                          const attentionDetails = isCompleted
+                                            ? []
+                                            : cardAttentionDetails(card);
+                                          const rawCardFeedback =
+                                            model.feedback !== undefined &&
+                                            model.feedback.cardKey === card.key
+                                              ? toFeedbackState(model.feedback)
+                                              : undefined;
+                                          const cardFeedback =
+                                            rawCardFeedback !== undefined &&
+                                            rawCardFeedback.type === "attention" &&
+                                            rawCardFeedback.recovery === undefined &&
+                                            attentionDetails.includes(rawCardFeedback.message)
                                               ? undefined
-                                              : Text(h, {
-                                                  type: "meta",
-                                                  tone: "muted",
-                                                  children: nextAction,
+                                              : rawCardFeedback;
+                                          const canReschedule =
+                                            isScheduled || canRetry || canDiscardAttention;
+                                          const hasCardActions =
+                                            canRun ||
+                                            isScheduled ||
+                                            canDiscardAttention ||
+                                            canRetry ||
+                                            isCompleted;
+                                          const selectedScheduleDate =
+                                            model.scheduleDate ??
+                                            day.day ??
+                                            nextCalendarDay(todayDate);
+
+                                          return Card(h, {
+                                            key: card.key,
+                                            as: "li",
+                                            settled: isCompleted,
+                                            header: Text(h, {
+                                              type: "body-strong",
+                                              children: card.lead.team.name,
+                                            }),
+                                            badge: Badge(h, {
+                                              tone: status.tone,
+                                              children: status.label,
+                                            }),
+                                            meta:
+                                              nextAction === undefined
+                                                ? undefined
+                                                : Text(h, {
+                                                    type: "meta",
+                                                    tone: "muted",
+                                                    children: nextAction,
+                                                  }),
+                                            children: Stack(h, {
+                                              gap: "sm",
+                                              children: [
+                                                RuleList(h, {
+                                                  children: members.map((move, index) =>
+                                                    RuleListItem(h, {
+                                                      dense: true,
+                                                      children: Text(h, {
+                                                        type: "body-strong",
+                                                        children:
+                                                          members.length > 1
+                                                            ? `${String(index + 1)}. ${moveSummary(move)}`
+                                                            : moveSummary(move),
+                                                      }),
+                                                    }),
+                                                  ),
                                                 }),
-                                          children: Stack(h, {
-                                            gap: "sm",
-                                            children: [
-                                              RuleList(h, {
-                                                children: members.map((move, index) =>
-                                                  RuleListItem(h, {
-                                                    dense: true,
-                                                    children: Text(h, {
-                                                      type: "body-strong",
-                                                      children:
-                                                        members.length > 1
-                                                          ? `${String(index + 1)}. ${moveSummary(move)}`
-                                                          : moveSummary(move),
+                                                attentionDetails.length > 0 &&
+                                                  Notice(h, {
+                                                    tone: "danger",
+                                                    title: "Why it stopped",
+                                                    items: attentionDetails,
+                                                  }),
+                                                reasons.length > 0 &&
+                                                  Disclosure(h, {
+                                                    summary: "Why these moves",
+                                                    children: Stack(h, {
+                                                      gap: "xs",
+                                                      children: reasons.map((reason) =>
+                                                        Text(h, {
+                                                          type: "meta",
+                                                          tone: "muted",
+                                                          children: reason,
+                                                        }),
+                                                      ),
                                                     }),
                                                   }),
-                                                ),
-                                              }),
-                                              attentionDetails.length > 0 &&
-                                                Notice(h, {
-                                                  tone: "danger",
-                                                  title: "Why it stopped",
-                                                  items: attentionDetails,
-                                                }),
-                                              reasons.length > 0 &&
-                                                Disclosure(h, {
-                                                  summary: "Why these moves",
-                                                  children: Stack(h, {
-                                                    gap: "xs",
-                                                    children: reasons.map((reason) =>
-                                                      Text(h, {
-                                                        type: "meta",
-                                                        tone: "muted",
-                                                        children: reason,
+                                                ActionFeedback(h, { feedback: cardFeedback }),
+                                                !isCompleted && model.schedulingKey === card.key
+                                                  ? Form(h, {
+                                                      key: `schedule-${card.key}`,
+                                                      gap: "sm",
+                                                      onSubmit: TransactionsPageMessage.SaveMove({
+                                                        key: card.key,
+                                                        team: card.lead.team.id,
+                                                        move: card.lead.move,
+                                                        runDay: selectedScheduleDate,
+                                                        todayDate,
                                                       }),
-                                                    ),
-                                                  }),
-                                                }),
-                                              ActionFeedback(h, { feedback: cardFeedback }),
-                                              model.schedulingKey === card.key
-                                                ? Form(h, {
-                                                    key: `schedule-${card.key}`,
-                                                    gap: "sm",
-                                                    onSubmit: TransactionsPageMessage.SaveMove({
-                                                      key: card.key,
-                                                      team: card.lead.team.id,
-                                                      move: card.lead.move,
-                                                      runDay:
-                                                        model.scheduleDate ??
-                                                        day.day ??
-                                                        nextCalendarDay(todayDate),
-                                                    }),
-                                                    children: [
-                                                      TextField(h, {
-                                                        key: `schedule-date-${card.key}`,
-                                                        label: "Day to run",
-                                                        type: "date",
-                                                        value:
-                                                          model.scheduleDate ??
-                                                          day.day ??
-                                                          nextCalendarDay(todayDate),
-                                                        error: model.scheduleError,
-                                                        description:
-                                                          "Lineupgrade sends the move on this league day.",
-                                                        onUpdate: ({ value }) =>
-                                                          TransactionsPageMessage.ScheduleDateChanged(
-                                                            { value },
-                                                          ),
-                                                      }),
-                                                      ActionBar(h, {
-                                                        tertiary: Button(h, {
-                                                          variant: "quiet",
-                                                          disabled: isBusy,
-                                                          onPress:
-                                                            TransactionsPageMessage.CancelSchedule(),
-                                                          children: "Cancel",
+                                                      children: [
+                                                        TextField(h, {
+                                                          key: `schedule-date-${card.key}`,
+                                                          label: "Day to run",
+                                                          type: "date",
+                                                          value: selectedScheduleDate,
+                                                          error: model.scheduleError,
+                                                          description:
+                                                            selectedScheduleDate <= todayDate
+                                                              ? "Moves this card to Today so you can run it when ready, or use Run now to send immediately."
+                                                              : `Runs automatically at the first lineup check on ${formatCalendarDate(selectedScheduleDate)}.`,
+                                                          onUpdate: ({ value }) =>
+                                                            TransactionsPageMessage.ScheduleDateChanged(
+                                                              { value },
+                                                            ),
                                                         }),
-                                                        primary: Button(h, {
-                                                          type: "submit",
-                                                          state: isBusy ? "working" : "idle",
-                                                          disabled: isBusy,
-                                                          children: "Save schedule",
-                                                        }),
-                                                      }),
-                                                    ],
-                                                  })
-                                                : hasCardActions &&
-                                                  ActionBar(h, {
-                                                    destructive:
-                                                      canRun || isScheduled || canDiscardAttention
-                                                        ? Button(h, {
+                                                        ActionBar(h, {
+                                                          tertiary: Button(h, {
                                                             variant: "quiet",
-                                                            tone: "danger",
                                                             disabled: isBusy,
                                                             onPress:
-                                                              card.group !== undefined
-                                                                ? TransactionsPageMessage.DiscardGroup(
-                                                                    {
-                                                                      key: card.key,
-                                                                      team: card.lead.team.id,
-                                                                      move: card.lead.move,
-                                                                      count: members.length,
-                                                                    },
-                                                                  )
-                                                                : TransactionsPageMessage.DiscardMove(
-                                                                    {
-                                                                      key: card.key,
-                                                                      team: card.lead.team.id,
-                                                                      move: card.lead.move,
-                                                                    },
-                                                                  ),
-                                                            children:
-                                                              card.group !== undefined
-                                                                ? "Discard group"
-                                                                : "Discard",
-                                                          }).attr(
-                                                            "aria-label",
-                                                            `Discard: ${leadSummary}`,
-                                                          )
-                                                        : undefined,
-                                                    secondary: canRun
-                                                      ? Button(h, {
-                                                          variant: "secondary",
-                                                          disabled: isBusy,
-                                                          onPress:
-                                                            TransactionsPageMessage.StartSchedule({
-                                                              key: card.key,
-                                                              defaultDate: nextCalendarDay(day.day),
-                                                            }),
-                                                          children: "Schedule",
-                                                        }).attr(
-                                                          "aria-label",
-                                                          `Schedule instead: ${leadSummary}`,
-                                                        )
-                                                      : canReschedule
+                                                              TransactionsPageMessage.CancelSchedule(),
+                                                            children: "Cancel",
+                                                          }),
+                                                          primary: Button(h, {
+                                                            type: "submit",
+                                                            state: isBusy ? "working" : "idle",
+                                                            disabled: isBusy,
+                                                            children: "Save schedule",
+                                                          }),
+                                                        }),
+                                                      ],
+                                                    })
+                                                  : hasCardActions &&
+                                                    ActionBar(h, {
+                                                      destructive:
+                                                        canRun ||
+                                                        isScheduled ||
+                                                        canDiscardAttention ||
+                                                        isCompleted
+                                                          ? Button(h, {
+                                                              variant: "quiet",
+                                                              tone: "danger",
+                                                              disabled: isBusy || isCompleted,
+                                                              hidden: isCompleted,
+                                                              onPress:
+                                                                card.group !== undefined
+                                                                  ? TransactionsPageMessage.DiscardGroup(
+                                                                      {
+                                                                        key: card.key,
+                                                                        team: card.lead.team.id,
+                                                                        move: card.lead.move,
+                                                                        count: members.length,
+                                                                      },
+                                                                    )
+                                                                  : TransactionsPageMessage.DiscardMove(
+                                                                      {
+                                                                        key: card.key,
+                                                                        team: card.lead.team.id,
+                                                                        move: card.lead.move,
+                                                                      },
+                                                                    ),
+                                                              children:
+                                                                card.group !== undefined
+                                                                  ? "Discard group"
+                                                                  : "Discard",
+                                                            }).attr(
+                                                              "aria-label",
+                                                              `Discard: ${leadSummary}`,
+                                                            )
+                                                          : undefined,
+                                                      secondary: canRun
                                                         ? Button(h, {
                                                             variant: "secondary",
-                                                            disabled: isBusy,
+                                                            disabled: isBusy || isCompleted,
+                                                            hidden: isCompleted,
                                                             onPress:
                                                               TransactionsPageMessage.StartSchedule(
                                                                 {
                                                                   key: card.key,
-                                                                  defaultDate: isScheduled
-                                                                    ? (day.day ??
-                                                                      nextCalendarDay(todayDate))
-                                                                    : nextCalendarDay(day.day),
+                                                                  defaultDate: nextCalendarDay(
+                                                                    day.day,
+                                                                  ),
                                                                 },
                                                               ),
-                                                            children: "Reschedule",
+                                                            children: "Schedule",
                                                           }).attr(
                                                             "aria-label",
-                                                            `Reschedule: ${leadSummary}`,
+                                                            `Schedule instead: ${leadSummary}`,
                                                           )
-                                                        : undefined,
-                                                    primary: canRun
-                                                      ? Button(h, {
-                                                          state: isBusy ? "working" : "idle",
-                                                          disabled: isBusy,
-                                                          onPress: TransactionsPageMessage.RunNow({
-                                                            key: card.key,
-                                                            team: card.lead.team.id,
-                                                            moves: moveIds,
-                                                          }),
-                                                          children: "Run now",
-                                                        }).attr(
-                                                          "aria-label",
-                                                          `Run now: ${leadSummary}`,
-                                                        )
-                                                      : isScheduled
+                                                        : canReschedule
+                                                          ? Button(h, {
+                                                              variant: "secondary",
+                                                              disabled: isBusy || isCompleted,
+                                                              hidden: isCompleted,
+                                                              onPress:
+                                                                TransactionsPageMessage.StartSchedule(
+                                                                  {
+                                                                    key: card.key,
+                                                                    defaultDate: isScheduled
+                                                                      ? (day.day ??
+                                                                        nextCalendarDay(todayDate))
+                                                                      : nextCalendarDay(day.day),
+                                                                  },
+                                                                ),
+                                                              children: "Reschedule",
+                                                            }).attr(
+                                                              "aria-label",
+                                                              `Reschedule: ${leadSummary}`,
+                                                            )
+                                                          : undefined,
+                                                      primary: isCompleted
                                                         ? Button(h, {
-                                                            state: isBusy ? "working" : "idle",
-                                                            disabled: isBusy,
-                                                            onPress:
-                                                              TransactionsPageMessage.RunScheduledNow(
-                                                                {
-                                                                  key: card.key,
-                                                                  team: card.lead.team.id,
-                                                                  leadMove: card.lead.move,
-                                                                  moves: moveIds,
-                                                                  runDay: todayDate,
-                                                                },
-                                                              ),
+                                                            completed: true,
                                                             children: "Run now",
                                                           }).attr(
                                                             "aria-label",
-                                                            `Run now: ${leadSummary}`,
+                                                            `Ran: ${leadSummary}`,
                                                           )
-                                                        : canRetry
+                                                        : canRun
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",
                                                               disabled: isBusy,
                                                               onPress:
-                                                                TransactionsPageMessage.RetryMove({
+                                                                TransactionsPageMessage.RunNow({
                                                                   key: card.key,
                                                                   team: card.lead.team.id,
-                                                                  move: card.lead.move,
+                                                                  moves: moveIds,
                                                                 }),
-                                                              children: "Retry",
-                                                            })
-                                                          : undefined,
-                                                  }),
-                                            ],
-                                          }),
-                                        });
+                                                              children: "Run now",
+                                                            }).attr(
+                                                              "aria-label",
+                                                              `Run now: ${leadSummary}`,
+                                                            )
+                                                          : isScheduled
+                                                            ? Button(h, {
+                                                                state: isBusy ? "working" : "idle",
+                                                                disabled: isBusy,
+                                                                onPress:
+                                                                  TransactionsPageMessage.RunScheduledNow(
+                                                                    {
+                                                                      key: card.key,
+                                                                      team: card.lead.team.id,
+                                                                      leadMove: card.lead.move,
+                                                                      moves: moveIds,
+                                                                      runDay: todayDate,
+                                                                    },
+                                                                  ),
+                                                                children: "Run now",
+                                                              }).attr(
+                                                                "aria-label",
+                                                                `Run now: ${leadSummary}`,
+                                                              )
+                                                            : canRetry
+                                                              ? Button(h, {
+                                                                  state: isBusy
+                                                                    ? "working"
+                                                                    : "idle",
+                                                                  disabled: isBusy,
+                                                                  onPress:
+                                                                    TransactionsPageMessage.RetryMove(
+                                                                      {
+                                                                        key: card.key,
+                                                                        team: card.lead.team.id,
+                                                                        move: card.lead.move,
+                                                                      },
+                                                                    ),
+                                                                  children: "Retry",
+                                                                })
+                                                              : undefined,
+                                                    }),
+                                              ],
+                                            }),
+                                          });
+                                        }),
                                       }),
-                                    }),
-                                  ],
-                                }),
-                          ],
-                        });
-                      }),
-                    }),
+                                    ],
+                                  }),
+                            ],
+                          });
+                        }),
+                      });
+                    })(),
               hasMoreOpen &&
                 Inline(h, {
                   gap: "sm",

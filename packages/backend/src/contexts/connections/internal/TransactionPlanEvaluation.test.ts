@@ -1473,7 +1473,7 @@ it("refuses a drop of a player who has already played today", () => {
       [
         "player_locked",
         "p1",
-        "Locked One has already played or is locked in their place today, so this move cannot drop them. Wait until the league unlocks Locked One, or choose another player.",
+        "Locked One has already played or is locked today, so this move cannot drop them. Try again on 2026-11-11, or choose another player.",
       ],
     ],
   );
@@ -1516,6 +1516,60 @@ it("allows a waiver claim or next-day drop of a player whose game already starte
   assert.deepStrictEqual(evaluation.moves[0]?.validation.reasons, []);
 });
 
+it("refuses a weekly-lock drop on a mid-week future day while locked, and accepts next week", () => {
+  const weeklyFacts = facts({
+    slots: [bench("BN", 1)],
+    constraints: constraints(1),
+    roster: [locked("p1", "Chiefs", "BN")],
+    timing: {
+      rule: "weekly_lock",
+      timeZone: "America/New_York",
+      currentDate: "2026-12-05",
+      periodStart: "2026-12-01",
+    },
+    today: "2026-12-05",
+  });
+
+  const sunday = evaluate({
+    facts: weeklyFacts,
+    moves: [
+      move("drop-sunday", {
+        kind: "drop",
+        drops: [player("p1", "Chiefs")],
+        runDay: "2026-12-06",
+        decision: "saved",
+      }),
+    ],
+  });
+  assert.strictEqual(sunday.moves[0]?.validation.status, "stale");
+  assert.deepStrictEqual(
+    optionalArrayValue(sunday.moves[0]?.validation.reasons, (value) =>
+      EffectArray.map(value, ({ code, playerKey, detail }) => [code, playerKey, detail]),
+    ),
+    [
+      [
+        "player_locked",
+        "p1",
+        "Chiefs has already played or is locked this week, so this move cannot drop them. Try again on 2026-12-08, or choose another player.",
+      ],
+    ],
+  );
+
+  const nextWeek = evaluate({
+    facts: weeklyFacts,
+    moves: [
+      move("drop-next-week", {
+        kind: "drop",
+        drops: [player("p1", "Chiefs")],
+        runDay: "2026-12-08",
+        decision: "saved",
+      }),
+    ],
+  });
+  assert.strictEqual(nextWeek.moves[0]?.validation.status, "current");
+  assert.deepStrictEqual(nextWeek.moves[0]?.validation.reasons, []);
+});
+
 it("refuses moving a player whose place is locked today", () => {
   const evaluation = evaluate({
     facts: facts({
@@ -1542,7 +1596,7 @@ it("refuses moving a player whose place is locked today", () => {
       [
         "player_locked",
         "p1",
-        "Locked One has already played or is locked in their place today, so this move cannot move them to IR. Wait until the league unlocks Locked One, or choose another player.",
+        "Locked One has already played or is locked today, so this move cannot move them to IR. Try again on 2026-11-11, or choose another player.",
       ],
     ],
   );

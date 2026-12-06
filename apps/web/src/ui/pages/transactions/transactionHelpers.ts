@@ -262,6 +262,24 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
       ? `${moveCount(undecided)} run together in order once you decide.`
       : `${moveCount(undecided)} needs your decision before it can run.`;
   }
+  if (cardIsScheduled(card)) {
+    const runDay = card.lead.runDay;
+    const sendsAt = card.lead.sendsAt;
+    const effectiveDate = card.lead.effectiveDate;
+    const schedulePart =
+      sendsAt !== undefined
+        ? runDay !== undefined
+          ? `Scheduled for ${formatCalendarDate(runDay)} · runs ${formatDateTime(sendsAt)}`
+          : `Runs ${formatDateTime(sendsAt)}`
+        : runDay !== undefined
+          ? `Scheduled for ${formatCalendarDate(runDay)} · runs at first lineup check`
+          : "Scheduled to run automatically";
+    const effectPart =
+      effectiveDate !== undefined && effectiveDate !== runDay
+        ? ` · takes effect ${formatCalendarDate(effectiveDate)}`
+        : "";
+    return `${schedulePart}${effectPart}.`;
+  }
   if (cardAttentionDetails(card).length > 0) {
     return undefined;
   }

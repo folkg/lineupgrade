@@ -52,7 +52,7 @@ export function evaluateTransactionPlan(
     requireValue(
       replay.steps.get(explanation.move),
       "A blocked plan move was not replayed",
-    ).stale.push({ code: "order_conflict", detail: explanation.detail });
+    ).stale.push({ code: explanation.code, detail: explanation.detail });
   }
 
   const positions = new Map(
@@ -97,7 +97,14 @@ export function orderTransactionPlanMoves(input: TransactionPlanOrderInput): Tra
   );
   const sequence = topologicalSequence(runnable, planDependencies(runnable, input.facts, rule));
 
-  return { steps: sequence.steps, excluded, blocked: sequence.blocked };
+  return {
+    steps: sequence.steps,
+    excluded,
+    blocked: EffectArray.map(sequence.blocked, (entry) => ({
+      move: entry.move,
+      detail: entry.detail,
+    })),
+  };
 }
 
 export function claimTransactionPlanMoves(input: TransactionPlanClaimInput): TransactionPlanClaims {
@@ -374,10 +381,13 @@ function identityReasons(
   const runDay = runDayOf(move, facts.today);
   const dueToday = runDay === facts.today;
   const effectiveDate = effectiveDateFor(move, runDay, facts.timing);
-  const affectsTodayLineup =
-    dueToday &&
+  const affectsLockedPeriod =
     move.kind !== "waiver_claim" &&
-    (effectiveDate === undefined || effectiveDate <= facts.today);
+    (facts.timing.rule === "weekly_lock"
+      ? effectiveDate === undefined ||
+        facts.timing.periodStart === undefined ||
+        effectiveDate <= facts.timing.periodStart
+      : dueToday && (effectiveDate === undefined || effectiveDate <= facts.today));
   if (needsSlotWrite(move) && facts.slotWrites.status === "not_published") {
     stale(
       reasons,
@@ -395,12 +405,12 @@ function identityReasons(
         drop.key,
         leftRosterDetail(nameOf(drop), "drop them", drop.key, projection, byId),
       );
-    } else if (affectsTodayLineup && !player.editable) {
+    } else if (affectsLockedPeriod && !player.editable) {
       stale(
         reasons,
         "player_locked",
         drop.key,
-        lockedPlayerDetail(player.name, lockedActionOf(move, drop.key)),
+        lockedPlayerDetail(player.name, lockedActionOf(move, drop.key), facts),
       );
     }
   }
@@ -471,12 +481,12 @@ function identityReasons(
           player.key,
           leftRosterDetail(nameOf(player), "place them", player.key, projection, byId),
         );
-      } else if (affectsTodayLineup && !rostered.editable) {
+      } else if (affectsLockedPeriod && !rostered.editable) {
         stale(
           reasons,
           "player_locked",
           player.key,
-          lockedPlayerDetail(rostered.name, lockedActionOf(move, player.key)),
+          lockedPlayerDetail(rostered.name, lockedActionOf(move, player.key), facts),
         );
       }
     }
@@ -524,12 +534,12 @@ function identityReasons(
             byId,
           ),
         );
-      } else if (affectsTodayLineup && !player.editable) {
+      } else if (affectsLockedPeriod && !player.editable) {
         stale(
           reasons,
           "player_locked",
           declared.playerKey,
-          lockedPlayerDetail(player.name, lockedActionOf(move, declared.playerKey)),
+          lockedPlayerDetail(player.name, lockedActionOf(move, declared.playerKey), facts),
         );
       } else {
         const destination = rule.byPosition.get(declared.toSlot);
@@ -628,8 +638,20 @@ function lockedActionOf(move: TransactionPlanMove, playerKey: string): string {
   return "move them";
 }
 
-function lockedPlayerDetail(name: string, action: string): string {
-  return `${name} has already played or is locked in their place today, so this move cannot ${action}. Wait until the league unlocks ${name}, or choose another player.`;
+function lockedPlayerDetail(
+  name: string,
+  action: string,
+  facts: Pick<TransactionPlanTeamFacts, "today" | "timing">,
+): string {
+  if (facts.timing.rule === "weekly_lock") {
+    const unlockDate =
+      facts.timing.periodStart === undefined ? undefined : addDays(facts.timing.periodStart, 7);
+    return unlockDate === undefined
+      ? `${name} has already played or is locked this week, so this move cannot ${action}. Wait until the league unlocks ${name}, or choose another player.`
+      : `${name} has already played or is locked this week, so this move cannot ${action}. Try again on ${unlockDate}, or choose another player.`;
+  }
+  const unlockDate = nextDate(facts.today);
+  return `${name} has already played or is locked today, so this move cannot ${action}. Try again on ${unlockDate}, or choose another player.`;
 }
 
 function leftRosterDetail(
@@ -1106,7 +1128,7 @@ function planDependencies(
     EffectArray.map(entries, (entry) => [entry.move.id, new Set<TransactionMoveId>()]),
   );
   const fundedBy = new Map<TransactionMoveId, TransactionMoveId>();
-  const blocked = new Map<TransactionMoveId, string>();
+  const blocked = new Map<TransactionMoveId, BlockedReason>();
 
   addProducerDependencies(entries, dependencies);
   const effects = planMoveEffects(producerOrder(entries, dependencies), facts, rule);
@@ -1234,18 +1256,22 @@ function topologicalSequence(
       continue;
     }
     const waiting = unmetDependencies(entry.move.id, graph.dependencies, done);
-    blocked.set(
-      entry.move.id,
-      `No order can run ${moveLabel(entry.move)}: it waits on ${EffectArray.join(
+    blocked.set(entry.move.id, {
+      code: "order_conflict",
+      detail: `No order can run ${moveLabel(entry.move)}: it waits on ${EffectArray.join(
         EffectArray.map(waiting, (id) => moveLabel(moveById(entries, id))),
         ", ",
       )}.`,
-    );
+    });
   }
 
   return {
     steps,
-    blocked: EffectArray.map([...blocked.entries()], ([move, detail]) => ({ move, detail })),
+    blocked: EffectArray.map([...blocked.entries()], ([move, reason]) => ({
+      move,
+      code: reason.code,
+      detail: reason.detail,
+    })),
   };
 }
 
@@ -1330,7 +1356,7 @@ function addPlaceDependencies(input: {
   readonly effects: ReadonlyMap<TransactionMoveId, PlanEffect>;
   readonly dependencies: Map<TransactionMoveId, Set<TransactionMoveId>>;
   readonly fundedBy: Map<TransactionMoveId, TransactionMoveId>;
-  readonly blocked: Map<TransactionMoveId, string>;
+  readonly blocked: Map<TransactionMoveId, BlockedReason>;
 }): void {
   const moves = EffectArray.map(input.entries, (entry) => entry.move);
   const occupancy = rosterOccupancy({ rule: input.rule, players: input.facts.roster });
@@ -1388,7 +1414,7 @@ function applyAllocation(
     readonly entries: ReadonlyArray<TransactionPlanOrderMove>;
     readonly dependencies: Map<TransactionMoveId, Set<TransactionMoveId>>;
     readonly fundedBy: Map<TransactionMoveId, TransactionMoveId>;
-    readonly blocked: Map<TransactionMoveId, string>;
+    readonly blocked: Map<TransactionMoveId, BlockedReason>;
   },
   allocation: PlaceAllocation,
   list: string | undefined,
@@ -1402,12 +1428,13 @@ function applyAllocation(
       input.fundedBy.set(entry.move.id, firstFunding);
     }
     if (allocation.uncovered.has(entry.move.id) && !input.blocked.has(entry.move.id)) {
-      input.blocked.set(
-        entry.move.id,
-        list === undefined
-          ? `${moveLabel(entry.move)} needs a roster place, and the team has none free.`
-          : `${moveLabel(entry.move)} needs a place on the ${list} reserve list, and the team has none free.`,
-      );
+      input.blocked.set(entry.move.id, {
+        code: "order_conflict",
+        detail:
+          list === undefined
+            ? `${moveLabel(entry.move)} needs a roster place, and the team has none free.`
+            : `${moveLabel(entry.move)} needs a place on the ${list} reserve list, and the team has none free.`,
+      });
     }
   }
 }
@@ -1908,8 +1935,12 @@ function lockedPeriodDate(
 }
 
 function nextDate(date: StoredMoveDate): StoredMoveDate {
+  return addDays(date, 1);
+}
+
+function addDays(date: StoredMoveDate, days: number): StoredMoveDate {
   return DateTime.formatIsoDate(
-    DateTime.add(DateTime.makeUnsafe(`${date}T00:00:00.000Z`), { days: 1 }),
+    DateTime.add(DateTime.makeUnsafe(`${date}T00:00:00.000Z`), { days }),
   );
 }
 
@@ -2278,15 +2309,22 @@ type ClaimCheck = {
   readonly waiting: { readonly move: TransactionMoveId; readonly label: string } | undefined;
 };
 
+type BlockedReason = {
+  readonly code: StoredMoveValidationReason["code"];
+  readonly detail: string;
+};
+
 type PlanGraph = {
   readonly dependencies: Map<TransactionMoveId, Set<TransactionMoveId>>;
   readonly fundedBy: Map<TransactionMoveId, TransactionMoveId>;
-  readonly blocked: Map<TransactionMoveId, string>;
+  readonly blocked: Map<TransactionMoveId, BlockedReason>;
 };
 
 type PlanSequence = {
   readonly steps: ReadonlyArray<TransactionPlanOrderStep>;
-  readonly blocked: ReadonlyArray<TransactionPlanOrderBlockage>;
+  readonly blocked: ReadonlyArray<
+    TransactionPlanOrderBlockage & { readonly code: StoredMoveValidationReason["code"] }
+  >;
 };
 
 type PlanArea =

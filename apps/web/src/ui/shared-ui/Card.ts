@@ -2,11 +2,16 @@ import type { View } from "@effect/ui";
 import type { Html } from "@effect/ui/html";
 
 const frameClass = "border-2 border-rule-strong bg-paper";
+const settledFrameClass = "border-2 border-rule bg-canvas text-ink-soft";
 const headerClass =
   "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b-2 border-rule-strong bg-action-soft px-4 py-3";
+const settledHeaderClass =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b-2 border-rule bg-canvas px-4 py-3";
 const bodyClass = "grid gap-3 px-4 py-3";
 const footerClass =
   "flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-rule-strong px-4 py-3 max-[559px]:flex-col max-[559px]:items-stretch [&>form]:w-full";
+const settledFooterClass =
+  "flex flex-wrap items-center gap-x-4 gap-y-2 border-t-2 border-rule px-4 py-3 max-[559px]:flex-col max-[559px]:items-stretch [&>form]:w-full";
 
 export function Card<
   M,
@@ -21,6 +26,7 @@ export function Card<
     readonly key?: string | undefined;
     readonly as?: "section" | "li" | undefined;
     readonly labelledBy?: string | undefined;
+    readonly settled?: boolean | undefined;
     readonly header: CH;
     readonly meta?: CM | undefined;
     readonly badge?: CBadge | undefined;
@@ -37,16 +43,18 @@ export function Card<
 > {
   const baseTag = options.as === "li" ? h.li : h.section;
   const tag = options.key === undefined ? baseTag : baseTag.key(options.key);
+  const settled = options.settled === true;
   return tag
     .attrs({
       "aria-labelledby": options.labelledBy,
       "data-card": "",
+      "data-settled": settled ? "true" : undefined,
     })
-    .class(frameClass)
+    .class(settled ? settledFrameClass : frameClass)
     .children(
       h.header
         .attr("data-card-header", "")
-        .class(headerClass)
+        .class(settled ? settledHeaderClass : headerClass)
         .children(
           h.div
             .class("grid min-w-0 gap-1")
@@ -60,7 +68,10 @@ export function Card<
         ),
       h.div.attr("data-card-body", "").class(bodyClass).children(options.children),
       options.footer !== undefined &&
-        h.footer.attr("data-card-footer", "").class(footerClass).children(options.footer),
+        h.footer
+          .attr("data-card-footer", "")
+          .class(settled ? settledFooterClass : footerClass)
+          .children(options.footer),
     );
 }
 

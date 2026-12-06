@@ -249,7 +249,7 @@ it.effect("proposes into an existing queue and keeps one plan", () =>
   ),
 );
 
-it.effect("orders the plan by what each move needs, not by proposal order", () =>
+it.effect("refuses an ungrouped add funded by an ungrouped drop on a full roster", () =>
   Effect.gen(function* () {
     const service = yield* TransactionPlanService;
     const database = yield* ConnectionsDatabase;
@@ -260,6 +260,41 @@ it.effect("orders the plan by what each move needs, not by proposal order", () =
       team,
       proposedBy: proposer,
       moves: [add("fa1", "Free Agent One"), drop("a1", "Roster One")],
+    });
+
+    assert.deepStrictEqual(
+      EffectArray.map(result.refused, ({ code, moves }) => [code, moves]),
+      [["roster_full", [0]]],
+    );
+    assert.include(result.refused[0]?.detail ?? "", "Attach the drop to this move");
+    assert.include(result.refused[0]?.detail ?? "", "same `group`");
+  }).pipe(
+    Effect.provide(
+      serviceLayer([
+        league(
+          [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
+          [freeAgent("fa1", "Free Agent One", ["RB"])],
+          { constraints: constraints(2) },
+        ),
+      ]),
+    ),
+  ),
+);
+
+it.effect("orders the plan by what each move needs, not by proposal order", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const result = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [
+        { ...add("fa1", "Free Agent One"), group: "pair" },
+        { ...drop("a1", "Roster One"), group: "pair" },
+      ],
     });
 
     assert.deepStrictEqual(result.refused, []);
@@ -336,7 +371,10 @@ it.effect("orders a stash before the add that uses the place it frees", () =>
     const result = yield* service.propose(owner, {
       team,
       proposedBy: proposer,
-      moves: [add("fa1", "Free Agent One"), stash("a1", "Roster One")],
+      moves: [
+        { ...add("fa1", "Free Agent One"), group: "pair" },
+        { ...stash("a1", "Roster One"), group: "pair" },
+      ],
     });
 
     assert.deepStrictEqual(result.refused, []);
@@ -556,7 +594,7 @@ it.effect("refuses a proposed move for a player who has already played today", (
     assert.include(result.refused[0]?.detail ?? "", "Locked One");
     assert.include(
       result.refused[0]?.detail ?? "",
-      "Wait until the league unlocks Locked One, or choose another player.",
+      "Try again on 2026-11-15, or choose another player.",
     );
     assert.deepStrictEqual(result.plan.moves, []);
     const yielded2 = yield* database.select().from(transactionMoves);
@@ -700,8 +738,8 @@ it.effect("edits a saved move in place and revalidates the moves after it", () =
       team,
       proposedBy: proposer,
       moves: [
-        { ...drop("a1", "Roster One"), runDay: "2026-11-16" },
-        { ...add("fa1", "Free Agent One"), runDay: "2026-11-16" },
+        { ...drop("a1", "Roster One"), runDay: "2026-11-16", group: "pair" },
+        { ...add("fa1", "Free Agent One"), runDay: "2026-11-16", group: "pair" },
       ],
     });
     assert.deepStrictEqual(proposed.refused, []);
@@ -766,8 +804,8 @@ it.effect("refuses an edit that would make a later move impossible", () =>
       team,
       proposedBy: proposer,
       moves: [
-        { ...drop("a1", "Roster One"), runDay: "2026-11-16" },
-        { ...add("fa1", "Free Agent One"), runDay: "2026-11-16" },
+        { ...drop("a1", "Roster One"), runDay: "2026-11-16", group: "pair" },
+        { ...add("fa1", "Free Agent One"), runDay: "2026-11-16", group: "pair" },
       ],
     });
     const edited = EffectOption.getOrUndefined(
@@ -1151,7 +1189,10 @@ it.effect("rechecks the queue after discarding the move that funds an add", () =
     const proposed = yield* service.propose(owner, {
       team,
       proposedBy: proposer,
-      moves: [add("fa1", "Free Agent One"), drop("a2", "Roster Two")],
+      moves: [
+        { ...add("fa1", "Free Agent One"), group: "pair" },
+        { ...drop("a2", "Roster Two"), group: "pair" },
+      ],
     });
     assert.deepStrictEqual(proposed.refused, []);
     assert.deepStrictEqual(
@@ -1642,7 +1683,7 @@ it.effect("flags an open move when its player becomes locked before the read", (
       [
         [
           "player_locked",
-          "Roster One has already played or is locked in their place today, so this move cannot drop them. Wait until the league unlocks Roster One, or choose another player.",
+          "Roster One has already played or is locked today, so this move cannot drop them. Try again on 2026-11-15, or choose another player.",
         ],
       ],
     );
@@ -3308,7 +3349,11 @@ it.effect("blocks a dependent when its move fails and runs an independent move",
     yield* service.propose(owner, {
       team,
       proposedBy: proposer,
-      moves: [drop("a1", "Roster One"), add("fa1", "Free Agent One"), drop("a2", "Roster Two")],
+      moves: [
+        { ...drop("a1", "Roster One"), group: "pair" },
+        { ...add("fa1", "Free Agent One"), group: "pair" },
+        drop("a2", "Roster Two"),
+      ],
     });
 
     const result = yield* confirmDue(service, team);
@@ -3344,7 +3389,7 @@ it.effect("blocks a dependent when its move fails and runs an independent move",
       EffectOption.getOrUndefined(
         EffectArray.findFirst(stored, (move) => move.adds[0]?.key === "fa1"),
       )?.resultDetail ?? "",
-      "Drop Roster One did not pass its check",
+      "Drop Roster One failed",
     );
     assert.strictEqual(
       EffectOption.getOrUndefined(
