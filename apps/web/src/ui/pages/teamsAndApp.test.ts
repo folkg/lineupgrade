@@ -299,7 +299,10 @@ describe("Effect UI Teams, Runs, Transactions, and App (Change 12)", () => {
             HtmlLocator.role("button", { name: "Run now: Drop Riverside Receiver" }),
           );
           expect(confirmed).toEqual([["move-1"]]);
-          yield* play.expect(Locator.text("Ran 1 move.")).toExist();
+          yield* play.expect(Locator.text("Ran")).toExist();
+          yield* play
+            .expect(HtmlLocator.role("button", { name: "Ran: Drop Riverside Receiver" }))
+            .toExist();
 
           yield* play.click(HtmlLocator.role("button", { name: "Show earlier moves" }));
           yield* play.expect(HtmlLocator.role("button", { name: "Hide earlier moves" })).toExist();

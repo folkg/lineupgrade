@@ -92,8 +92,8 @@ test("proposes a move into one team queue and runs it from the transactions page
   await page.goto("/transactions", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
-  await expect(page.getByText(/^1 open move · /u)).toBeVisible();
-  await expect(page.getByText("1 move for today", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 open transaction · /u)).toBeVisible();
+  await expect(page.getByText("1 transaction for today", { exact: true })).toBeVisible();
   await expect(page.getByText(reason, { exact: true })).toBeHidden();
   await expect(page.getByText("Embedded Browser Team", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Needs your decision", { exact: true })).toBeVisible();
@@ -113,14 +113,28 @@ test("proposes a move into one team queue and runs it from the transactions page
   await expect(page.getByText(reason, { exact: true })).toBeVisible();
   await why.click();
 
+  const card = page.locator("[data-card]").first();
+  const beforeRunBox = await card.boundingBox();
+  expect(beforeRunBox, "card box before Run now").not.toBeNull();
+
   const runNow = page.getByRole("button", {
     name: /Run now: Drop Riverside Receiver/u,
   });
   await expect(runNow).toBeEnabled();
   await runNow.click();
 
-  await expect(page.getByText("Ran 1 move.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Ran", { exact: true })).toBeVisible();
+  await expect(card).toHaveAttribute("data-settled", "true");
+  await expect(card.getByText("Ran", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ran: Drop Riverside Receiver/u })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: /Discard: Drop Riverside Receiver/u }),
+  ).toBeDisabled();
+  const afterRunBox = await card.boundingBox();
+  expect(afterRunBox, "card box after Run now").not.toBeNull();
+  if (beforeRunBox !== null && afterRunBox !== null) {
+    expect(Math.abs(afterRunBox.y - beforeRunBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(afterRunBox.height - beforeRunBox.height)).toBeLessThanOrEqual(1);
+  }
   await captureCheckpoint(page, info, "transactions-ran");
   await page.reload({ waitUntil: "networkidle" });
   await expect(page.getByText("Nothing needs you today", { exact: true })).toBeVisible();
@@ -194,9 +208,25 @@ test("discards a move today and keeps it out of earlier", async ({ page, service
   const move = page.getByText("Drop Riverside Receiver", { exact: true });
   await expect(move).toBeVisible();
 
+  const card = page.locator("[data-card]").first();
+  const beforeDiscardBox = await card.boundingBox();
+  expect(beforeDiscardBox, "card box before Discard").not.toBeNull();
+
   await page.getByRole("button", { name: /Discard: Drop Riverside Receiver/u }).click();
-  await expect(page.getByText("Discarded 1 move.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Discarded", { exact: true })).toBeVisible();
+  await expect(card).toHaveAttribute("data-settled", "true");
+  await expect(card.getByText("Discarded", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Discard: Drop Riverside Receiver/u }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: /Run now: Drop Riverside Receiver/u }),
+  ).toBeDisabled();
+  const afterDiscardBox = await card.boundingBox();
+  expect(afterDiscardBox, "card box after Discard").not.toBeNull();
+  if (beforeDiscardBox !== null && afterDiscardBox !== null) {
+    expect(Math.abs(afterDiscardBox.y - beforeDiscardBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(afterDiscardBox.height - beforeDiscardBox.height)).toBeLessThanOrEqual(1);
+  }
   await expect(
     page
       .getByRole("region", { name: "Today" })
@@ -263,7 +293,7 @@ test("names a refused move without storing it or returning an identifier", async
   expect(body.refused[0]?.code).toBe("reference_invalid");
 
   await page.goto("/transactions", { waitUntil: "networkidle" });
-  await expect(page.getByText(/^0 open moves · /u)).toBeVisible();
+  await expect(page.getByText(/^0 open transactions · /u)).toBeVisible();
 });
 
 test("opens the timeline on the first visit from the primary navigation", async ({

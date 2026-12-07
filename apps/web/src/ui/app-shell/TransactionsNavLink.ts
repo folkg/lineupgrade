@@ -42,7 +42,7 @@ export const TransactionsNavLink = Html.component({
             as: "span",
             type: "meta",
             srOnly: true,
-            children: " open moves",
+            children: openCount === 1 ? " open transaction" : " open transactions",
           }),
       ],
     });

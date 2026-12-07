@@ -6209,3 +6209,45 @@ it.effect("evaluates hypothetical moves dry-run without saving anything to the d
     ),
   ),
 );
+
+it.effect("counts a multi-move group as a single open transaction in owner counts", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const proposed = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [
+        { ...drop("a1", "Roster One"), group: "Swap Pair" },
+        {
+          kind: "free_agent_add",
+          adds: ["fa1"],
+          drops: [],
+          reason: "Add after drop",
+          group: "Swap Pair",
+        },
+        drop("a2", "Roster Two"),
+      ],
+    });
+    assert.deepStrictEqual(proposed.refused, []);
+    assert.strictEqual(proposed.plan.moves.length, 3);
+
+    const counts = yield* service.counts(owner, { team });
+    assert.strictEqual(counts.totals.open, 2);
+    assert.strictEqual(counts.totals.today, 2);
+    assert.strictEqual(counts.totals.saved, 0);
+  }).pipe(
+    Effect.provide(
+      serviceLayer([
+        league(
+          [rostered("a1", "Roster One", "BN", ["RB"]), rostered("a2", "Roster Two", "BN", ["RB"])],
+          [freeAgent("fa1", "Free Agent One", ["RB"])],
+          { slots: [bench("BN", 2)], constraints: constraints(2) },
+        ),
+      ]),
+    ),
+  ),
+);

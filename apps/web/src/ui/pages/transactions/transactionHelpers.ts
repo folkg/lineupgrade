@@ -68,8 +68,31 @@ export function moveCount(count: number): string {
   return `${String(count)} ${count === 1 ? "move" : "moves"}`;
 }
 
-export function openMoveCount(count: number): string {
-  return `${String(count)} open ${count === 1 ? "move" : "moves"}`;
+export function transactionCount(count: number): string {
+  return `${String(count)} ${count === 1 ? "transaction" : "transactions"}`;
+}
+
+export function openTransactionCount(count: number): string {
+  return `${String(count)} open ${count === 1 ? "transaction" : "transactions"}`;
+}
+
+export function compareTransactionDays(
+  left: { readonly today: boolean; readonly day?: string | undefined },
+  right: { readonly today: boolean; readonly day?: string | undefined },
+): number {
+  if (left.today !== right.today) {
+    return left.today ? -1 : 1;
+  }
+  if (left.day !== undefined && right.day !== undefined) {
+    return left.day.localeCompare(right.day);
+  }
+  if (left.day !== undefined) {
+    return -1;
+  }
+  if (right.day !== undefined) {
+    return 1;
+  }
+  return 0;
 }
 
 export function readableReason(reason: string): string {

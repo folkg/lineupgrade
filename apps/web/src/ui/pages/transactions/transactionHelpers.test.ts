@@ -8,7 +8,10 @@ import {
   cardNextActionLine,
   cardStatusLabel,
   cardSuggestedScheduleDate,
+  compareTransactionDays,
   type GroupCard,
+  openTransactionCount,
+  transactionCount,
 } from "./transactionHelpers.ts";
 
 function makeMove(
@@ -149,5 +152,26 @@ describe("transactionHelpers stale validation state", () => {
         "Chiefs has already played or is locked this week, so this move cannot drop them. Try again on 2026-12-08, or choose another player.",
       ]),
     ).toBe("2026-12-08");
+  });
+
+  it("formats singular and plural transaction counts and keeps Today before future days", () => {
+    expect(transactionCount(1)).toBe("1 transaction");
+    expect(transactionCount(2)).toBe("2 transactions");
+    expect(openTransactionCount(1)).toBe("1 open transaction");
+    expect(openTransactionCount(0)).toBe("0 open transactions");
+
+    const ordered = [
+      { today: false, day: "2026-12-09" },
+      { today: false, day: undefined },
+      { today: true, day: "2026-12-07" },
+      { today: false, day: "2026-12-08" },
+    ].sort(compareTransactionDays);
+
+    expect(ordered).toEqual([
+      { today: true, day: "2026-12-07" },
+      { today: false, day: "2026-12-08" },
+      { today: false, day: "2026-12-09" },
+      { today: false, day: undefined },
+    ]);
   });
 });

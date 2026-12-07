@@ -176,7 +176,7 @@ describe("app-shell", () => {
             "data-status": "active",
           });
           yield* play
-            .expect(HtmlLocator.role("link", { name: /Transactions\s+3 open moves/ }))
+            .expect(HtmlLocator.role("link", { name: /Transactions\s+3 open transactions/ }))
             .toExist();
           yield* play.expect(HtmlLocator.role("link", { name: "Feedback" })).toExist();
         }),

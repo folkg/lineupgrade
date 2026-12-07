@@ -7,6 +7,7 @@ import { type Space, gapClass } from "#ui/shared-ui/space.ts";
 export function Stack<M, C extends View.Input<M, unknown>>(
   h: Html.H<M>,
   options: {
+    readonly key?: string | undefined;
     readonly gap: Space;
     readonly align?: "start" | undefined;
     readonly as?: "div" | "section" | undefined;
@@ -19,7 +20,8 @@ export function Stack<M, C extends View.Input<M, unknown>>(
     readonly children: C;
   },
 ): View.Content<M, View.Requirements<C>> {
-  const tag = options.as === "section" ? h.section : h.div;
+  const baseTag = options.as === "section" ? h.section : h.div;
+  const tag = options.key === undefined ? baseTag : baseTag.key(options.key);
   return tag
     .attrs({
       id: options.id,

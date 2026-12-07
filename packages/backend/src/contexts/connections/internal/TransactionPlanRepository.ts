@@ -1274,6 +1274,7 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
             const rows = yield* database
               .select({
                 team: transactionMoves.teamId,
+                groupId: transactionMoves.groupId,
                 decision: transactionMoves.decision,
                 result: transactionMoves.result,
                 phase: transactionMoves.phase,
@@ -1283,33 +1284,76 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
               .where(
                 and(
                   eq(transactionMoves.userId, input.userId),
+                  ne(transactionMoves.decision, "discarded"),
                   input.team === undefined ? undefined : eq(transactionMoves.teamId, input.team),
                 ),
               )
               .groupBy(
                 transactionMoves.teamId,
+                transactionMoves.groupId,
                 transactionMoves.decision,
                 transactionMoves.result,
                 transactionMoves.phase,
               )
               .orderBy(asc(transactionMoves.teamId));
-            const byTeam = new Map<TeamId, MutableMoveCounts>();
+            const byTeam = new Map<
+              TeamId,
+              {
+                open: number;
+                today: number;
+                saved: number;
+                ended: number;
+                readonly seenOpenGroups: Set<string>;
+                readonly seenTodayGroups: Set<string>;
+                readonly seenSavedGroups: Set<string>;
+                readonly seenEndedGroups: Set<string>;
+              }
+            >();
             for (const row of rows) {
-              if (row.decision === "discarded") {
+              if (row.groupId?.startsWith("roster-fixes:") === true) {
                 continue;
               }
               const team = yield* Schema.decodeEffect(TeamId)(row.team);
-              const held = byTeam.get(team) ?? { open: 0, today: 0, saved: 0, ended: 0 };
+              const held = byTeam.get(team) ?? {
+                open: 0,
+                today: 0,
+                saved: 0,
+                ended: 0,
+                seenOpenGroups: new Set<string>(),
+                seenTodayGroups: new Set<string>(),
+                seenSavedGroups: new Set<string>(),
+                seenEndedGroups: new Set<string>(),
+              };
               const bucket = moveCountBucket(row.decision, row.result, row.phase ?? undefined);
-              held[bucket] += row.total;
-              if (bucket !== "ended") {
-                held.open += row.total;
+              if (row.groupId === null) {
+                held[bucket] += row.total;
+                if (bucket !== "ended") {
+                  held.open += row.total;
+                }
+              } else {
+                const seenBucket =
+                  bucket === "today"
+                    ? held.seenTodayGroups
+                    : bucket === "saved"
+                      ? held.seenSavedGroups
+                      : held.seenEndedGroups;
+                if (!seenBucket.has(row.groupId)) {
+                  seenBucket.add(row.groupId);
+                  held[bucket] += 1;
+                }
+                if (bucket !== "ended" && !held.seenOpenGroups.has(row.groupId)) {
+                  held.seenOpenGroups.add(row.groupId);
+                  held.open += 1;
+                }
               }
               byTeam.set(team, held);
             }
             return EffectArray.map([...byTeam.entries()], ([team, counts]) => ({
               team,
-              ...counts,
+              open: counts.open,
+              today: counts.today,
+              saved: counts.saved,
+              ended: counts.ended,
             }));
           }).pipe(Effect.mapError(persistenceFailure));
         },
@@ -1401,13 +1445,6 @@ type MoveRowWithTeam = typeof transactionMoves.$inferSelect & {
   readonly teamLeague: typeof providerTeams.$inferSelect.league;
   readonly teamSport: typeof providerTeams.$inferSelect.sport;
   readonly teamSeason: number;
-};
-
-type MutableMoveCounts = {
-  open: number;
-  today: number;
-  saved: number;
-  ended: number;
 };
 
 const teamColumns = {

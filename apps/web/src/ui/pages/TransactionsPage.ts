@@ -20,6 +20,7 @@ import {
   cardRetryDate,
   cardStatusLabel,
   cardSuggestedScheduleDate,
+  compareTransactionDays,
   dayTeamCards,
   describeTransactionQueryError,
   earlierTeamLine,
@@ -27,13 +28,14 @@ import {
   moveOutcome,
   moveSummary,
   nextCalendarDay,
-  openMoveCount,
+  openTransactionCount,
   originalClaimLine,
   readableReason,
   resultDetailLine,
   resultTimeLine,
   submittedLine,
   timingLine,
+  transactionCount,
   type TransactionOutcomeIconName,
 } from "#ui/pages/transactions/transactionHelpers.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
@@ -335,6 +337,44 @@ type CompletedCardSnapshot = {
 
 const liveCardSnapshots = new Map<string, CompletedCardSnapshot>();
 const completedCardSnapshots = new Map<string, CompletedCardSnapshot>();
+const cardOrderByDay = new Map<string, Map<string, number>>();
+
+function stableCardOrder(dayKey: string, cards: ReadonlyArray<GroupCard>): Map<string, number> {
+  let order = cardOrderByDay.get(dayKey);
+  if (order === undefined) {
+    order = new Map<string, number>();
+    cardOrderByDay.set(dayKey, order);
+  }
+  const sorted = [...cards].sort(
+    (left, right) =>
+      left.lead.position - right.lead.position ||
+      left.lead.team.name.localeCompare(right.lead.team.name),
+  );
+  for (const card of sorted) {
+    if (!order.has(card.key)) {
+      order.set(card.key, order.size);
+    }
+  }
+  return order;
+}
+
+function sortCardsStably(
+  dayKey: string,
+  cards: ReadonlyArray<GroupCard>,
+): ReadonlyArray<GroupCard> {
+  const order = cardOrderByDay.get(dayKey);
+  return [...cards].sort((left, right) => {
+    const leftIndex = order?.get(left.key);
+    const rightIndex = order?.get(right.key);
+    if (leftIndex !== undefined && rightIndex !== undefined && leftIndex !== rightIndex) {
+      return leftIndex - rightIndex;
+    }
+    return (
+      left.lead.position - right.lead.position ||
+      left.lead.team.name.localeCompare(right.lead.team.name)
+    );
+  });
+}
 
 function dayBucketKey(day: { readonly today: boolean; readonly day?: string | undefined }): string {
   return day.today ? "today" : (day.day ?? "later");
@@ -432,7 +472,9 @@ const TransactionsPageBase = Html.component({
   },
 }).make({
   init: () => {
+    liveCardSnapshots.clear();
     completedCardSnapshots.clear();
+    cardOrderByDay.clear();
     return {
       showEarlier: false,
       busyKeys: [],
@@ -573,7 +615,10 @@ const TransactionsPageBase = Html.component({
         if (live !== undefined) {
           completedCardSnapshots.set(key, { ...live, outcome: "discarded", ranCount: 1 });
         }
-        return $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
+        return $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          feedback: $.model.feedback?.cardKey === key ? undefined : $.model.feedback,
+        }).run(
           DiscardTransactionMoveCommand.make({ team, move }).pipe(
             Command.match({
               onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count: 1 }),
@@ -594,7 +639,10 @@ const TransactionsPageBase = Html.component({
         if (live !== undefined) {
           completedCardSnapshots.set(key, { ...live, outcome: "discarded", ranCount: count });
         }
-        return $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
+        return $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          feedback: $.model.feedback?.cardKey === key ? undefined : $.model.feedback,
+        }).run(
           DiscardTransactionGroupCommand.make({ team, move }).pipe(
             Command.match({
               onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count }),
@@ -818,8 +866,7 @@ const TransactionsPageBase = Html.component({
     const todayTeamCards = dayTeamCards(todayDay, groups);
     const todayOpenCount = todayTeamCards
       .flatMap((entry) => entry.cards)
-      .filter(cardIsOpenToday)
-      .flatMap(cardMembers).length;
+      .filter(cardIsOpenToday).length;
 
     const endedPages = endedQuery._tag === "Success" ? endedQuery.value.pages : [];
     const endedMoves: ReadonlyArray<TransactionMoveView> = endedPages
@@ -858,7 +905,7 @@ const TransactionsPageBase = Html.component({
             as: "span",
             type: "body",
             tone: "muted",
-            children: `${openMoveCount(counts.open)} · ${String(todayOpenCount)} today · ${String(counts.saved)} later`,
+            children: `${openTransactionCount(counts.open)} · ${String(todayOpenCount)} today · ${String(counts.saved)} later`,
           }),
       title: "Transactions",
       children: loadFailed
@@ -953,15 +1000,12 @@ const TransactionsPageBase = Html.component({
                             card,
                           });
                         }
+                        stableCardOrder(dKey, liveCards);
                         const liveKeys = new Set(liveCards.map((card) => card.key));
                         const retained = (completedByDay.get(dKey) ?? [])
                           .filter((snapshot) => !liveKeys.has(snapshot.card.key))
                           .map((snapshot) => snapshot.card);
-                        const combined = [...liveCards, ...retained].sort(
-                          (left, right) =>
-                            left.lead.position - right.lead.position ||
-                            left.lead.team.name.localeCompare(right.lead.team.name),
-                        );
+                        const combined = sortCardsStably(dKey, [...liveCards, ...retained]);
                         mergedDays.push({
                           key: dKey,
                           day: day.day,
@@ -981,15 +1025,13 @@ const TransactionsPageBase = Html.component({
                           key: dKey,
                           day: first.day,
                           today: first.today,
-                          cards: snapshots
-                            .map((snapshot) => snapshot.card)
-                            .sort(
-                              (left, right) =>
-                                left.lead.position - right.lead.position ||
-                                left.lead.team.name.localeCompare(right.lead.team.name),
-                            ),
+                          cards: sortCardsStably(
+                            dKey,
+                            snapshots.map((snapshot) => snapshot.card),
+                          ),
                         });
                       }
+                      mergedDays.sort(compareTransactionDays);
                       return Stack(h, {
                         gap: "xl",
                         children: mergedDays.map((day) => {
@@ -997,9 +1039,10 @@ const TransactionsPageBase = Html.component({
                             ? "transactions-today-title"
                             : `transactions-day-${day.day}`;
                           const openCards = day.cards;
-                          const totalMoves = openCards.flatMap(cardMembers).length;
+                          const totalCards = openCards.length;
 
                           return Stack(h, {
+                            key: day.key,
                             as: "section",
                             gap: "md",
                             labelledBy: dayTitleId,
@@ -1012,7 +1055,7 @@ const TransactionsPageBase = Html.component({
                                     ? "Later · Scheduled"
                                     : `${formatCalendarDate(day.day)} · Scheduled`,
                               }),
-                              totalMoves === 0
+                              totalCards === 0
                                 ? EmptyState(h, {
                                     title: "Nothing needs you today",
                                     children:
@@ -1025,7 +1068,7 @@ const TransactionsPageBase = Html.component({
                                         Text(h, {
                                           type: "meta",
                                           tone: "muted",
-                                          children: `${moveCount(totalMoves)} for today`,
+                                          children: `${transactionCount(totalCards)} for today`,
                                         }),
                                       RuleList(h, {
                                         surface: "cards",
@@ -1037,18 +1080,10 @@ const TransactionsPageBase = Html.component({
                                             : undefined;
                                           const completedOutcome =
                                             completedSnapshot?.outcome ?? "ran";
-                                          const status = isCompleted
-                                            ? {
-                                                tone: "neutral" as const,
-                                                label:
-                                                  completedOutcome === "discarded"
-                                                    ? "Discarded"
-                                                    : "Ran",
-                                              }
-                                            : cardStatusLabel(card);
-                                          const nextAction = isCompleted
-                                            ? `${completedOutcome === "discarded" ? "Discarded" : "Ran"} ${moveCount(completedSnapshot?.ranCount ?? members.length)}.`
-                                            : cardNextActionLine(card);
+                                          const originalStatus = cardStatusLabel(card);
+                                          const settledStatusLabel =
+                                            completedOutcome === "discarded" ? "Discarded" : "Ran";
+                                          const nextAction = cardNextActionLine(card);
                                           const leadSummary = moveSummary(card.lead);
                                           const isBusy = model.busyKeys.includes(card.key);
                                           const isBlockedByValidation =
@@ -1077,9 +1112,7 @@ const TransactionsPageBase = Html.component({
                                           const reasons = members
                                             .map((m) => readableReason(m.reason))
                                             .filter((r) => r.length > 0);
-                                          const attentionDetails = isCompleted
-                                            ? []
-                                            : cardAttentionDetails(card);
+                                          const attentionDetails = cardAttentionDetails(card);
                                           const rawCardFeedback =
                                             model.feedback !== undefined &&
                                             model.feedback.cardKey === card.key
@@ -1092,17 +1125,16 @@ const TransactionsPageBase = Html.component({
                                             attentionDetails.includes(rawCardFeedback.message)
                                               ? undefined
                                               : rawCardFeedback;
-                                          const retryDate = isCompleted
-                                            ? undefined
-                                            : cardRetryDate(card, [cardFeedback?.message]);
+                                          const retryDate = cardRetryDate(card, [
+                                            cardFeedback?.message,
+                                          ]);
                                           const canReschedule =
                                             isScheduled || canRetry || canDiscardAttention;
                                           const hasCardActions =
                                             canRun ||
                                             isScheduled ||
                                             canDiscardAttention ||
-                                            canRetry ||
-                                            isCompleted;
+                                            canRetry;
                                           const selectedScheduleDate =
                                             model.scheduleDate ??
                                             day.day ??
@@ -1117,8 +1149,13 @@ const TransactionsPageBase = Html.component({
                                               children: card.lead.team.name,
                                             }),
                                             badge: Badge(h, {
-                                              tone: status.tone,
-                                              children: status.label,
+                                              tone: isCompleted ? "neutral" : originalStatus.tone,
+                                              reserveLabel: isCompleted
+                                                ? originalStatus.label
+                                                : undefined,
+                                              children: isCompleted
+                                                ? settledStatusLabel
+                                                : originalStatus.label,
                                             }),
                                             meta:
                                               nextAction === undefined
@@ -1147,9 +1184,9 @@ const TransactionsPageBase = Html.component({
                                                 }),
                                                 attentionDetails.length > 0 &&
                                                   Notice(h, {
-                                                    tone: "danger",
+                                                    tone: isCompleted ? "neutral" : "danger",
                                                     title:
-                                                      isBlockedByValidation &&
+                                                      cardIsBlockedByValidation(card) &&
                                                       !canRetry &&
                                                       card.group?.status !== "failed" &&
                                                       card.group?.status !== "partly_done"
@@ -1236,16 +1273,13 @@ const TransactionsPageBase = Html.component({
                                                     })
                                                   : hasCardActions &&
                                                     ActionBar(h, {
+                                                      disabled: isCompleted,
                                                       destructive:
-                                                        canRun ||
-                                                        isScheduled ||
-                                                        canDiscardAttention ||
-                                                        isCompleted
+                                                        canRun || isScheduled || canDiscardAttention
                                                           ? Button(h, {
                                                               variant: "quiet",
                                                               tone: "danger",
                                                               disabled: isBusy || isCompleted,
-                                                              hidden: isCompleted,
                                                               onPress:
                                                                 card.group !== undefined
                                                                   ? TransactionsPageMessage.DiscardGroup(
@@ -1276,7 +1310,6 @@ const TransactionsPageBase = Html.component({
                                                         ? Button(h, {
                                                             variant: "secondary",
                                                             disabled: isBusy || isCompleted,
-                                                            hidden: isCompleted,
                                                             onPress:
                                                               TransactionsPageMessage.StartSchedule(
                                                                 {
@@ -1303,7 +1336,6 @@ const TransactionsPageBase = Html.component({
                                                           ? Button(h, {
                                                               variant: "secondary",
                                                               disabled: isBusy || isCompleted,
-                                                              hidden: isCompleted,
                                                               onPress:
                                                                 TransactionsPageMessage.StartSchedule(
                                                                   {
@@ -1334,51 +1366,44 @@ const TransactionsPageBase = Html.component({
                                                                 : `Reschedule: ${leadSummary}`,
                                                             )
                                                           : undefined,
-                                                      primary: isCompleted
-                                                        ? completedOutcome === "discarded"
-                                                          ? Button(h, {
-                                                              disabled: true,
-                                                              hidden: true,
-                                                              children: "Run now",
-                                                            })
-                                                          : Button(h, {
-                                                              completed: true,
-                                                              children: "Run now",
-                                                            }).attr(
-                                                              "aria-label",
-                                                              `Ran: ${leadSummary}`,
-                                                            )
-                                                        : canRun
+                                                      primary: canRun
+                                                        ? Button(h, {
+                                                            state: isBusy ? "working" : "idle",
+                                                            completed:
+                                                              isCompleted &&
+                                                              completedOutcome === "ran",
+                                                            disabled:
+                                                              isBusy ||
+                                                              isCompleted ||
+                                                              isBlockedByValidation,
+                                                            onPress: TransactionsPageMessage.RunNow(
+                                                              {
+                                                                key: card.key,
+                                                                team: card.lead.team.id,
+                                                                moves: moveIds,
+                                                              },
+                                                            ),
+                                                            children: "Run now",
+                                                          }).attr(
+                                                            "aria-label",
+                                                            isCompleted &&
+                                                              completedOutcome === "ran"
+                                                              ? `Ran: ${leadSummary}`
+                                                              : `Run now: ${leadSummary}`,
+                                                          )
+                                                        : canRetry
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",
-                                                              disabled:
-                                                                isBusy || isBlockedByValidation,
+                                                              disabled: isBusy || isCompleted,
                                                               onPress:
-                                                                TransactionsPageMessage.RunNow({
+                                                                TransactionsPageMessage.RetryMove({
                                                                   key: card.key,
                                                                   team: card.lead.team.id,
-                                                                  moves: moveIds,
+                                                                  move: card.lead.move,
                                                                 }),
-                                                              children: "Run now",
-                                                            }).attr(
-                                                              "aria-label",
-                                                              `Run now: ${leadSummary}`,
-                                                            )
-                                                          : canRetry
-                                                            ? Button(h, {
-                                                                state: isBusy ? "working" : "idle",
-                                                                disabled: isBusy,
-                                                                onPress:
-                                                                  TransactionsPageMessage.RetryMove(
-                                                                    {
-                                                                      key: card.key,
-                                                                      team: card.lead.team.id,
-                                                                      move: card.lead.move,
-                                                                    },
-                                                                  ),
-                                                                children: "Retry",
-                                                              })
-                                                            : undefined,
+                                                              children: "Retry",
+                                                            })
+                                                          : undefined,
                                                     }),
                                               ],
                                             }),
