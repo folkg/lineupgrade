@@ -516,6 +516,43 @@ it("does not hold player claims on a skipped move", () => {
   assert.deepStrictEqual(evaluation.moves[1]?.validation.reasons, []);
 });
 
+it("reports scoringWeek on weekly-lock moves for current and future scoring weeks", () => {
+  const weeklyFacts = facts({
+    slots: [bench("BN", 1)],
+    constraints: constraints(1),
+    roster: [rostered("p1", "Chiefs", "BN")],
+    timing: {
+      rule: "weekly_lock",
+      timeZone: "America/New_York",
+      currentDate: "2026-12-05",
+      periodStart: "2026-12-01",
+      currentPeriod: 13,
+    },
+    today: "2026-12-05",
+  });
+
+  const thisWeek = evaluate({
+    facts: weeklyFacts,
+    moves: [move("drop-now", { kind: "drop", drops: [player("p1", "Chiefs")] })],
+  });
+  assert.strictEqual(thisWeek.moves[0]?.effectiveDate, "2026-12-01");
+  assert.strictEqual(thisWeek.moves[0]?.scoringWeek, 13);
+
+  const nextWeek = evaluate({
+    facts: weeklyFacts,
+    moves: [
+      move("drop-next", {
+        kind: "drop",
+        drops: [player("p1", "Chiefs")],
+        runDay: "2026-12-09",
+        decision: "saved",
+      }),
+    ],
+  });
+  assert.strictEqual(nextWeek.moves[0]?.effectiveDate, "2026-12-08");
+  assert.strictEqual(nextWeek.moves[0]?.scoringWeek, 14);
+});
+
 it("orders a reserve add after the activate that frees its place", () => {
   const evaluation = evaluate({
     facts: facts({

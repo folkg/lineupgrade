@@ -116,6 +116,7 @@ export const TransactionPlanFactsLive = Layer.effect(
           rule: league.rosterChange?.rule,
           currentDate: league.currentDate,
           periodStart,
+          currentPeriod: league.periodWindow?.current,
           timeZone: context.provider.capabilities.fantasyDay.timeZone,
         },
         slotWrites: slotWritesOf(league),

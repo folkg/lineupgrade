@@ -196,6 +196,14 @@ test("discards a move today and keeps it out of earlier", async ({ page, service
 
   await page.getByRole("button", { name: /Discard: Drop Riverside Receiver/u }).click();
   await expect(page.getByText("Discarded 1 move.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Discarded", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Today" })
+      .getByText("Drop Riverside Receiver", { exact: true }),
+  ).toBeVisible();
+
+  await page.reload({ waitUntil: "networkidle" });
   await expect(
     page
       .getByRole("region", { name: "Today" })

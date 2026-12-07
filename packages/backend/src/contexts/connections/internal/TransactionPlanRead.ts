@@ -134,6 +134,7 @@ export function moveReadView(input: {
     ...content,
     runDay: evaluated.runDay,
     ...(evaluated.effectiveDate === undefined ? {} : { effectiveDate: evaluated.effectiveDate }),
+    ...(evaluated.scoringWeek === undefined ? {} : { scoringWeek: evaluated.scoringWeek }),
     ...(evaluated.sendsAt === undefined ? {} : { sendsAt: evaluated.sendsAt }),
     ...(evaluated.placement === undefined ? {} : { placement: placementView(evaluated.placement) }),
     validation: validationView(evaluated.validation),

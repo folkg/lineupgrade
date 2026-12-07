@@ -330,6 +330,7 @@ type CompletedCardSnapshot = {
   readonly today: boolean;
   readonly card: GroupCard;
   readonly ranCount?: number | undefined;
+  readonly outcome?: "ran" | "discarded" | undefined;
 };
 
 const liveCardSnapshots = new Map<string, CompletedCardSnapshot>();
@@ -560,15 +561,19 @@ const TransactionsPageBase = Html.component({
       RunSucceeded: ({ key, count }) => {
         const snapshot = completedCardSnapshots.get(key);
         if (snapshot !== undefined) {
-          completedCardSnapshots.set(key, { ...snapshot, ranCount: count });
+          completedCardSnapshots.set(key, { ...snapshot, outcome: "ran", ranCount: count });
         }
         return $.evolve({
           busyKeys: removeKey($.model.busyKeys, key),
           completedKeys: addKey($.model.completedKeys, key),
         });
       },
-      DiscardMove: ({ key, team, move }) =>
-        $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
+      DiscardMove: ({ key, team, move }) => {
+        const live = liveCardSnapshots.get(key);
+        if (live !== undefined) {
+          completedCardSnapshots.set(key, { ...live, outcome: "discarded", ranCount: 1 });
+        }
+        return $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
           DiscardTransactionMoveCommand.make({ team, move }).pipe(
             Command.match({
               onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count: 1 }),
@@ -582,9 +587,14 @@ const TransactionsPageBase = Html.component({
               },
             }),
           ),
-        ),
-      DiscardGroup: ({ key, team, move, count }) =>
-        $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
+        );
+      },
+      DiscardGroup: ({ key, team, move, count }) => {
+        const live = liveCardSnapshots.get(key);
+        if (live !== undefined) {
+          completedCardSnapshots.set(key, { ...live, outcome: "discarded", ranCount: count });
+        }
+        return $.evolve({ busyKeys: addKey($.model.busyKeys, key), feedback: undefined }).run(
           DiscardTransactionGroupCommand.make({ team, move }).pipe(
             Command.match({
               onSuccess: () => TransactionsPageMessage.DiscardSucceeded({ key, count }),
@@ -598,16 +608,19 @@ const TransactionsPageBase = Html.component({
               },
             }),
           ),
-        ),
-      DiscardSucceeded: ({ key, count }) =>
-        $.evolve({
+        );
+      },
+      DiscardSucceeded: ({ key, count }) => {
+        const snapshot = completedCardSnapshots.get(key);
+        if (snapshot !== undefined) {
+          completedCardSnapshots.set(key, { ...snapshot, outcome: "discarded", ranCount: count });
+        }
+        return $.evolve({
           busyKeys: removeKey($.model.busyKeys, key),
-          feedback: {
-            type: "success",
-            message: `Discarded ${moveCount(count)}.`,
-            needsSignIn: false,
-          },
-        }),
+          completedKeys: addKey($.model.completedKeys, key),
+          schedulingKey: $.model.schedulingKey === key ? undefined : $.model.schedulingKey,
+        });
+      },
       StartSchedule: ({ key, defaultDate }) =>
         $.evolve({
           schedulingKey: key,
@@ -1022,11 +1035,19 @@ const TransactionsPageBase = Html.component({
                                           const completedSnapshot = isCompleted
                                             ? completedCardSnapshots.get(card.key)
                                             : undefined;
+                                          const completedOutcome =
+                                            completedSnapshot?.outcome ?? "ran";
                                           const status = isCompleted
-                                            ? { tone: "neutral" as const, label: "Ran" }
+                                            ? {
+                                                tone: "neutral" as const,
+                                                label:
+                                                  completedOutcome === "discarded"
+                                                    ? "Discarded"
+                                                    : "Ran",
+                                              }
                                             : cardStatusLabel(card);
                                           const nextAction = isCompleted
-                                            ? `Ran ${moveCount(completedSnapshot?.ranCount ?? members.length)}.`
+                                            ? `${completedOutcome === "discarded" ? "Discarded" : "Ran"} ${moveCount(completedSnapshot?.ranCount ?? members.length)}.`
                                             : cardNextActionLine(card);
                                           const leadSummary = moveSummary(card.lead);
                                           const isBusy = model.busyKeys.includes(card.key);
@@ -1314,13 +1335,19 @@ const TransactionsPageBase = Html.component({
                                                             )
                                                           : undefined,
                                                       primary: isCompleted
-                                                        ? Button(h, {
-                                                            completed: true,
-                                                            children: "Run now",
-                                                          }).attr(
-                                                            "aria-label",
-                                                            `Ran: ${leadSummary}`,
-                                                          )
+                                                        ? completedOutcome === "discarded"
+                                                          ? Button(h, {
+                                                              disabled: true,
+                                                              hidden: true,
+                                                              children: "Run now",
+                                                            })
+                                                          : Button(h, {
+                                                              completed: true,
+                                                              children: "Run now",
+                                                            }).attr(
+                                                              "aria-label",
+                                                              `Ran: ${leadSummary}`,
+                                                            )
                                                         : canRun
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",

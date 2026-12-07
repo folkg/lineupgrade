@@ -1805,6 +1805,7 @@ function moveEvaluation(
 ): TransactionPlanMoveEvaluation {
   const runDay = runDayOf(step.move, facts.today);
   const effectiveDate = effectiveDateFor(step.move, runDay, facts.timing);
+  const scoringWeek = scoringWeekFor(effectiveDate, facts.timing);
   const sendsAt =
     runDay > facts.today && facts.timing.timeZone !== undefined
       ? firstCheckOnDay(runDay, facts.timing.timeZone)
@@ -1817,6 +1818,7 @@ function moveEvaluation(
     placement: step.placement,
     runDay,
     effectiveDate,
+    ...(scoringWeek === undefined ? {} : { scoringWeek }),
     ...(sendsAt === undefined ? {} : { sendsAt }),
     dueToday: runDay === facts.today && isDueDecision(step.move.decision),
     runPosition,
@@ -1964,6 +1966,26 @@ function lockedPeriodDate(
   return DateTime.formatIsoDate(
     DateTime.add(start, { days: Math.max(0, Math.floor(days / 7) * 7) }),
   );
+}
+
+function scoringWeekFor(
+  effectiveDate: StoredMoveDate | undefined,
+  timing: TransactionPlanTiming,
+): number | undefined {
+  if (
+    timing.rule !== "weekly_lock" ||
+    timing.currentPeriod === undefined ||
+    timing.periodStart === undefined ||
+    effectiveDate === undefined
+  ) {
+    return undefined;
+  }
+  const start = DateTime.makeUnsafe(`${timing.periodStart}T00:00:00.000Z`);
+  const effective = DateTime.makeUnsafe(`${effectiveDate}T00:00:00.000Z`);
+  const weeks = Math.round(
+    (DateTime.toEpochMillis(effective) - DateTime.toEpochMillis(start)) / (7 * 86_400_000),
+  );
+  return Math.max(1, timing.currentPeriod + Math.max(0, weeks));
 }
 
 function nextDate(date: StoredMoveDate): StoredMoveDate {
@@ -2432,6 +2454,7 @@ export type TransactionPlanTiming = {
   readonly rule: "same_day" | "next_day" | "weekly_lock" | undefined;
   readonly currentDate: StoredMoveDate | undefined;
   readonly periodStart: StoredMoveDate | undefined;
+  readonly currentPeriod?: number | undefined;
   readonly timeZone?: string;
 };
 
@@ -2521,6 +2544,7 @@ export type TransactionPlanMoveEvaluation = {
   readonly placement: StoredMovePlacement | undefined;
   readonly runDay: StoredMoveDate;
   readonly effectiveDate: StoredMoveDate | undefined;
+  readonly scoringWeek?: number | undefined;
   readonly sendsAt?: DateTime.Utc;
   readonly dueToday: boolean;
   readonly runPosition: number | undefined;

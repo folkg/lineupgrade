@@ -523,6 +523,7 @@ function moveView(
     decision: planDecision(move, today),
     runDay: entry?.runDay ?? move.runDay,
     effectiveDate: entry?.effectiveDate ?? move.effectiveDate,
+    ...(entry?.scoringWeek === undefined ? {} : { scoringWeek: entry.scoringWeek }),
     sendsAt: entry?.sendsAt,
     dueToday: entry?.dueToday ?? false,
     phase: move.phase,

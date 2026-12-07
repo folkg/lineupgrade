@@ -413,6 +413,7 @@ export const TransactionMoveRead = Schema.Struct({
       description: "Day applied, or week start.",
     }),
   ),
+  scoringWeek: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
   sendsAt: Schema.optional(Schema.DateTimeUtc).pipe(
     Schema.annotate({
       description: "The check that sends a future move.",
@@ -902,6 +903,7 @@ export type TransactionPlanMoveView = {
   readonly decision: TransactionPlanDecision;
   readonly runDay: StoredMoveDate | undefined;
   readonly effectiveDate: StoredMoveDate | undefined;
+  readonly scoringWeek?: number | undefined;
   readonly sendsAt: DateTime.Utc | undefined;
   readonly dueToday: boolean;
   readonly phase: TransactionMovePhase | undefined;
