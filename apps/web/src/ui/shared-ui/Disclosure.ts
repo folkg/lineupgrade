@@ -5,7 +5,8 @@ import { cx } from "#ui/shared-ui/cx.ts";
 import { ChevronRightIcon } from "#ui/shared-ui/icons.ts";
 
 const disclosureSummaryClass = cx(
-  "flex cursor-pointer list-none items-start gap-2 text-body-strong text-ink",
+  "inline-flex w-fit cursor-pointer list-none items-start gap-2 text-body-strong text-ink",
+  "[[data-settled=true]_&]:text-ink-soft",
   "underline decoration-2 underline-offset-4",
   "[&::-webkit-details-marker]:hidden",
   "focus-visible:outline-none focus-visible:shadow-focus",

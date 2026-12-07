@@ -50,7 +50,7 @@ function makeCard(move: TransactionMoveView): GroupCard {
 }
 
 describe("transactionHelpers stale validation state", () => {
-  it("marks a stale undecided card as blocked, changes badge to Needs attention, and extracts the unlock date", () => {
+  it("marks a stale undecided card as blocked, changes badge to Needs attention, and extracts the retry date", () => {
     const card = makeCard(
       makeMove({
         status: "open_undecided",
@@ -139,5 +139,15 @@ describe("transactionHelpers stale validation state", () => {
 
     expect(line).not.toContain("..");
     expect(line.endsWith(".")).toBe(true);
+  });
+
+  it("extracts retry date from extra live feedback messages as well as validation reasons", () => {
+    const card = makeCard(makeMove({ status: "open_saved", runDay: "2026-12-09" }));
+
+    expect(
+      cardSuggestedScheduleDate(card, "2026-12-09", [
+        "Chiefs has already played or is locked this week, so this move cannot drop them. Try again on 2026-12-08, or choose another player.",
+      ]),
+    ).toBe("2026-12-08");
   });
 });

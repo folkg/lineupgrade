@@ -17,9 +17,9 @@ import {
   cardIsScheduled,
   cardMembers,
   cardNextActionLine,
+  cardRetryDate,
   cardStatusLabel,
   cardSuggestedScheduleDate,
-  cardUnlockDate,
   dayTeamCards,
   describeTransactionQueryError,
   earlierTeamLine,
@@ -1032,9 +1032,6 @@ const TransactionsPageBase = Html.component({
                                           const isBusy = model.busyKeys.includes(card.key);
                                           const isBlockedByValidation =
                                             !isCompleted && cardIsBlockedByValidation(card);
-                                          const unlockDate = isBlockedByValidation
-                                            ? cardUnlockDate(card)
-                                            : undefined;
                                           const canRun = members.some(
                                             (m) => m.status === "open_undecided",
                                           );
@@ -1074,6 +1071,9 @@ const TransactionsPageBase = Html.component({
                                             attentionDetails.includes(rawCardFeedback.message)
                                               ? undefined
                                               : rawCardFeedback;
+                                          const retryDate = isCompleted
+                                            ? undefined
+                                            : cardRetryDate(card, [cardFeedback?.message]);
                                           const canReschedule =
                                             isScheduled || canRetry || canDiscardAttention;
                                           const hasCardActions =
@@ -1264,17 +1264,18 @@ const TransactionsPageBase = Html.component({
                                                                     cardSuggestedScheduleDate(
                                                                       card,
                                                                       nextCalendarDay(day.day),
+                                                                      [cardFeedback?.message],
                                                                     ),
                                                                 },
                                                               ),
                                                             children:
-                                                              unlockDate !== undefined
-                                                                ? `Schedule for ${formatCalendarDate(unlockDate)}`
+                                                              retryDate !== undefined
+                                                                ? `Schedule for ${formatCalendarDate(retryDate)}`
                                                                 : "Schedule",
                                                           }).attr(
                                                             "aria-label",
-                                                            unlockDate !== undefined
-                                                              ? `Schedule for ${formatCalendarDate(unlockDate)}: ${leadSummary}`
+                                                            retryDate !== undefined
+                                                              ? `Schedule for ${formatCalendarDate(retryDate)}: ${leadSummary}`
                                                               : `Schedule instead: ${leadSummary}`,
                                                           )
                                                         : canReschedule
@@ -1297,17 +1298,18 @@ const TransactionsPageBase = Html.component({
                                                                           : nextCalendarDay(
                                                                               day.day,
                                                                             ),
+                                                                        [cardFeedback?.message],
                                                                       ),
                                                                   },
                                                                 ),
                                                               children:
-                                                                unlockDate !== undefined
-                                                                  ? `Reschedule for ${formatCalendarDate(unlockDate)}`
+                                                                retryDate !== undefined
+                                                                  ? `Reschedule for ${formatCalendarDate(retryDate)}`
                                                                   : "Reschedule",
                                                             }).attr(
                                                               "aria-label",
-                                                              unlockDate !== undefined
-                                                                ? `Reschedule for ${formatCalendarDate(unlockDate)}: ${leadSummary}`
+                                                              retryDate !== undefined
+                                                                ? `Reschedule for ${formatCalendarDate(retryDate)}: ${leadSummary}`
                                                                 : `Reschedule: ${leadSummary}`,
                                                             )
                                                           : undefined,
