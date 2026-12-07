@@ -348,17 +348,6 @@ function groupRefusal(input: {
     return collision;
   }
 
-  const ungroupedFunding = ungroupedFundedMoveRefusal({
-    team: input.team,
-    proposal: input.proposal,
-    accepted: input.accepted,
-    remaining: input.remaining,
-    full: input.full,
-  });
-  if (ungroupedFunding !== undefined) {
-    return ungroupedFunding;
-  }
-
   return standaloneStashRefusal({
     team: input.team,
     proposal: input.proposal,
@@ -367,48 +356,6 @@ function groupRefusal(input: {
     facts: input.facts,
     fullMoves,
   });
-}
-
-function ungroupedFundedMoveRefusal(input: {
-  readonly team: TeamId;
-  readonly proposal: DraftGroup;
-  readonly accepted: ReadonlyArray<TransactionPlanMove>;
-  readonly remaining: ReadonlyArray<DraftGroup>;
-  readonly full: TransactionPlanEvaluation;
-}): TransactionPlanRefusal | undefined {
-  const allOpen = new Map<TransactionMoveId, TransactionPlanMove>(
-    EffectArray.map(
-      [...input.accepted, ...EffectArray.flatMap(input.remaining, (group) => group.moves)],
-      (move) => [move.id, move] as const,
-    ),
-  );
-  const stepsByMove = new Map(
-    EffectArray.map(input.full.order.steps, (step) => [step.move, step] as const),
-  );
-  for (const move of input.proposal.moves) {
-    const fundedBy = stepsByMove.get(move.id)?.fundedBy;
-    if (fundedBy === undefined) {
-      continue;
-    }
-    const funder = allOpen.get(fundedBy);
-    if (funder === undefined) {
-      continue;
-    }
-    if (move.group !== undefined && funder.group === move.group) {
-      continue;
-    }
-    if (funder.group !== undefined && funder.group === `roster-fixes:${move.id}`) {
-      continue;
-    }
-    return {
-      code: "roster_full",
-      team: input.team,
-      detail: `${describeTransactionPlanMove(move)} needs a roster place freed by ${describeTransactionPlanMove(funder)}, but they are not linked. Attach the drop to this move (\`drops\`), or put both moves in the same \`group\`.`,
-      ...(input.proposal.label === undefined ? {} : { group: input.proposal.label }),
-      moves: input.proposal.indexes,
-    };
-  }
-  return undefined;
 }
 
 function standaloneStashRefusal(input: {

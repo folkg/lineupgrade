@@ -1429,10 +1429,10 @@ function applyAllocation(
     }
     if (allocation.uncovered.has(entry.move.id) && !input.blocked.has(entry.move.id)) {
       input.blocked.set(entry.move.id, {
-        code: "order_conflict",
+        code: list === undefined ? "roster_full" : "reserve_unavailable",
         detail:
           list === undefined
-            ? `${moveLabel(entry.move)} needs a roster place, and the team has none free.`
+            ? `${moveLabel(entry.move)} needs a roster place, and the team has none free. Attach a drop to this move, or group it with a move that frees a place.`
             : `${moveLabel(entry.move)} needs a place on the ${list} reserve list, and the team has none free.`,
       });
     }
@@ -1443,6 +1443,19 @@ type PlaceAllocation = {
   readonly funding: ReadonlyMap<TransactionMoveId, ReadonlyArray<TransactionMoveId>>;
   readonly uncovered: ReadonlySet<TransactionMoveId>;
 };
+
+function canFundMove(funder: TransactionPlanMove, consumer: TransactionPlanMove): boolean {
+  if (funder.result === "executed") {
+    return true;
+  }
+  if (consumer.group !== undefined && funder.group === consumer.group) {
+    return true;
+  }
+  if (funder.group !== undefined && funder.group === `roster-fixes:${consumer.id}`) {
+    return true;
+  }
+  return false;
+}
 
 function allocatePlaces(input: {
   readonly moves: ReadonlyArray<TransactionPlanMove>;
@@ -1458,7 +1471,7 @@ function allocatePlaces(input: {
   const freeing = EffectArray.flatMap(input.moves, (move) => {
     const change = requireValue(input.changes.get(move.id), "A plan move has no place change");
     const count = Math.max(0, change.frees - change.consumes);
-    return count === 0 ? [] : [{ id: move.id, remaining: count }];
+    return count === 0 ? [] : [{ move, remaining: count }];
   });
   for (const entry of freeing) {
     if (deficit === 0) {
@@ -1484,13 +1497,13 @@ function allocatePlaces(input: {
       if (needed === 0) {
         break;
       }
-      if (entry.id === move.id || entry.remaining === 0) {
+      if (entry.move.id === move.id || entry.remaining === 0 || !canFundMove(entry.move, move)) {
         continue;
       }
       const taken = Math.min(entry.remaining, needed);
       entry.remaining -= taken;
       needed -= taken;
-      takenFrom.push(entry.id);
+      takenFrom.push(entry.move.id);
     }
     if (takenFrom.length > 0) {
       funding.set(move.id, takenFrom);

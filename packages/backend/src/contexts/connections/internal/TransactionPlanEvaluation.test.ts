@@ -383,8 +383,16 @@ it("orders an add after the drop that funds it", () => {
       pool: [freeAgent("fa1", "Free Agent", ["WR"])],
     }),
     moves: [
-      move("add-free-agent", { kind: "free_agent_add", adds: [player("fa1", "Free Agent")] }),
-      move("drop-bench-two", { kind: "drop", drops: [player("b2", "Bench Two")] }),
+      move("add-free-agent", {
+        kind: "free_agent_add",
+        group: "g1",
+        adds: [player("fa1", "Free Agent")],
+      }),
+      move("drop-bench-two", {
+        kind: "drop",
+        group: "g1",
+        drops: [player("b2", "Bench Two")],
+      }),
     ],
   });
 
@@ -405,6 +413,39 @@ it("orders an add after the drop that funds it", () => {
   assert.strictEqual(evaluation.moves[0]?.runPosition, 1);
 });
 
+it("marks an ungrouped add stale (roster_full) instead of pairing it with an unrelated ungrouped drop", () => {
+  const evaluation = evaluate({
+    facts: facts({
+      slots: [starting("RB", ["RB"]), bench("BN", 2)],
+      constraints: constraints(3),
+      roster: [
+        rostered("r1", "Starting Runner", "RB", ["RB"]),
+        rostered("b1", "Bench One", "BN", ["WR"]),
+        rostered("b2", "Bench Two", "BN", ["WR"]),
+      ],
+      pool: [freeAgent("fa1", "Sam Malinski", ["WR"])],
+    }),
+    moves: [
+      move("add-sam", { kind: "free_agent_add", adds: [player("fa1", "Sam Malinski")] }),
+      move("drop-unrelated", { kind: "drop", drops: [player("b2", "Bench Two")] }),
+    ],
+  });
+
+  const addEntry = evaluation.moves[0];
+  const dropEntry = evaluation.moves[1];
+  assert.strictEqual(addEntry?.validation.status, "stale");
+  assert.strictEqual(addEntry?.validation.reasons[0]?.code, "roster_full");
+  assert.notInclude(addEntry?.validation.reasons[0]?.detail ?? "", "Bench Two");
+  assert.strictEqual(addEntry?.runPosition, undefined);
+  assert.deepStrictEqual(addEntry?.dependsOn, []);
+  assert.strictEqual(dropEntry?.validation.status, "current");
+  assert.strictEqual(dropEntry?.runPosition, 0);
+  assert.deepStrictEqual(
+    EffectArray.map(evaluation.order.steps, (step) => [step.move, step.fundedBy]),
+    [[moveId("drop-unrelated"), undefined]],
+  );
+});
+
 it("orders a reserve add after the activate that frees its place", () => {
   const evaluation = evaluate({
     facts: facts({
@@ -419,11 +460,13 @@ it("orders a reserve add after the activate that frees its place", () => {
     moves: [
       move("add-reserve", {
         kind: "free_agent_add",
+        group: "g1",
         adds: [player("fa2", "Second Free Agent")],
         intent: { kind: "add", to: "reserve" },
       }),
       move("activate-runner", {
         kind: "activate",
+        group: "g1",
         intent: { kind: "activate", player: player("r1", "Reserve Runner") },
       }),
     ],
@@ -887,8 +930,8 @@ it("lets a later add use a place an earlier move frees", () => {
       pool: [freeAgent("b1", "Runner B", ["RB"])],
     }),
     moves: [
-      move("add-b", { kind: "free_agent_add", adds: [player("b1", "Runner B")] }),
-      move("drop-x", { kind: "drop", drops: [player("x1", "Bench X")] }),
+      move("add-b", { kind: "free_agent_add", group: "g1", adds: [player("b1", "Runner B")] }),
+      move("drop-x", { kind: "drop", group: "g1", drops: [player("x1", "Bench X")] }),
     ],
   });
 
@@ -1239,6 +1282,7 @@ it("projects the same places for a group whether its legs are open or already su
   const group = (dropped: boolean): ReadonlyArray<Omit<TransactionPlanMove, "position">> => [
     move("drop-a1", {
       kind: "drop",
+      group: "g1",
       drops: [player("a1", "Anton Frondell")],
       decision: "confirmed",
       runDay: "2026-11-14",
@@ -1247,6 +1291,7 @@ it("projects the same places for a group whether its legs are open or already su
     }),
     move("activate-n1", {
       kind: "activate",
+      group: "g1",
       drops: [],
       intent: { kind: "activate", player: player("n1", "Jake Neighbours") },
       decision: "confirmed",
@@ -1635,9 +1680,14 @@ it("frees an active place for a later add when a stash moves a player to a reser
       pool: [freeAgent("fa1", "Free Agent", ["WR"])],
     }),
     moves: [
-      move("add-free-agent", { kind: "free_agent_add", adds: [player("fa1", "Free Agent")] }),
+      move("add-free-agent", {
+        kind: "free_agent_add",
+        group: "g1",
+        adds: [player("fa1", "Free Agent")],
+      }),
       move("stash-runner", {
         kind: "stash",
+        group: "g1",
         intent: { kind: "stash", player: player("a1", "Runner A") },
       }),
     ],
@@ -1778,9 +1828,14 @@ it("blocks the add a failed drop funds and still validates an independent move",
       pool: [freeAgent("fa1", "Free Agent", ["WR"])],
     }),
     moves: [
-      move("add-free-agent", { kind: "free_agent_add", adds: [player("fa1", "Free Agent")] }),
+      move("add-free-agent", {
+        kind: "free_agent_add",
+        group: "g1",
+        adds: [player("fa1", "Free Agent")],
+      }),
       move("drop-x", {
         kind: "drop",
+        group: "g1",
         drops: [player("x1", "Bench X")],
         result: "failed",
       }),
@@ -1841,6 +1896,7 @@ it("projects a saved chain through a swap, a stash, and an add", () => {
     moves: [
       move("swap", {
         kind: "free_agent_add",
+        group: "g1",
         adds: [player("fa1", "Free Agent One")],
         drops: [player("a1", "Runner A")],
         decision: "saved",
@@ -1848,12 +1904,14 @@ it("projects a saved chain through a swap, a stash, and an add", () => {
       }),
       move("stash", {
         kind: "stash",
+        group: "g1",
         intent: { kind: "stash", player: player("fa1", "Free Agent One") },
         decision: "saved",
         runDay: "2026-11-12",
       }),
       move("add", {
         kind: "free_agent_add",
+        group: "g1",
         adds: [player("fa2", "Free Agent Two")],
         decision: "saved",
         runDay: "2026-11-12",
@@ -1909,12 +1967,14 @@ it("projects a saved chain of a stash and an add", () => {
     moves: [
       move("add-free-agent", {
         kind: "free_agent_add",
+        group: "g1",
         adds: [player("fa1", "Free Agent")],
         decision: "saved",
         runDay: "2026-11-12",
       }),
       move("stash-runner", {
         kind: "stash",
+        group: "g1",
         intent: { kind: "stash", player: player("a1", "Runner A") },
         decision: "saved",
         runDay: "2026-11-12",

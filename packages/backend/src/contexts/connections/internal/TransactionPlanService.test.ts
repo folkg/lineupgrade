@@ -266,8 +266,10 @@ it.effect("refuses an ungrouped add funded by an ungrouped drop on a full roster
       EffectArray.map(result.refused, ({ code, moves }) => [code, moves]),
       [["roster_full", [0]]],
     );
-    assert.include(result.refused[0]?.detail ?? "", "Attach the drop to this move");
-    assert.include(result.refused[0]?.detail ?? "", "same `group`");
+    assert.include(
+      result.refused[0]?.detail ?? "",
+      "Attach a drop to this move, or group it with a move that frees a place.",
+    );
   }).pipe(
     Effect.provide(
       serviceLayer([
@@ -6056,7 +6058,10 @@ it.effect(
         ]),
         [["roster_full", team, [0]]],
       );
-      assert.include(second.refused[0]?.detail ?? "", "not linked");
+      assert.include(
+        second.refused[0]?.detail ?? "",
+        "Attach a drop to this move, or group it with a move that frees a place.",
+      );
       assert.strictEqual(second.plan.moves.length, 1);
     }).pipe(
       Effect.provide(
