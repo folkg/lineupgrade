@@ -1,5 +1,7 @@
 import { providerSessionRefusal } from "@lineupgrade/backend/connections/Connection";
+import { FantasyQueries } from "@lineupgrade/backend/connections/FantasyQueries";
 import { TeamId } from "@lineupgrade/backend/connections/FantasyTeam";
+import { GamesLedgerResult } from "@lineupgrade/backend/connections/QueryResults";
 import { fantasyQueryScopes } from "@lineupgrade/backend/connections/QueryScopes";
 import { PlayerRef } from "@lineupgrade/backend/connections/QueryValues";
 import {
@@ -124,7 +126,110 @@ const DiscardedTransactionPlan = Schema.Struct({
   reason: Schema.optional(Schema.NonEmptyString),
 });
 
+const EvaluateTransactionMove = Schema.Struct({
+  group: Schema.optional(Schema.NonEmptyString),
+  kind: Schema.Literals(["free_agent_add", "waiver_claim", "drop", "stash", "activate"]),
+  adds: Schema.Array(PlayerRef).pipe(
+    Schema.check(Schema.isMaxLength(1)),
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  drops: Schema.Array(PlayerRef).pipe(
+    Schema.check(Schema.isMaxLength(1)),
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  player: Schema.optional(PlayerRef),
+  bid: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  window: Schema.optional(Schema.NullOr(StoredMoveDate)),
+});
+
+const EvaluateTransactionsInput = Schema.Struct({
+  team: TeamId,
+  moves: Schema.Array(EvaluateTransactionMove).pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+  ),
+  runDay: Schema.optional(StoredMoveDate),
+  days: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 14 }))),
+});
+
+const EvaluatedTransactionsResult = Schema.Struct({
+  team: TeamId,
+  timing: Schema.Struct({
+    rule: Schema.optional(Schema.Literals(["same_day", "next_day", "weekly_lock"])),
+    today: StoredMoveDate,
+    currentPeriod: Schema.optional(Schema.Int),
+    periodStart: Schema.optional(StoredMoveDate),
+  }),
+  moves: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals([
+        "free_agent_add",
+        "waiver_claim",
+        "drop",
+        "trade",
+        "activate",
+        "stash",
+        "slot_move",
+      ]),
+      group: Schema.optional(Schema.String),
+      runDay: StoredMoveDate,
+      effectiveDate: Schema.optional(StoredMoveDate),
+      scoringWeek: Schema.optional(Schema.Int),
+      sendsAt: Schema.optional(Schema.DateTimeUtc),
+      adds: Schema.Array(Schema.Struct({ name: Schema.optional(Schema.String) })),
+      drops: Schema.Array(Schema.Struct({ name: Schema.optional(Schema.String) })),
+      placement: Schema.optional(
+        Schema.Struct({
+          playerName: Schema.optional(Schema.String),
+          fromSlot: Schema.optional(Schema.String),
+          toSlot: Schema.String,
+          detail: Schema.String,
+        }),
+      ),
+      validation: Schema.Struct({
+        status: Schema.Literals(["current", "stale", "illegal", "unchecked"]),
+        reasons: Schema.Array(Schema.Struct({ code: Schema.String, detail: Schema.String })),
+      }),
+    }),
+  ),
+  refused: Schema.Array(PlanRefusal),
+  legality: Schema.Struct({
+    places: Schema.Struct({ used: Schema.Int, maximum: Schema.Int, free: Schema.Int }),
+    reserve: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        occupied: Schema.Int,
+        capacity: Schema.Int,
+        free: Schema.Int,
+      }),
+    ),
+    illegal: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        slot: Schema.String,
+        fact: Schema.String,
+        cure: Schema.String,
+      }),
+    ),
+  }),
+  gamesLedger: GamesLedgerResult,
+});
+
 export const proposalTools = Toolkit.make(
+  Tool.make("evaluate_transactions", {
+    description:
+      "Dry-run hypothetical moves (saves nothing): returns effectiveDate, scoringWeek, post-move roster legality, refusals, and a per-day games ledger (games kept/lost and starting-slot fit).",
+    parameters: EvaluateTransactionsInput,
+    success: Schema.toCodecJson(EvaluatedTransactionsResult),
+    failure: ToolFailure,
+    dependencies: [TransactionPlanService, FantasyQueries],
+    toModelOutput: () => [],
+  })
+    .annotate(RequiredScope, fantasyQueryScopes.read)
+    .annotate(Tool.Title, "Evaluate hypothetical transactions")
+    .annotate(Tool.Readonly, true)
+    .annotate(Tool.Destructive, false)
+    .annotate(Tool.Idempotent, true)
+    .annotate(Tool.OpenWorld, false),
   Tool.make("propose_transactions", {
     description:
       "Add or amend a team's queue: add, claim, drop, stash, or activate. Stash/activate name `player`; the server chooses the place. Name no slot. `window` is the send day, not the effective date. A saved move waits in Today for the owner to confirm it; no tool confirms a move. `fallbacks` are tried if the league does not award it. Cross-league refs are refused (`reference_invalid`).",
@@ -207,6 +312,79 @@ const transactionProposer = { kind: "agent", reference: "mcp", surface: "mcp" } 
 export const proposalToolHandlers: Layer.Layer<
   Tool.HandlersFor<Toolkit.Tools<typeof proposalTools>>
 > = proposalTools.toLayer({
+  evaluate_transactions: (input) =>
+    Effect.gen(function* () {
+      const agent = yield* requireMcpAgent;
+      const service = yield* TransactionPlanService;
+      const queries = yield* FantasyQueries;
+      const evaluated = yield* mapPlanFailure(
+        service.evaluateRefs(agent.userId, {
+          team: input.team,
+          ...(input.runDay === undefined ? {} : { runDay: input.runDay }),
+          moves: EffectArray.map(input.moves, (move) => ({
+            ...(move.group === undefined ? {} : { group: move.group }),
+            kind: move.kind,
+            adds: move.adds,
+            drops: move.drops,
+            ...(move.player === undefined ? {} : { player: move.player }),
+            ...(move.bid === undefined || move.bid === null ? {} : { bid: move.bid }),
+            reason: "Dry-run evaluation",
+            ...(move.window === undefined || move.window === null ? {} : { runDay: move.window }),
+          })),
+        }),
+      );
+      const gamesLedger = yield* queries
+        .evaluateGamesLedger(agent.userId, {
+          team: input.team,
+          start: input.runDay ?? evaluated.timing.today,
+          ...(input.days === undefined ? {} : { days: input.days }),
+          moves: evaluated.moves,
+        })
+        .pipe(
+          Effect.orElseSucceed(() => ({
+            status: "unavailable" as const,
+            detail: "The schedule could not be read for this window.",
+          })),
+        );
+      return {
+        team: evaluated.team,
+        timing: evaluated.timing,
+        moves: EffectArray.map(evaluated.moves, (move) => ({
+          kind: move.kind,
+          ...(move.group === undefined ? {} : { group: move.group }),
+          runDay: move.runDay,
+          ...(move.effectiveDate === undefined ? {} : { effectiveDate: move.effectiveDate }),
+          ...(move.scoringWeek === undefined ? {} : { scoringWeek: move.scoringWeek }),
+          ...(move.sendsAt === undefined ? {} : { sendsAt: move.sendsAt }),
+          adds: EffectArray.map(move.adds, (p) => (p.name === undefined ? {} : { name: p.name })),
+          drops: EffectArray.map(move.drops, (p) => (p.name === undefined ? {} : { name: p.name })),
+          ...(move.placement === undefined
+            ? {}
+            : {
+                placement: {
+                  ...(move.placement.playerName === undefined
+                    ? {}
+                    : { playerName: move.placement.playerName }),
+                  ...(move.placement.fromSlot === undefined
+                    ? {}
+                    : { fromSlot: move.placement.fromSlot }),
+                  toSlot: move.placement.toSlot,
+                  detail: move.placement.detail,
+                },
+              }),
+          validation: {
+            status: move.validation.status,
+            reasons: EffectArray.map(move.validation.reasons, ({ code, detail }) => ({
+              code,
+              detail,
+            })),
+          },
+        })),
+        refused: evaluated.refused,
+        legality: evaluated.legality,
+        gamesLedger,
+      };
+    }),
   propose_transactions: (input) =>
     Effect.gen(function* () {
       const agent = yield* requireMcpAgent;

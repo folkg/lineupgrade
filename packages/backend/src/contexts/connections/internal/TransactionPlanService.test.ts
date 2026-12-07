@@ -6156,3 +6156,56 @@ it.effect("refuses amending a move to change its group instead of silently dropp
     assert.include(amended.refused[0]?.detail ?? "", "Cannot change a move's group");
   }).pipe(Effect.provide(serviceLayer([league([rostered("a1", "Roster One", "BN", ["RB"])], [])]))),
 );
+
+it.effect("evaluates hypothetical moves dry-run without saving anything to the database", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    const tokens = yield* QueryTokens;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const [dropRef, addRef] = yield* tokens.sealPlayerRefs({
+      userId: owner,
+      leagueKey: `league-${team}`,
+      playerKeys: ["a1", "fa1"],
+    });
+    if (dropRef === undefined || addRef === undefined) {
+      throw new Error("Expected sealed refs");
+    }
+
+    const evaluated = yield* service.evaluateRefs(owner, {
+      team,
+      runDay: "2026-11-16",
+      moves: [
+        {
+          kind: "free_agent_add",
+          adds: [addRef],
+          drops: [dropRef],
+          reason: "Dry-run swap",
+        },
+      ],
+    });
+
+    assert.deepStrictEqual(evaluated.refused, []);
+    assert.strictEqual(evaluated.moves.length, 1);
+    assert.strictEqual(evaluated.moves[0]?.runDay, "2026-11-16");
+    assert.strictEqual(evaluated.moves[0]?.effectiveDate, "2026-11-16");
+    assert.strictEqual(evaluated.moves[0]?.validation.status, "current");
+    assert.strictEqual(evaluated.legality.places.used, 1);
+    assert.strictEqual(evaluated.legality.places.free, 0);
+
+    const storedMoves = yield* database.select().from(transactionMoves);
+    assert.deepStrictEqual(storedMoves, []);
+  }).pipe(
+    Effect.provide(
+      serviceLayer([
+        league(
+          [rostered("a1", "Roster One", "BN", ["RB"])],
+          [freeAgent("fa1", "Free Agent One", ["RB"])],
+          { slots: [bench("BN", 1)], constraints: constraints(1) },
+        ),
+      ]),
+    ),
+  ),
+);

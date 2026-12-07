@@ -34,11 +34,37 @@ export function readOpenOutlookPlan(input: {
     .pipe(Effect.map((moves) => EffectArray.filter(moves, isOpenMove)));
 }
 
+export type OutlookMoveSource = {
+  readonly id: string;
+  readonly kind: TransactionMoveRecord["kind"];
+  readonly effectiveDate?: string | undefined;
+  readonly runDay?: string | undefined;
+  readonly adds: ReadonlyArray<{
+    readonly key: string;
+    readonly name?: string | undefined;
+    readonly proTeam?: string | undefined;
+    readonly position?: string | undefined;
+    readonly positions?: ReadonlyArray<string> | undefined;
+  }>;
+  readonly fallbacks: ReadonlyArray<{
+    readonly key: string;
+    readonly name?: string | undefined;
+  }>;
+  readonly drops: ReadonlyArray<{
+    readonly key: string;
+    readonly name?: string | undefined;
+  }>;
+  readonly slotMove?: { readonly playerKey: string; readonly toSlot: string } | undefined;
+  readonly placement?: { readonly playerKey: string; readonly toSlot: string } | undefined;
+  readonly validation: { readonly status: "current" | "stale" | "illegal" | "unchecked" };
+  readonly decision: TransactionMoveRecord["decision"];
+};
+
 export function buildOutlook(input: {
   readonly roster: ProviderRoster;
   readonly league: ProviderLeagueSettings;
   readonly periods: ReadonlyArray<OutlookWindowPeriod>;
-  readonly moves: ReadonlyArray<TransactionMoveRecord>;
+  readonly moves: ReadonlyArray<OutlookMoveSource>;
   readonly professionalGames?: ReadonlyArray<ProfessionalGame>;
   readonly providerSchedule?: ProviderRosterSchedule;
   readonly teamKeysByAbbreviation: ReadonlyMap<string, string>;
@@ -137,7 +163,12 @@ export function buildOutlook(input: {
       key: player.key,
       name: player.name ?? "Unknown player",
       ...(player.proTeam === undefined ? {} : { proTeam: player.proTeam }),
-      positions: player.position === undefined ? [] : [player.position],
+      positions:
+        player.positions !== undefined && player.positions.length > 0
+          ? [...player.positions]
+          : player.position === undefined
+            ? []
+            : [player.position],
       slot: move.placement?.playerKey === player.key ? move.placement.toSlot : "BN",
       games:
         gamesByTeam.get(
@@ -291,5 +322,109 @@ export function outlookData(input: {
     coverage: input.coverage,
     failures: input.failures,
     budget: input.budget,
+  };
+}
+
+export type GamesLedgerDay = {
+  readonly date: string;
+  readonly startingBefore: number;
+  readonly startingAfter: number;
+  readonly delta: number;
+  readonly addedGames: ReadonlyArray<{ readonly name: string; readonly fits: boolean }>;
+  readonly droppedGames: ReadonlyArray<{ readonly name: string; readonly wasStarting: boolean }>;
+};
+
+export type GamesLedgerTotals = {
+  readonly games: number;
+  readonly starting: number;
+  readonly benched: number;
+};
+
+export function buildGamesLedger(input: {
+  readonly window: { readonly start: string; readonly end: string };
+  readonly before: OutlookResult;
+  readonly after: OutlookResult;
+  readonly addedKeys: ReadonlySet<string>;
+  readonly droppedKeys: ReadonlySet<string>;
+}): {
+  readonly status: "ok";
+  readonly window: { readonly start: string; readonly end: string };
+  readonly totals: {
+    readonly before: GamesLedgerTotals;
+    readonly after: GamesLedgerTotals;
+    readonly delta: GamesLedgerTotals;
+  };
+  readonly days: ReadonlyArray<GamesLedgerDay>;
+} {
+  let beforeGames = 0;
+  let beforeStarting = 0;
+  let afterGames = 0;
+  let afterStarting = 0;
+  const days: Array<GamesLedgerDay> = [];
+
+  for (let index = 0; index < input.before.periods.length; index += 1) {
+    const beforePeriod = input.before.periods[index];
+    const afterPeriod = input.after.periods[index];
+    if (beforePeriod === undefined || afterPeriod === undefined) {
+      continue;
+    }
+    const beforePlaying = EffectArray.filter(
+      beforePeriod.players,
+      (player) => (player.game?.length ?? 0) > 0,
+    );
+    const afterPlaying = EffectArray.filter(
+      afterPeriod.players,
+      (player) => (player.game?.length ?? 0) > 0,
+    );
+    const startingBefore = EffectArray.filter(
+      beforePlaying,
+      (player) => player.fitsStartingSlot,
+    ).length;
+    const startingAfter = EffectArray.filter(
+      afterPlaying,
+      (player) => player.fitsStartingSlot,
+    ).length;
+    beforeGames += beforePlaying.length;
+    beforeStarting += startingBefore;
+    afterGames += afterPlaying.length;
+    afterStarting += startingAfter;
+
+    const afterKeys = new Set(EffectArray.map(afterPeriod.players, (player) => player.key));
+    const addedGames = EffectArray.map(
+      EffectArray.filter(afterPlaying, (player) => input.addedKeys.has(player.key)),
+      (player) => ({ name: player.name, fits: player.fitsStartingSlot }),
+    );
+    const droppedGames = EffectArray.map(
+      EffectArray.filter(
+        beforePlaying,
+        (player) => input.droppedKeys.has(player.key) && !afterKeys.has(player.key),
+      ),
+      (player) => ({ name: player.name, wasStarting: player.fitsStartingSlot }),
+    );
+    days.push({
+      date: beforePeriod.date ?? beforePeriod.start,
+      startingBefore,
+      startingAfter,
+      delta: startingAfter - startingBefore,
+      addedGames,
+      droppedGames,
+    });
+  }
+
+  const beforeBenched = beforeGames - beforeStarting;
+  const afterBenched = afterGames - afterStarting;
+  return {
+    status: "ok",
+    window: input.window,
+    totals: {
+      before: { games: beforeGames, starting: beforeStarting, benched: beforeBenched },
+      after: { games: afterGames, starting: afterStarting, benched: afterBenched },
+      delta: {
+        games: afterGames - beforeGames,
+        starting: afterStarting - beforeStarting,
+        benched: afterBenched - beforeBenched,
+      },
+    },
+    days,
   };
 }

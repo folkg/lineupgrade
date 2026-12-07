@@ -701,6 +701,7 @@ it("lists only the read-only connection tool without exposing account identity",
     "get_matchups",
     "get_team_summary",
     "get_transactions",
+    "evaluate_transactions",
     "propose_transactions",
     "get_pending_trade_offers",
     "list_transaction_proposals",
@@ -2776,6 +2777,7 @@ it("advertises and calls the owner-scoped lineup outlook read", async () => {
 
 const unavailableQueries: FantasyQueriesShape = {
   getLineupOutlook: () => Effect.die(new Error("queries unavailable")),
+  evaluateGamesLedger: () => Effect.die(new Error("queries unavailable")),
   listTeams: () => Effect.die(new Error("queries unavailable")),
   getCalendar: () => Effect.die(new Error("queries unavailable")),
   getLeague: () => Effect.die(new Error("queries unavailable")),
@@ -2792,6 +2794,7 @@ const unavailableOffers: TransactionOffersShape = {
 const unavailablePlans: TransactionPlanServiceShape = {
   propose: () => Effect.die(new Error("plans unavailable")),
   proposeRefs: () => Effect.die(new Error("plans unavailable")),
+  evaluateRefs: () => Effect.die(new Error("plans unavailable")),
   save: () => Effect.die(new Error("plans unavailable")),
   edit: () => Effect.die(new Error("plans unavailable")),
   discard: () => Effect.die(new Error("plans unavailable")),
@@ -3005,6 +3008,7 @@ it("keeps every published description inside its budget", async () => {
   const budgets: Readonly<Record<string, number>> = {
     add_team_agent_note: 220,
     discard_transaction_move: 220,
+    evaluate_transactions: 220,
     get_calendar: 220,
     get_lineup_outlook: 220,
     get_league: 220,
@@ -3042,7 +3046,7 @@ it("keeps every published description inside its budget", async () => {
   expect(overBudget).toEqual([]);
   expect(
     EffectArray.reduce(listed.result.tools, 0, (total, tool) => total + tool.description.length),
-  ).toBeLessThanOrEqual(4_320);
+  ).toBeLessThanOrEqual(4_540);
 
   const fields = EffectArray.flatMap(listed.result.tools, (tool) => {
     const flatMapped1 = [

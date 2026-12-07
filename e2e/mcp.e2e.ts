@@ -82,6 +82,7 @@ test("discovers and authorizes a stateless client through email sign-in, consent
     "get_matchups",
     "get_team_summary",
     "get_transactions",
+    "evaluate_transactions",
     "propose_transactions",
     "get_pending_trade_offers",
     "list_transaction_proposals",

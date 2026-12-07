@@ -23,6 +23,8 @@ import type {
   GetTeamSummaryInput,
   GetLineupOutlookInput,
   LineupOutlookResult,
+  EvaluateGamesLedgerInput,
+  GamesLedgerResult,
   TransactionsResult,
 } from "./QueryResults.ts";
 import type { QueryError } from "./QueryValues.ts";
@@ -36,6 +38,10 @@ export type FantasyQueriesShape = {
     userId: UserId,
     input: GetLineupOutlookInput,
   ) => Effect.Effect<LineupOutlookResult, QueryError>;
+  readonly evaluateGamesLedger: (
+    userId: UserId,
+    input: EvaluateGamesLedgerInput,
+  ) => Effect.Effect<GamesLedgerResult, QueryError>;
   readonly listTeams: (
     userId: UserId,
     input: ListTeamsInput,

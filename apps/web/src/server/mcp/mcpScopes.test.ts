@@ -57,6 +57,7 @@ it("spends a declared allowance on every shipped tool, smallest for the destruct
       ({ name }) => name,
     ).sort(),
   ).toEqual([
+    "evaluate_transactions",
     "get_calendar",
     "get_league",
     "get_lineup_outlook",

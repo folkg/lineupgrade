@@ -1001,6 +1001,57 @@ export class TransactionPlanService extends Context.Service<
   TransactionPlanServiceShape
 >()("@lineupgrade/backend/contexts/connections/TransactionPlans/TransactionPlanService") {}
 
+export type TransactionPlanEvaluateRefsInput = {
+  readonly team: TeamId;
+  readonly moves: ReadonlyArray<TransactionPlanRefMoveDraft>;
+  readonly runDay?: StoredMoveDate | undefined;
+};
+
+export type TransactionPlanEvaluatedMove = {
+  readonly kind: TransactionMoveKind;
+  readonly group?: string | undefined;
+  readonly runDay: StoredMoveDate;
+  readonly effectiveDate?: StoredMoveDate | undefined;
+  readonly scoringWeek?: number | undefined;
+  readonly sendsAt?: DateTime.Utc | undefined;
+  readonly adds: ReadonlyArray<StoredMovePlayer>;
+  readonly drops: ReadonlyArray<StoredMovePlayer>;
+  readonly slotMove?: StoredMoveSlot | undefined;
+  readonly placement?: StoredMovePlacement | undefined;
+  readonly validation: StoredMoveValidation;
+};
+
+export type TransactionPlanEvaluateResult = {
+  readonly team: TeamId;
+  readonly timing: {
+    readonly rule?: "same_day" | "next_day" | "weekly_lock" | undefined;
+    readonly today: StoredMoveDate;
+    readonly currentPeriod?: number | undefined;
+    readonly periodStart?: StoredMoveDate | undefined;
+  };
+  readonly moves: ReadonlyArray<TransactionPlanEvaluatedMove>;
+  readonly refused: ReadonlyArray<TransactionPlanRefusal>;
+  readonly legality: {
+    readonly places: {
+      readonly used: number;
+      readonly maximum: number;
+      readonly free: number;
+    };
+    readonly reserve: ReadonlyArray<{
+      readonly name: string;
+      readonly occupied: number;
+      readonly capacity: number;
+      readonly free: number;
+    }>;
+    readonly illegal: ReadonlyArray<{
+      readonly name: string;
+      readonly slot: string;
+      readonly fact: string;
+      readonly cure: string;
+    }>;
+  };
+};
+
 export type TransactionPlanServiceShape = {
   readonly propose: (
     userId: UserId,
@@ -1011,6 +1062,11 @@ export type TransactionPlanServiceShape = {
     userId: UserId,
     input: TransactionPlanRefProposeInput,
   ) => Effect.Effect<TransactionPlanChangeResult, TransactionPlanServiceError>;
+
+  readonly evaluateRefs: (
+    userId: UserId,
+    input: TransactionPlanEvaluateRefsInput,
+  ) => Effect.Effect<TransactionPlanEvaluateResult, TransactionPlanServiceError>;
 
   readonly save: (
     userId: UserId,

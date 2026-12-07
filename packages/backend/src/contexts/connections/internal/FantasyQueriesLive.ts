@@ -54,6 +54,7 @@ import type {
   GetTeamSummaryInput,
   GetLineupOutlookInput,
   LineupOutlookData,
+  EvaluateGamesLedgerInput,
   StandingRow,
   SummaryGroup,
   SummarySchedulePlayer,
@@ -100,7 +101,13 @@ import {
 
 import { ConnectionCredentialEncryption } from "./ConnectionCredentialEncryption.ts";
 import { countGamesForTeam, isLeagueOffNight, leagueGamesByDate } from "./LeagueSchedule.ts";
-import { buildOutlook, outlookData, readOpenOutlookPlan } from "./LineupOutlook.ts";
+import {
+  buildGamesLedger,
+  buildOutlook,
+  outlookData,
+  readOpenOutlookPlan,
+  type OutlookMoveSource,
+} from "./LineupOutlook.ts";
 import { planReserveMoves } from "./LineupPlanning.ts";
 import { uniqueProviderTeamKeys } from "./ProfessionalTeamIdentity.ts";
 import { ProviderOpponentFactStale, readProviderOpponent } from "./ProviderOpponentFacts.ts";
@@ -3884,7 +3891,7 @@ export const FantasyQueriesLive = Layer.effect(
         const professionalGames: ProfessionalScheduleGames =
           professionalWindow === undefined
             ? {
-                status: "unavailable",
+                status: "unavailable" as const,
                 detail:
                   "Your league publishes no date window for this schedule, so the league's games cannot be placed on its dates.",
               }
@@ -4653,8 +4660,213 @@ export const FantasyQueriesLive = Layer.effect(
           };
     });
 
+    const evaluateGamesLedger = Effect.fn("FantasyQueries.evaluateGamesLedger")(function* (
+      userId: UserId,
+      input: EvaluateGamesLedgerInput,
+    ) {
+      const now = yield* DateTime.now;
+      const context = yield* loadContext(userId, input.team);
+      const leagueOutcome = yield* readOutcome(
+        context,
+        "league",
+        context.provider.readLeague({
+          ...providerIdentity(context),
+          providerLeagueKey: context.owned.team.providerLeagueKey,
+          sport: context.owned.team.sport,
+        }),
+      );
+      const league = leagueOutcome._tag === "ok" ? leagueOutcome.value : undefined;
+      if (league === undefined) {
+        return {
+          status: "unavailable" as const,
+          detail: "League settings are not available, so starting places are unknown.",
+        };
+      }
+      const today = fantasyDayLabel(now, context.provider.capabilities.fantasyDay);
+      const weekly = league.rosterCoverage === "week";
+      const start = input.start ?? today;
+      const dayCount = Math.max(1, Math.min(14, input.days ?? 7));
+      const dates = scheduleWindowDates(
+        start,
+        DateTime.formatIsoDate(
+          DateTime.add(DateTime.makeUnsafe(`${start}T00:00:00.000Z`), { days: dayCount - 1 }),
+        ),
+      );
+      if (dates === undefined || dates.length === 0) {
+        return {
+          status: "unavailable" as const,
+          detail: "The evaluation window could not be formed from the requested dates.",
+        };
+      }
+      const window = { start: dates[0] ?? start, end: dates.at(-1) ?? start };
+      const week = currentPeriod(league.periodWindow);
+      const rosterOutcome = yield* readOutcome(
+        context,
+        "roster",
+        context.provider.readRoster({
+          ...providerIdentity(context),
+          providerTeamKey: context.owned.team.providerTeamKey,
+          period: weekly ? providerRosterPeriod(week) : undefined,
+        }),
+      );
+      if (rosterOutcome._tag !== "ok") {
+        return {
+          status: "unavailable" as const,
+          detail: "The roster could not be read for games-ledger projection.",
+        };
+      }
+      const periods = weekly
+        ? [{ week: week?.week, start: window.start, end: window.end }]
+        : EffectArray.map(dates, (date) => ({ date, start: date, end: date }));
+      const professional =
+        gameSources.sourceFor(context.owned.team.league) === undefined || weekly
+          ? undefined
+          : yield* readProfessionalScheduleGames({
+              calendar,
+              league: context.owned.team.league,
+              from: window.start,
+              to: window.end,
+            });
+      const providerBound = context.provider.capabilities.scheduleRead.maximumDates;
+      const providerOutcome =
+        weekly || professional?.status === "available" || dates.length > providerBound
+          ? undefined
+          : yield* readOutcome(
+              context,
+              "schedule",
+              readProviderOpponent({
+                store: scheduleObservations,
+                provider: context.provider,
+                material: providerIdentity(context),
+                teamId: context.owned.team.id,
+                sport: context.owned.team.sport,
+                providerTeamKey: context.owned.team.providerTeamKey,
+                period: { type: "date", start: window.start, end: window.end },
+              }),
+            );
+      if (!weekly && professional?.status !== "available" && providerOutcome?._tag !== "ok") {
+        return {
+          status: "unavailable" as const,
+          detail: professional?.detail ?? "The schedule could not be read for this window.",
+        };
+      }
+      const openMoves = yield* readOpenOutlookPlan({
+        repository: outlookPlans,
+        userId,
+        team: input.team,
+      }).pipe(Effect.mapError((cause) => QueryPersistenceFailed.make({ cause })));
+
+      const addedPlayerKeys = [
+        ...new Set(
+          EffectArray.flatMap(input.moves, (move) =>
+            EffectArray.map(move.adds, (player) => player.key),
+          ),
+        ),
+      ];
+      const addedDetailsOutcome =
+        addedPlayerKeys.length > 0
+          ? yield* readOutcome(
+              context,
+              "players",
+              context.provider.readPlayerDetails({
+                ...providerIdentity(context),
+                providerLeagueKey: context.owned.team.providerLeagueKey,
+                providerPlayerKeys: addedPlayerKeys,
+                sport: context.owned.team.sport,
+                period: { kind: "season" },
+                currentPeriod: league.periodWindow?.current,
+                seasonStart: league.startDate,
+                seasonEnd: league.endDate,
+              }),
+            )
+          : undefined;
+      const detailByKey = new Map(
+        addedDetailsOutcome?._tag === "ok"
+          ? EffectArray.map(
+              addedDetailsOutcome.value,
+              (detail) => [detail.providerPlayerKey, detail] as const,
+            )
+          : [],
+      );
+
+      const hypotheticalMoves: ReadonlyArray<OutlookMoveSource> = EffectArray.map(
+        input.moves,
+        (move, index) => ({
+          id: `hypothetical-${String(index)}`,
+          kind: move.kind,
+          ...(move.effectiveDate === undefined ? {} : { effectiveDate: move.effectiveDate }),
+          runDay: move.runDay,
+          adds: EffectArray.map(move.adds, (player) => {
+            const detail = detailByKey.get(player.key);
+            const proTeam = detail?.proTeam ?? player.proTeam;
+            const position = detail?.primaryPosition ?? player.position;
+            const positions = detail?.eligiblePositions;
+            return {
+              key: player.key,
+              name: detail?.name ?? player.name,
+              ...(proTeam === undefined ? {} : { proTeam }),
+              ...(position === undefined ? {} : { position }),
+              ...(positions === undefined ? {} : { positions }),
+            };
+          }),
+          fallbacks: [],
+          drops: move.drops,
+          ...(move.slotMove === undefined ? {} : { slotMove: move.slotMove }),
+          ...(move.placement === undefined ? {} : { placement: move.placement }),
+          validation: { status: "current" as const },
+          decision: "saved" as const,
+        }),
+      );
+
+      const abbreviations = [
+        ...new Set([
+          ...EffectArray.flatMap(rosterOutcome.value.players, (player) =>
+            player.proTeamAbbreviation === undefined ? [] : [player.proTeamAbbreviation],
+          ),
+          ...EffectArray.flatMap([...openMoves, ...hypotheticalMoves], (move) =>
+            EffectArray.flatMap(move.adds, (player) =>
+              player.proTeam === undefined ? [] : [player.proTeam],
+            ),
+          ),
+        ]),
+      ];
+      const identities =
+        professional?.status === "available" && abbreviations.length > 0
+          ? yield* scheduleObservations.readProviderTeamIdentities({
+              sport: context.owned.team.sport,
+              identifiers: abbreviations,
+            })
+          : [];
+      const teamKeysByAbbreviation = uniqueProviderTeamKeys(identities);
+      const shared = {
+        league,
+        roster: rosterOutcome.value,
+        periods,
+        teamKeysByAbbreviation,
+        ...(professional?.status === "available" ? { professionalGames: professional.games } : {}),
+        ...(providerOutcome?._tag === "ok"
+          ? { providerSchedule: providerOutcome.value.schedule }
+          : {}),
+      };
+      const before = buildOutlook({ ...shared, moves: openMoves });
+      const after = buildOutlook({ ...shared, moves: [...openMoves, ...hypotheticalMoves] });
+
+      return buildGamesLedger({
+        window,
+        before,
+        after,
+        addedKeys: new Set(addedPlayerKeys),
+        droppedKeys: new Set(
+          EffectArray.flatMap(input.moves, (move) =>
+            EffectArray.map(move.drops, (player) => player.key),
+          ),
+        ),
+      });
+    });
+
     return FantasyQueries.of({
       getLineupOutlook,
+      evaluateGamesLedger,
       listTeams,
       getCalendar,
       getLeague,

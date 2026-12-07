@@ -45,6 +45,9 @@ import type {
   TransactionPlanDiscardGroupInput,
   TransactionPlanDiscardInput,
   TransactionPlanEditInput,
+  TransactionPlanEvaluatedMove,
+  TransactionPlanEvaluateRefsInput,
+  TransactionPlanEvaluateResult,
   TransactionPlanFixInput,
   TransactionPlanMoveDraft,
   TransactionPlanProposeInput,
@@ -798,6 +801,252 @@ export const TransactionPlanServiceLive = Layer.effect(
         refused,
         confirmationCleared: false,
       };
+    });
+
+    const evaluateRefs = Effect.fn("TransactionPlanService.evaluateRefs")(function* (
+      userId: UserId,
+      input: TransactionPlanEvaluateRefsInput,
+    ) {
+      const team = yield* repository.readTeamProviderKeys({ userId, team: input.team });
+      if (Option.isNone(team)) {
+        return yield* TransactionPlanTeamNotFound.make({ team: input.team });
+      }
+      const at = yield* DateTime.now;
+      const stored = yield* repository.readPlanMoves({ userId, team: input.team });
+      const open = EffectArray.filter(stored, isOpenMove);
+      const resolved = yield* Effect.forEach(
+        input.moves,
+        (draft, index) =>
+          resolveDraft({
+            userId,
+            team: input.team,
+            providerTeamKey: team.value.providerTeamKey,
+            teamName: team.value.name,
+            leagueKey: team.value.providerLeagueKey,
+            draft,
+          }).pipe(Effect.map((result) => ({ index, result }))),
+        { concurrency: 1 },
+      );
+      const resolveRefused: Array<TransactionPlanRefusal> = EffectArray.flatMap(
+        resolved,
+        (entry) => {
+          const items =
+            entry.result.status === "refused"
+              ? [
+                  {
+                    code: entry.result.code,
+                    team: input.team,
+                    detail: entry.result.detail,
+                    moves: [entry.index],
+                  },
+                ]
+              : [];
+          return arrayValueIsArray(items) ? items : [items];
+        },
+      );
+      const drafts = EffectArray.flatMap(resolved, (entry) =>
+        entry.result.status === "resolved"
+          ? [
+              {
+                ...entry.result.draft,
+                ...(entry.result.draft.runDay === undefined && input.runDay !== undefined
+                  ? { runDay: input.runDay }
+                  : {}),
+              },
+            ]
+          : [],
+      );
+      const facts = yield* factsPort.read({
+        userId,
+        team: input.team,
+        at,
+        players: [...new Set([...namedPlayers(open), ...draftPlayers(drafts)])],
+        needsBudget: needsBudget(open) || needsBudget(drafts),
+      });
+      const roster = new Map(
+        EffectArray.map(facts.roster, (player) => [player.key, player] as const),
+      );
+      const rule = rosterRuleOf(facts.constraints, facts.slots);
+      const timing = {
+        ...(facts.timing.rule === undefined ? {} : { rule: facts.timing.rule }),
+        today: facts.today,
+        ...(facts.timing.currentPeriod === undefined
+          ? {}
+          : { currentPeriod: facts.timing.currentPeriod }),
+        ...(facts.timing.periodStart === undefined
+          ? {}
+          : { periodStart: facts.timing.periodStart }),
+      };
+      if (resolveRefused.length > 0 || drafts.length === 0) {
+        const occupancy = rosterOccupancy({ rule, players: facts.roster });
+        return {
+          team: input.team,
+          timing,
+          moves: [],
+          refused: resolveRefused,
+          legality: {
+            places: occupancy.places,
+            reserve: EffectArray.map(occupancy.reserve, ({ name, occupied, capacity, free }) => ({
+              name,
+              occupied,
+              capacity,
+              free,
+            })),
+            illegal: EffectArray.map(occupancy.illegal, ({ name, slot, fact, cure }) => ({
+              name,
+              slot,
+              fact,
+              cure,
+            })),
+          },
+        } satisfies TransactionPlanEvaluateResult;
+      }
+      const planMoves = planProjection({ facts, open, stored });
+      const groupLabels = [
+        ...new Set(
+          EffectArray.flatMap(drafts, (draft) => (draft.group === undefined ? [] : [draft.group])),
+        ),
+      ];
+      const groupPairs = yield* Effect.forEach(
+        groupLabels,
+        (label) => newId.pipe(Effect.map((id) => [label, id] as const)),
+        { concurrency: 1 },
+      );
+      const groupIds = new Map(groupPairs);
+      const firstPosition =
+        EffectArray.reduce(stored, -1, (position, move) => Math.max(position, move.position)) + 1;
+      const ids = yield* Effect.forEach(
+        drafts,
+        () =>
+          newId.pipe(
+            Effect.flatMap((id) =>
+              Schema.decodeEffect(TransactionMoveIdSchema)(id).pipe(Effect.orDie),
+            ),
+          ),
+        { concurrency: 1 },
+      );
+      const entries = EffectArray.map(drafts, (draft, index): ProposedEntry => {
+        const id = requireId(ids, index);
+        return {
+          candidate: draftCandidate({
+            draft,
+            id,
+            position: firstPosition + index,
+            group: draft.group === undefined ? undefined : groupIds.get(draft.group),
+            effectiveDate: undefined,
+            roster,
+            facts,
+          }),
+          index,
+          label: draft.group,
+          settleKey: draft.group ?? id,
+          funded: undefined,
+        };
+      });
+      const cure = rosterCurePair({ facts, rule, open, entries, at });
+      const prepared =
+        cure === undefined
+          ? entries
+          : yield* newId.pipe(
+              Effect.flatMap((id) =>
+                Schema.decodeEffect(TransactionMoveIdSchema)(id).pipe(Effect.orDie),
+              ),
+              Effect.map((group) =>
+                EffectArray.map(entries, (entry, index) =>
+                  index === cure[0] || index === cure[1]
+                    ? {
+                        ...entry,
+                        settleKey: group,
+                        candidate: { ...entry.candidate, group },
+                      }
+                    : entry,
+                ),
+              ),
+            );
+      const fixed = yield* rosterFixedEntries({
+        facts,
+        rule,
+        open: planMoves,
+        entries: prepared,
+        at,
+      });
+      const settled = settleProposals({
+        team: input.team,
+        projection: planMoves,
+        accepted: open,
+        proposals: proposedGroups(fixed.entries),
+        facts,
+        roster,
+        placeClaims: (place) => exclusivePlace(rule, place),
+        cures: fixed.cures,
+        checkedAt: at,
+      });
+      const allMoves = [...open, ...EffectArray.map(fixed.entries, (entry) => entry.candidate)];
+      const evaluation = evaluateTransactionPlan({
+        facts,
+        moves: planProjection({ facts, open: allMoves, stored }),
+        checkedAt: at,
+      });
+      const evaluated = evaluatedMoves(evaluation);
+      const acceptedEvaluation =
+        settled.accepted.length > open.length
+          ? evaluateTransactionPlan({
+              facts,
+              moves: planProjection({ facts, open: settled.accepted, stored }),
+              checkedAt: at,
+            })
+          : undefined;
+      const finalStepId = acceptedEvaluation?.order.steps.at(-1)?.move;
+      const finalRoster =
+        finalStepId === undefined
+          ? facts.roster
+          : (acceptedEvaluation?.moves.find((m) => m.move === finalStepId)?.projectedRoster ??
+            facts.roster);
+      const occupancy = rosterOccupancy({ rule, players: finalRoster });
+
+      const evaluatedDrafts: ReadonlyArray<TransactionPlanEvaluatedMove> = EffectArray.map(
+        fixed.entries,
+        (entry) => {
+          const item = entryOf(evaluated, entry.candidate.id);
+          return {
+            kind: entry.candidate.kind,
+            ...(entry.label === undefined ? {} : { group: entry.label }),
+            runDay: item.runDay,
+            ...(item.effectiveDate === undefined ? {} : { effectiveDate: item.effectiveDate }),
+            ...(item.scoringWeek === undefined ? {} : { scoringWeek: item.scoringWeek }),
+            ...(item.sendsAt === undefined ? {} : { sendsAt: item.sendsAt }),
+            adds: entry.candidate.adds,
+            drops: entry.candidate.drops,
+            ...(entry.candidate.slotMove === undefined
+              ? {}
+              : { slotMove: entry.candidate.slotMove }),
+            ...(item.placement === undefined ? {} : { placement: item.placement }),
+            validation: item.validation,
+          };
+        },
+      );
+
+      return {
+        team: input.team,
+        timing,
+        moves: evaluatedDrafts,
+        refused: settled.refused,
+        legality: {
+          places: occupancy.places,
+          reserve: EffectArray.map(occupancy.reserve, ({ name, occupied, capacity, free }) => ({
+            name,
+            occupied,
+            capacity,
+            free,
+          })),
+          illegal: EffectArray.map(occupancy.illegal, ({ name, slot, fact, cure }) => ({
+            name,
+            slot,
+            fact,
+            cure,
+          })),
+        },
+      } satisfies TransactionPlanEvaluateResult;
     });
 
     const save = Effect.fn("TransactionPlanService.save")(function* (
@@ -2843,6 +3092,7 @@ export const TransactionPlanServiceLive = Layer.effect(
     return {
       propose,
       proposeRefs,
+      evaluateRefs,
       save,
       edit,
       discard,

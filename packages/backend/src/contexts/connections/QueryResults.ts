@@ -1825,6 +1825,69 @@ export type LineupOutlookData = typeof LineupOutlookData.Type;
 export const LineupOutlookResult = Schema.Union([LineupOutlookData, NarrowingResult]);
 export type LineupOutlookResult = typeof LineupOutlookResult.Type;
 
+const GamesLedgerTotalsSchema = Schema.Struct({
+  games: Schema.Int,
+  starting: Schema.Int,
+  benched: Schema.Int,
+});
+
+const GamesLedgerDaySchema = Schema.Struct({
+  date: ScheduleWindowDate,
+  startingBefore: Schema.Int,
+  startingAfter: Schema.Int,
+  delta: Schema.Int,
+  addedGames: Schema.Array(Schema.Struct({ name: Schema.String, fits: Schema.Boolean })),
+  droppedGames: Schema.Array(Schema.Struct({ name: Schema.String, wasStarting: Schema.Boolean })),
+});
+
+export const GamesLedgerResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    window: Schema.Struct({ start: ScheduleWindowDate, end: ScheduleWindowDate }),
+    totals: Schema.Struct({
+      before: GamesLedgerTotalsSchema,
+      after: GamesLedgerTotalsSchema,
+      delta: GamesLedgerTotalsSchema,
+    }),
+    days: Schema.Array(GamesLedgerDaySchema),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("unavailable"),
+    detail: Schema.String,
+  }),
+]);
+export type GamesLedgerResult = typeof GamesLedgerResult.Type;
+
+export type EvaluateGamesLedgerInput = {
+  readonly team: TeamId;
+  readonly start?: string | undefined;
+  readonly days?: number | undefined;
+  readonly moves: ReadonlyArray<{
+    readonly kind:
+      | "free_agent_add"
+      | "waiver_claim"
+      | "drop"
+      | "trade"
+      | "activate"
+      | "stash"
+      | "slot_move";
+    readonly runDay: string;
+    readonly effectiveDate?: string | undefined;
+    readonly adds: ReadonlyArray<{
+      readonly key: string;
+      readonly name?: string | undefined;
+      readonly proTeam?: string | undefined;
+      readonly position?: string | undefined;
+    }>;
+    readonly drops: ReadonlyArray<{
+      readonly key: string;
+      readonly name?: string | undefined;
+    }>;
+    readonly slotMove?: { readonly playerKey: string; readonly toSlot: string } | undefined;
+    readonly placement?: { readonly playerKey: string; readonly toSlot: string } | undefined;
+  }>;
+};
+
 const SummaryTransactionTiming = Schema.Struct({
   weeklyDeadline: Schema.optional(Schema.String),
   rosterChange: Schema.optional(Schema.Literals(["same_day", "next_day", "weekly_lock"])),

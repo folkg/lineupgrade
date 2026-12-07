@@ -51,7 +51,7 @@ const SnapshotResult = Schema.Struct({
 export const snapshotTools = Toolkit.make(
   Tool.make("get_team_snapshot", {
     description:
-      "Team read: summary, league, roster, queue, transactions, offers, 25 free agents, and season stats for 25 rostered players. Deeper data needs `search_players`/`get_players`; failures list failed sections.",
+      "Team read: summary, league, roster, queue, offers, 25 free agents, and season stats (25 rostered). Use `get_players` (last_days/range) for recent stats/logs and `search_players` (gamesWindow) for deeper pool.",
     parameters: SnapshotInput,
     success: Schema.toCodecJson(SnapshotResult),
     failure: ToolFailure,
