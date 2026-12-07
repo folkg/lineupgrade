@@ -491,6 +491,31 @@ it("does not flag a future-day free-agent add as stale when the target is tempor
   assert.strictEqual(today.moves[0]?.validation.reasons[0]?.code, "player_unavailable");
 });
 
+it("does not hold player claims on a skipped move", () => {
+  const evaluation = evaluate({
+    facts: facts({
+      slots: [bench("BN", 2)],
+      constraints: constraints(2),
+      roster: [rostered("a1", "Bench One", "BN", ["RB"])],
+      pool: [freeAgent("fa1", "Owen Power", ["RB"])],
+    }),
+    moves: [
+      move("skipped-add", {
+        kind: "free_agent_add",
+        adds: [player("fa1", "Owen Power")],
+        result: "skipped",
+      }),
+      move("new-add", {
+        kind: "free_agent_add",
+        adds: [player("fa1", "Owen Power")],
+      }),
+    ],
+  });
+
+  assert.strictEqual(evaluation.moves[1]?.validation.status, "current");
+  assert.deepStrictEqual(evaluation.moves[1]?.validation.reasons, []);
+});
+
 it("orders a reserve add after the activate that frees its place", () => {
   const evaluation = evaluate({
     facts: facts({

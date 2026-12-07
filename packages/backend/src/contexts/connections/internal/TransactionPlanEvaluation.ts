@@ -114,6 +114,10 @@ export function claimTransactionPlanMoves(input: TransactionPlanClaimInput): Tra
   const refused: Array<TransactionPlanClaimRefusal> = [];
 
   for (const move of moves) {
+    if (move.result === "skipped") {
+      claimed.push({ move: move.id, claims: [] });
+      continue;
+    }
     const candidates = claimCandidates(
       move,
       input.placements.get(move.id),
@@ -350,13 +354,19 @@ function evaluateReplayMove(input: ReplayMoveInput): ReplayStep {
     );
   }
   if (reasonCount(step) === 0 && !input.blocked) {
-    step.claims = EffectArray.map(
-      claimCandidates(move, step.placement, projection.roster, placeClaims),
-      (candidate) => candidate.claim,
-    ).sort(compareClaims);
-    if (holdsClaimsWithoutEffect(move.result)) {
+    if (move.result === "skipped") {
+      step.claims = [];
+    } else if (holdsClaimsWithoutEffect(move.result)) {
+      step.claims = EffectArray.map(
+        claimCandidates(move, step.placement, projection.roster, placeClaims),
+        (candidate) => candidate.claim,
+      ).sort(compareClaims);
       holdClaims(step, projection, false, step.placement, placeClaims);
     } else {
+      step.claims = EffectArray.map(
+        claimCandidates(move, step.placement, projection.roster, placeClaims),
+        (candidate) => candidate.claim,
+      ).sort(compareClaims);
       applyMove(
         step,
         requireValue(effect, "An applied move has no projected effect"),
@@ -1472,6 +1482,9 @@ function allocatePlaces(input: {
   let free = input.free;
   let deficit = input.deficit;
   const freeing = EffectArray.flatMap(input.moves, (move) => {
+    if (move.result === "skipped") {
+      return [];
+    }
     const change = requireValue(input.changes.get(move.id), "A plan move has no place change");
     const count = Math.max(0, change.frees - change.consumes);
     return count === 0 ? [] : [{ move, remaining: count }];
@@ -1487,6 +1500,9 @@ function allocatePlaces(input: {
   const funding = new Map<TransactionMoveId, ReadonlyArray<TransactionMoveId>>();
   const uncovered = new Set<TransactionMoveId>();
   for (const move of input.moves) {
+    if (move.result === "skipped") {
+      continue;
+    }
     const change = requireValue(input.changes.get(move.id), "A plan move has no place change");
     let needed = Math.max(0, change.consumes - change.frees);
     if (needed === 0) {
@@ -2194,7 +2210,7 @@ function shownOnRoster(
 }
 
 function holdsClaimsWithoutEffect(result: TransactionPlanMove["result"]): boolean {
-  return result === "failed" || result === "skipped" || result === "unknown";
+  return result === "failed" || result === "unknown";
 }
 
 function nameOf(player: { readonly key: string; readonly name?: string }): string {

@@ -6125,3 +6125,34 @@ it.effect("refuses a second standalone add when only one roster spot is open", (
     ),
   ),
 );
+
+it.effect("refuses amending a move to change its group instead of silently dropping group", () =>
+  Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    const created = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [drop("a1", "Roster One")],
+    });
+    const moveId = requireMoveId(created.plan.moves[0]);
+
+    const amended = yield* service.edit(owner, {
+      team,
+      move: moveId,
+      change: { ...drop("a1", "Roster One"), group: "swap-1" },
+    });
+    assert.deepStrictEqual(
+      EffectArray.map(amended.refused, ({ code, team: refusedTeam, moves }) => [
+        code,
+        refusedTeam,
+        moves,
+      ]),
+      [["intent_invalid", team, [0]]],
+    );
+    assert.include(amended.refused[0]?.detail ?? "", "Cannot change a move's group");
+  }).pipe(Effect.provide(serviceLayer([league([rostered("a1", "Roster One", "BN", ["RB"])], [])]))),
+);

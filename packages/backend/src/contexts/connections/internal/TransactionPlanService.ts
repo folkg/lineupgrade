@@ -973,6 +973,21 @@ export const TransactionPlanServiceLive = Layer.effect(
           confirmationCleared: false,
         };
       }
+      if (input.change.group !== undefined && input.change.group !== move.group) {
+        return {
+          plan: planViewOf({ stored, facts, checkedAt: at, team: input.team }),
+          refused: [
+            {
+              code: "intent_invalid",
+              team: input.team,
+              detail:
+                "Cannot change a move's group by amending it. Discard the moves and propose them together with the same group.",
+              moves: [0],
+            },
+          ],
+          confirmationCleared: false,
+        };
+      }
       const runDay = input.change.runDay ?? move.runDay;
       if (runDay !== undefined && !Schema.is(StoredMoveDate)(runDay)) {
         return {
