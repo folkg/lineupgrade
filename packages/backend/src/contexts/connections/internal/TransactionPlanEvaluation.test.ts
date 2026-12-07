@@ -85,7 +85,7 @@ it("refuses the second of two drops for one player", () => {
     [
       [
         "player_claimed",
-        `Roster One is already claimed in this plan by move ${moveId("drop-one")}. Two open moves cannot claim the same player; discard or change one of them.`,
+        `Roster One is already claimed by another open move (${moveId("drop-one")}). Two open moves cannot claim the same player; discard or change one of them.`,
       ],
     ],
   );
@@ -444,6 +444,51 @@ it("marks an ungrouped add stale (roster_full) instead of pairing it with an unr
     EffectArray.map(evaluation.order.steps, (step) => [step.move, step.fundedBy]),
     [[moveId("drop-unrelated"), undefined]],
   );
+});
+
+it("does not flag a future-day free-agent add as stale when the target is temporarily on waivers today", () => {
+  const scenario = facts({
+    slots: [bench("BN", 2)],
+    constraints: constraints(2),
+    roster: [rostered("c1", "Chiefs", "BN", ["DEF"])],
+    pool: [{ key: "l1", name: "Lions", positions: ["DEF"], availability: "waiver" }],
+    today: "2026-12-06",
+    timing: {
+      rule: "weekly_lock",
+      timeZone: "America/New_York",
+      currentDate: "2026-12-06",
+      periodStart: "2026-12-01",
+    },
+  });
+
+  const future = evaluate({
+    facts: scenario,
+    moves: [
+      move("add-lions-future", {
+        kind: "free_agent_add",
+        adds: [player("l1", "Lions")],
+        drops: [player("c1", "Chiefs")],
+        decision: "saved",
+        runDay: "2026-12-09",
+      }),
+    ],
+  });
+  assert.strictEqual(future.moves[0]?.validation.status, "current");
+  assert.deepStrictEqual(future.moves[0]?.validation.reasons, []);
+
+  const today = evaluate({
+    facts: scenario,
+    moves: [
+      move("add-lions-today", {
+        kind: "free_agent_add",
+        adds: [player("l1", "Lions")],
+        drops: [player("c1", "Chiefs")],
+        decision: "now",
+      }),
+    ],
+  });
+  assert.strictEqual(today.moves[0]?.validation.status, "stale");
+  assert.strictEqual(today.moves[0]?.validation.reasons[0]?.code, "player_unavailable");
 });
 
 it("orders a reserve add after the activate that frees its place", () => {
@@ -911,7 +956,7 @@ it("revalidates later moves against a move inserted in the middle and names the 
     [
       [
         "player_claimed",
-        `Reserve Runner is already claimed in this plan by move ${moveId("drop-d")}. Two open moves cannot claim the same player; discard or change one of them.`,
+        `Reserve Runner is already claimed by another open move (${moveId("drop-d")}). Two open moves cannot claim the same player; discard or change one of them.`,
       ],
     ],
   );
@@ -1096,7 +1141,7 @@ it("blocks a move that needs a roster place no plan move frees", () => {
   const blockage: TransactionPlanOrderBlockage | undefined = order.blocked[0];
 
   assert.strictEqual(blockage?.move, moveId("add-free-agent"));
-  assert.include(blockage?.detail ?? "", "needs a roster place");
+  assert.include(blockage?.detail ?? "", "needs an open roster spot");
   assert.deepStrictEqual(order.steps, []);
 });
 
@@ -1134,7 +1179,7 @@ it("refuses a second trade for the same draft pick", () => {
     [
       [
         "pick_claimed",
-        `The round 2 pick from My Team is already claimed in this plan by move ${moveId("trade-one")}. Two open moves cannot claim the same draft pick; discard or change one of them.`,
+        `The round 2 pick from My Team is already claimed by another open move (${moveId("trade-one")}). Two open moves cannot claim the same draft pick; discard or change one of them.`,
       ],
     ],
   );

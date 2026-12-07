@@ -268,7 +268,7 @@ it.effect("refuses an ungrouped add funded by an ungrouped drop on a full roster
     );
     assert.include(
       result.refused[0]?.detail ?? "",
-      "Attach a drop to this move, or group it with a move that frees a place.",
+      "Attach a drop to this move, or group it with a move that frees a spot.",
     );
   }).pipe(
     Effect.provide(
@@ -621,7 +621,7 @@ it.effect("refuses a second drop of the same player in one plan", () =>
       EffectArray.map(result.refused, (refusal) => [refusal.code, refusal.team, refusal.moves]),
       [["player_claimed", team, [1]]],
     );
-    assert.include(result.refused[0]?.detail ?? "", "already claimed in this plan");
+    assert.include(result.refused[0]?.detail ?? "", "already claimed by another open move");
     assert.deepStrictEqual(
       EffectArray.map(result.plan.moves, (move) => move.drops[0]?.key),
       ["a1"],
@@ -1631,6 +1631,15 @@ it.effect("flags a saved free-agent add when the league moves the player to waiv
     const readAt = DateTime.addDuration(at, 6 * 60 * 60 * 1000);
     yield* TestClock.setTime(DateTime.toEpochMillis(readAt));
     facts.set(team, league([], [waived("fa1", "Free Agent One", ["RB"])]).facts);
+    const futureWaivedRead = yield* service.plan(owner, { team });
+    assert.strictEqual(futureWaivedRead.moves[0]?.validation.status, "current");
+
+    const runDayAt = DateTime.makeUnsafe("2026-11-16T12:00:00.000Z");
+    yield* TestClock.setTime(DateTime.toEpochMillis(runDayAt));
+    facts.set(team, {
+      ...league([], [waived("fa1", "Free Agent One", ["RB"])]).facts,
+      today: "2026-11-16",
+    });
     const waivedRead = yield* service.plan(owner, { team });
     assert.strictEqual(waivedRead.moves[0]?.validation.status, "stale");
     assert.deepStrictEqual(
@@ -6060,7 +6069,7 @@ it.effect(
       );
       assert.include(
         second.refused[0]?.detail ?? "",
-        "Attach a drop to this move, or group it with a move that frees a place.",
+        "Attach a drop to this move, or group it with a move that frees a spot.",
       );
       assert.strictEqual(second.plan.moves.length, 1);
     }).pipe(

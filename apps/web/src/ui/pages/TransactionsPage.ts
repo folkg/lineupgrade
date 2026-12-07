@@ -996,8 +996,8 @@ const TransactionsPageBase = Html.component({
                                 children: day.today
                                   ? "Today"
                                   : day.day === undefined
-                                    ? "Later"
-                                    : formatCalendarDate(day.day),
+                                    ? "Later · Scheduled"
+                                    : `${formatCalendarDate(day.day)} · Scheduled`,
                               }),
                               totalMoves === 0
                                 ? EmptyState(h, {
@@ -1155,13 +1155,25 @@ const TransactionsPageBase = Html.component({
                                                   ? Form(h, {
                                                       key: `schedule-${card.key}`,
                                                       gap: "sm",
-                                                      onSubmit: TransactionsPageMessage.SaveMove({
-                                                        key: card.key,
-                                                        team: card.lead.team.id,
-                                                        move: card.lead.move,
-                                                        runDay: selectedScheduleDate,
-                                                        todayDate,
-                                                      }),
+                                                      onSubmit:
+                                                        isScheduled &&
+                                                        selectedScheduleDate <= todayDate
+                                                          ? TransactionsPageMessage.RunScheduledNow(
+                                                              {
+                                                                key: card.key,
+                                                                team: card.lead.team.id,
+                                                                leadMove: card.lead.move,
+                                                                moves: moveIds,
+                                                                runDay: todayDate,
+                                                              },
+                                                            )
+                                                          : TransactionsPageMessage.SaveMove({
+                                                              key: card.key,
+                                                              team: card.lead.team.id,
+                                                              move: card.lead.move,
+                                                              runDay: selectedScheduleDate,
+                                                              todayDate,
+                                                            }),
                                                       children: [
                                                         TextField(h, {
                                                           key: `schedule-date-${card.key}`,
@@ -1171,7 +1183,9 @@ const TransactionsPageBase = Html.component({
                                                           error: model.scheduleError,
                                                           description:
                                                             selectedScheduleDate <= todayDate
-                                                              ? "Moves this card to Today so you can run it when ready, or use Run now to send immediately."
+                                                              ? isScheduled
+                                                                ? "You picked today's date. Submitting will run this move right away."
+                                                                : "Moves this card to Today so you can run it when ready."
                                                               : `Runs automatically at the first lineup check on ${formatCalendarDate(selectedScheduleDate)}.`,
                                                           onUpdate: ({ value }) =>
                                                             TransactionsPageMessage.ScheduleDateChanged(
@@ -1190,7 +1204,11 @@ const TransactionsPageBase = Html.component({
                                                             type: "submit",
                                                             state: isBusy ? "working" : "idle",
                                                             disabled: isBusy,
-                                                            children: "Save schedule",
+                                                            children:
+                                                              isScheduled &&
+                                                              selectedScheduleDate <= todayDate
+                                                                ? "Run now"
+                                                                : "Save schedule",
                                                           }),
                                                         }),
                                                       ],
@@ -1317,43 +1335,21 @@ const TransactionsPageBase = Html.component({
                                                               "aria-label",
                                                               `Run now: ${leadSummary}`,
                                                             )
-                                                          : isScheduled
+                                                          : canRetry
                                                             ? Button(h, {
                                                                 state: isBusy ? "working" : "idle",
-                                                                disabled:
-                                                                  isBusy || isBlockedByValidation,
+                                                                disabled: isBusy,
                                                                 onPress:
-                                                                  TransactionsPageMessage.RunScheduledNow(
+                                                                  TransactionsPageMessage.RetryMove(
                                                                     {
                                                                       key: card.key,
                                                                       team: card.lead.team.id,
-                                                                      leadMove: card.lead.move,
-                                                                      moves: moveIds,
-                                                                      runDay: todayDate,
+                                                                      move: card.lead.move,
                                                                     },
                                                                   ),
-                                                                children: "Run now",
-                                                              }).attr(
-                                                                "aria-label",
-                                                                `Run now: ${leadSummary}`,
-                                                              )
-                                                            : canRetry
-                                                              ? Button(h, {
-                                                                  state: isBusy
-                                                                    ? "working"
-                                                                    : "idle",
-                                                                  disabled: isBusy,
-                                                                  onPress:
-                                                                    TransactionsPageMessage.RetryMove(
-                                                                      {
-                                                                        key: card.key,
-                                                                        team: card.lead.team.id,
-                                                                        move: card.lead.move,
-                                                                      },
-                                                                    ),
-                                                                  children: "Retry",
-                                                                })
-                                                              : undefined,
+                                                                children: "Retry",
+                                                              })
+                                                            : undefined,
                                                     }),
                                               ],
                                             }),

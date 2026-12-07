@@ -285,7 +285,7 @@ function brokenRefusal(input: {
   return {
     code: reason?.code ?? "invalid_move",
     team: input.team,
-    detail: `Changing this plan would make ${describeTransactionPlanMove(input.broken)} impossible: ${reason?.detail ?? "its check no longer passes."}`,
+    detail: `This change would make ${describeTransactionPlanMove(input.broken)} impossible: ${reason?.detail ?? "its check no longer passes."}`,
     ...(input.proposal.label === undefined ? {} : { group: input.proposal.label }),
     moves: input.proposal.indexes,
   };
@@ -315,7 +315,8 @@ function groupRefusal(input: {
       code: reason?.code ?? "invalid_move",
       team: input.team,
       detail: cured(
-        reason?.detail ?? `${describeTransactionPlanMove(invalid)} cannot run against this plan.`,
+        reason?.detail ??
+          `${describeTransactionPlanMove(invalid)} cannot run with your other open moves.`,
         input.cures.get(invalid.id),
       ),
       ...(input.proposal.label === undefined ? {} : { group: input.proposal.label }),
@@ -455,7 +456,7 @@ function revalidationRefusal(input: {
     return {
       code: reason?.code ?? "invalid_move",
       team: input.team,
-      detail: `Changing this plan would make ${describeTransactionPlanMove(move)} impossible: ${reason?.detail ?? "its check no longer passes."}`,
+      detail: `This change would make ${describeTransactionPlanMove(move)} impossible: ${reason?.detail ?? "its check no longer passes."}`,
       moves: input.indexes,
     };
   }

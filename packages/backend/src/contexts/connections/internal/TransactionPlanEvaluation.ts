@@ -331,7 +331,7 @@ function evaluateReplayMove(input: ReplayMoveInput): ReplayStep {
     }
   }
   if (reasonCount(step) === 0 && effect !== undefined) {
-    const accounting = accountingReason(move, effect, projection, facts, rule);
+    const accounting = accountingReason(effect, projection, facts, rule);
     if (accounting !== undefined) {
       step.stale.push(accounting);
     }
@@ -425,7 +425,10 @@ function identityReasons(
           add.key,
           `${nameOf(add)} is not in the league's available player pool.`,
         );
-      } else if (available.availability !== wanted) {
+      } else if (
+        available.availability !== wanted &&
+        !(wanted === "free_agent" && available.availability === "waiver" && !dueToday)
+      ) {
         stale(
           reasons,
           "player_unavailable",
@@ -730,7 +733,7 @@ function destinationRefusal(input: {
     }
     return {
       code: "place_claimed",
-      detail: `The ${place} place is already claimed in this plan by another move. Two open moves cannot claim the same place; discard or change one of them.`,
+      detail: `The ${place} place is already claimed by another open move. Two open moves cannot claim the same place; discard or change one of them.`,
     };
   }
   return undefined;
@@ -893,7 +896,6 @@ function curesPlacement(
 }
 
 function accountingReason(
-  move: TransactionPlanMove,
   effect: PlanEffect,
   projection: TeamProjection,
   facts: TransactionPlanTeamFacts,
@@ -905,7 +907,8 @@ function accountingReason(
   if (needed > free) {
     return {
       code: "roster_full",
-      detail: `${moveLabel(move)} needs a roster place, and this plan does not free one. Add a drop or a reserve move that frees a place, or remove this move.`,
+      detail:
+        "This move needs an open roster spot. Attach a drop to this move, or group it with a move that frees a spot.",
     };
   }
   for (const list of uniquePlaces(effect.reserveUsed)) {
@@ -920,7 +923,7 @@ function accountingReason(
     if (used > Math.max(0, capacity - occupied) + freed) {
       return {
         code: "reserve_unavailable",
-        detail: `${moveLabel(move)} needs a place on the ${list} reserve list, and this plan does not free one.`,
+        detail: `This move needs an open ${list} spot, and none is free.`,
       };
     }
   }
@@ -1432,8 +1435,8 @@ function applyAllocation(
         code: list === undefined ? "roster_full" : "reserve_unavailable",
         detail:
           list === undefined
-            ? `${moveLabel(entry.move)} needs a roster place, and the team has none free. Attach a drop to this move, or group it with a move that frees a place.`
-            : `${moveLabel(entry.move)} needs a place on the ${list} reserve list, and the team has none free.`,
+            ? "This move needs an open roster spot. Attach a drop to this move, or group it with a move that frees a spot."
+            : `This move needs an open ${list} spot, and none is free.`,
       });
     }
   }
@@ -2063,7 +2066,7 @@ function claimRefusalCode(kind: StoredMoveClaim["kind"]): TransactionPlanClaimRe
 }
 
 function claimRefusalDetail(candidate: ClaimCandidate, heldBy: TransactionMoveId): string {
-  return `${candidate.label} is already claimed in this plan by move ${heldBy}. Two open moves cannot claim the same ${claimSubject(candidate.claim.kind)}; discard or change one of them.`;
+  return `${candidate.label} is already claimed by another open move (${heldBy}). Two open moves cannot claim the same ${claimSubject(candidate.claim.kind)}; discard or change one of them.`;
 }
 
 function claimSubject(kind: StoredMoveClaim["kind"]): string {

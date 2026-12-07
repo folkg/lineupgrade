@@ -220,13 +220,15 @@ export function cardAttentionDetails(card: GroupCard): ReadonlyArray<string> {
   }
 
   for (const move of cardMembers(card)) {
-    if (!isSettledMoveStatus(move.status)) {
-      add(move.resultDetail);
-    }
-    if (move.validation.status === "stale" || move.validation.status === "illegal") {
+    const hasValidationReasons =
+      (move.validation.status === "stale" || move.validation.status === "illegal") &&
+      move.validation.reasons.length > 0;
+    if (hasValidationReasons) {
       for (const reason of move.validation.reasons) {
         add(reason.detail);
       }
+    } else if (!isSettledMoveStatus(move.status)) {
+      add(move.resultDetail);
     }
   }
 
@@ -305,7 +307,8 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
       effectiveDate !== undefined && effectiveDate !== runDay
         ? ` · takes effect ${formatCalendarDate(effectiveDate)}`
         : "";
-    return `${schedulePart}${effectPart}.`;
+    const line = `${schedulePart}${effectPart}`;
+    return line.endsWith(".") ? line : `${line}.`;
   }
   if (cardAttentionDetails(card).length > 0) {
     return undefined;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TransactionMoveView } from "#contracts/connections/transactionContract.ts";
 
 import {
+  cardAttentionDetails,
   cardIsBlockedByValidation,
   cardNextActionLine,
   cardStatusLabel,
@@ -103,5 +104,40 @@ describe("transactionHelpers stale validation state", () => {
     expect(cardStatusLabel(card)).toEqual({ tone: "accent", label: "Needs your decision" });
     expect(cardNextActionLine(card)).toBe("1 move needs your decision before it can run.");
     expect(cardSuggestedScheduleDate(card, "2026-12-07")).toBe("2026-12-07");
+  });
+
+  it("prefers live validation reasons over historical skipped resultDetail", () => {
+    const move: TransactionMoveView = {
+      ...makeMove({
+        status: "open_undecided",
+        validation: {
+          status: "stale",
+          reasons: [
+            {
+              code: "roster_full",
+              detail:
+                "This move needs an open roster spot. Attach a drop to this move, or group it with a move that frees a spot.",
+            },
+          ],
+        },
+      }),
+      resultDetail: "Add Owen Power did not run because Drop Bowen Byram is not part of this run.",
+    };
+    const card = makeCard(move);
+
+    expect(cardAttentionDetails(card)).toEqual([
+      "This move needs an open roster spot. Attach a drop to this move, or group it with a move that frees a spot.",
+    ]);
+  });
+
+  it("does not emit a double trailing period on scheduled next-action lines", () => {
+    const move: TransactionMoveView = {
+      ...makeMove({ status: "open_saved", runDay: "2026-12-07" }),
+      sendsAt: "2026-12-07T08:55:00.000Z",
+    };
+    const line = cardNextActionLine(makeCard(move)) ?? "";
+
+    expect(line).not.toContain("..");
+    expect(line.endsWith(".")).toBe(true);
   });
 });
