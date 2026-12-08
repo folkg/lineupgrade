@@ -6251,3 +6251,73 @@ it.effect("counts a multi-move group as a single open transaction in owner count
     ),
   ),
 );
+
+it.effect(
+  "assigns one shared random minute per day when timing preference is enabled, holds runDue until scheduledAt, and clears on disable",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+
+      const initialPref = yield* service.readTimingPreference(owner);
+      assert.strictEqual(initialPref.enabled, false);
+
+      yield* service.saveTimingPreference(owner, {
+        enabled: true,
+        windowStartHour: 5,
+        timeZone: "America/Chicago",
+      });
+
+      const proposed = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [drop("a1", "Roster One"), drop("a2", "Roster Two")],
+      });
+      const firstId = requireMoveId(proposed.plan.moves[0]);
+      const secondId = requireMoveId(proposed.plan.moves[1]);
+
+      const saved1 = yield* service.save(owner, { team, move: firstId, runDay: "2026-11-16" });
+      const saved2 = yield* service.save(owner, { team, move: secondId, runDay: "2026-11-16" });
+      const sends1 = saved1.plan.moves.find((m) => m.move === firstId)?.sendsAt;
+      const sends2 = saved2.plan.moves.find((m) => m.move === secondId)?.sendsAt;
+      assert.isDefined(sends1);
+      assert.isDefined(sends2);
+      assert.strictEqual(DateTime.formatIso(sends1), DateTime.formatIso(sends2));
+      const sendsMs = DateTime.toEpochMillis(sends1);
+      assert.isAtLeast(
+        sendsMs,
+        DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-16T11:00:00.000Z")),
+      );
+      assert.isAtMost(
+        sendsMs,
+        DateTime.toEpochMillis(DateTime.makeUnsafe("2026-11-16T11:59:00.000Z")),
+      );
+
+      const earlyRun = yield* service.runDue(10, DateTime.subtract(sends1, { minutes: 1 }));
+      assert.strictEqual(earlyRun.counts.executed, 0);
+
+      yield* service.saveTimingPreference(owner, {
+        enabled: false,
+        windowStartHour: 5,
+        timeZone: "America/Chicago",
+      });
+      const resetPlan = yield* service.plan(owner, { team });
+      const resetSends = resetPlan.moves.find((m) => m.move === firstId)?.sendsAt;
+      assert.isUndefined(resetSends);
+    }).pipe(
+      Effect.provide(
+        serviceLayer([
+          league(
+            [
+              rostered("a1", "Roster One", "BN", ["RB"]),
+              rostered("a2", "Roster Two", "BN", ["RB"]),
+            ],
+            [],
+            { slots: [bench("BN", 2)], constraints: constraints(2) },
+          ),
+        ]),
+      ),
+    ),
+);

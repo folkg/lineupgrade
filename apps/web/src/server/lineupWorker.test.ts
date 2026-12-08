@@ -11,6 +11,10 @@ import {
   Notifications,
   type NotificationsShape,
 } from "@lineupgrade/backend/connections/Notifications";
+import {
+  TransactionPlanService,
+  type TransactionPlanServiceShape,
+} from "@lineupgrade/backend/connections/TransactionPlans";
 import { FeedbackPersistenceFailed } from "@lineupgrade/backend/feedback/Feedback";
 import {
   FeedbackRetention,
@@ -155,12 +159,52 @@ function makeWorkerTestHarness(options: {
   const idleFeedbackRetention: FeedbackRetentionShape = options.feedbackRetention ?? {
     run: () => Effect.succeed({ reports: 0, quotas: 0 }),
   };
+  const idlePlans: TransactionPlanServiceShape = {
+    propose: () => Effect.die(new Error("plans unused")),
+    proposeRefs: () => Effect.die(new Error("plans unused")),
+    evaluateRefs: () => Effect.die(new Error("plans unused")),
+    save: () => Effect.die(new Error("plans unused")),
+    edit: () => Effect.die(new Error("plans unused")),
+    discard: () => Effect.die(new Error("plans unused")),
+    discardGroup: () => Effect.die(new Error("plans unused")),
+    fix: () => Effect.die(new Error("plans unused")),
+    retry: () => Effect.die(new Error("plans unused")),
+    confirm: () => Effect.die(new Error("plans unused")),
+    submit: () => Effect.die(new Error("plans unused")),
+    runDue: () => Effect.die(new Error("plans unused")),
+    runDueForTeam: (_team, at) =>
+      Effect.succeed({
+        at,
+        counts: {
+          plans: 0,
+          claimed: 0,
+          busy: 0,
+          recovered: 0,
+          unavailable: 0,
+          moves: 0,
+          executed: 0,
+          pending: 0,
+          failed: 0,
+          skipped: 0,
+          unknown: 0,
+          retry: 0,
+        },
+      }),
+    dispatchUpcoming: () => Effect.succeed({ dispatched: 0 }),
+    readTimingPreference: () => Effect.die(new Error("plans unused")),
+    saveTimingPreference: () => Effect.die(new Error("plans unused")),
+    timeline: () => Effect.die(new Error("plans unused")),
+    list: () => Effect.die(new Error("plans unused")),
+    plan: () => Effect.die(new Error("plans unused")),
+    counts: () => Effect.die(new Error("plans unused")),
+  };
   const services = Layer.mergeAll(
     Layer.succeed(LineupWorker)(idleWorker),
     Layer.succeed(LineupDispatcher)(idleDispatcher),
     Layer.succeed(Automation)(idleAutomation),
     Layer.succeed(Notifications)(idleNotifications),
     Layer.succeed(FeedbackRetention)(idleFeedbackRetention),
+    Layer.succeed(TransactionPlanService)(idlePlans),
     FetchHttpClient.layer,
   );
 
@@ -177,6 +221,7 @@ function makeWorkerTestHarness(options: {
         | Automation
         | Notifications
         | FeedbackRetention
+        | TransactionPlanService
         | HttpClient.HttpClient
         | RequestContext
       >,

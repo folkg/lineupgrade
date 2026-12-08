@@ -1,7 +1,9 @@
 import { Automation } from "@lineupgrade/backend/connections/Automation";
+import { TeamId } from "@lineupgrade/backend/connections/FantasyTeam";
 import { LineupRunId } from "@lineupgrade/backend/connections/LineupRun";
 import { LineupDispatcher, LineupWorker } from "@lineupgrade/backend/connections/LineupWork";
 import { Notifications } from "@lineupgrade/backend/connections/Notifications";
+import { TransactionPlanService } from "@lineupgrade/backend/connections/TransactionPlans";
 import { FeedbackRetention } from "@lineupgrade/backend/feedback/FeedbackRetention";
 import type { RequestContext } from "@lineupgrade/backend/runtime/RequestContext";
 import { Cause, Config, DateTime, Effect, Exit, Option, Schema } from "effect";
@@ -21,6 +23,7 @@ type LineupWorkerServices =
   | Automation
   | Notifications
   | FeedbackRetention
+  | TransactionPlanService
   | HttpClient.HttpClient;
 
 type LineupWorkerRunner = <A, E>(
@@ -46,6 +49,10 @@ const LineupWorkerRequest = Schema.Union([
     limit: Schema.optional(
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
     ),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("run_transactions"),
+    team: TeamId,
   }),
 ]);
 const LineupWorkerRequestJson = Schema.fromJsonString(LineupWorkerRequest);
@@ -134,7 +141,12 @@ function execute(
 ): Effect.Effect<
   Response,
   import("@lineupgrade/backend/connections/LineupRun").LineupPersistenceFailed,
-  LineupWorker | LineupDispatcher | Automation | Notifications | FeedbackRetention
+  | LineupWorker
+  | LineupDispatcher
+  | Automation
+  | Notifications
+  | FeedbackRetention
+  | TransactionPlanService
 > {
   return Effect.gen(function* () {
     switch (request.action) {
@@ -160,6 +172,20 @@ function execute(
         const dispatcher = yield* LineupDispatcher;
         const summary = yield* dispatcher.repair(request.limit ?? 50);
         return json({ status: "ok", action: request.action, ...summary });
+      }
+      case "run_transactions": {
+        const plans = yield* TransactionPlanService;
+        const at = yield* DateTime.now;
+        const result = yield* Effect.result(plans.runDueForTeam(request.team, at));
+        if (result._tag === "Failure") {
+          return new Response("The worker could not run scheduled transactions", { status: 503 });
+        }
+        return json({
+          status: "ok",
+          action: request.action,
+          team: request.team,
+          counts: result.success.counts,
+        });
       }
       case "tick": {
         const automation = yield* Automation;

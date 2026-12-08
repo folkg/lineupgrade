@@ -24,6 +24,7 @@ import {
   dayTeamCards,
   describeTransactionQueryError,
   earlierTeamLine,
+  formatRunWindow,
   moveCount,
   moveOutcome,
   moveSummary,
@@ -44,6 +45,7 @@ import {
   TransactionCountsQuery,
   TransactionMovesQuery,
   TransactionTimelineQuery,
+  TransactionTimingPreferenceQuery,
 } from "#ui/queries/TransactionQueries.ts";
 import { AppRoute } from "#ui/routes.ts";
 import { ActionBar } from "#ui/shared-ui/ActionBar.ts";
@@ -461,6 +463,10 @@ const TransactionsPageBase = Html.component({
       query: TransactionCountsQuery,
       args: () => ({}),
     },
+    timingPreference: {
+      query: TransactionTimingPreferenceQuery,
+      args: () => ({}),
+    },
     timeline: {
       query: TransactionTimelineQuery,
       args: () => ({}),
@@ -838,6 +844,8 @@ const TransactionsPageBase = Html.component({
     }),
   view: (h, model) => {
     const countsQuery = h.queries.counts;
+    const timingPref =
+      h.queries.timingPreference._tag === "Success" ? h.queries.timingPreference.value : undefined;
     const timelineQuery = h.queries.timeline;
     const endedQuery = h.queries.ended;
 
@@ -1244,7 +1252,9 @@ const TransactionsPageBase = Html.component({
                                                               ? isScheduled
                                                                 ? "You picked today's date. Submitting will run this move right away."
                                                                 : "Moves this card to Today so you can run it when ready."
-                                                              : `Runs automatically at the first lineup check on ${formatCalendarDate(selectedScheduleDate)}.`,
+                                                              : timingPref?.enabled === true
+                                                                ? `Runs at a random minute between ${formatRunWindow(timingPref.windowStartHour)} on ${formatCalendarDate(selectedScheduleDate)}.`
+                                                                : `Runs automatically at the first lineup check on ${formatCalendarDate(selectedScheduleDate)}.`,
                                                           onUpdate: ({ value }) =>
                                                             TransactionsPageMessage.ScheduleDateChanged(
                                                               { value },
@@ -1566,6 +1576,7 @@ export const TransactionsPage = TransactionsPageBase.pipe(
   Component.provide(
     Layer.mergeAll(
       TransactionCountsQuery.layer,
+      TransactionTimingPreferenceQuery.layer,
       TransactionTimelineQuery.layer,
       TransactionMovesQuery.layer,
       ConfirmTransactionMovesCommand.layer,

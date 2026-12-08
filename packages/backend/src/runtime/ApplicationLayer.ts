@@ -31,7 +31,10 @@ import { FantasyQueriesLive } from "#contexts/connections/internal/FantasyQuerie
 import { nhlGameSource } from "#contexts/connections/internal/game-sources/nhl/NhlGameSource.ts";
 import { HostedLinkingLive } from "#contexts/connections/internal/HostedLinkingLive.ts";
 import { HostedLinkingRepository } from "#contexts/connections/internal/HostedLinkingRepository.ts";
-import { LineupDeliveryCloudTasks } from "#contexts/connections/internal/LineupDeliveryCloudTasks.ts";
+import {
+  LineupDeliveryCloudTasks,
+  TransactionScheduleCloudTasks,
+} from "#contexts/connections/internal/LineupDeliveryCloudTasks.ts";
 import { LineupDeliveryLocal } from "#contexts/connections/internal/LineupDeliveryLocal.ts";
 import { LineupDispatcherLive } from "#contexts/connections/internal/LineupDispatcherLive.ts";
 import { LineupRunRepository } from "#contexts/connections/internal/LineupRunRepository.ts";
@@ -61,6 +64,7 @@ import { ProviderRegistry, providerRegistryOf } from "#contexts/connections/Prov
 import type { RetentionSweep } from "#contexts/connections/Retention.ts";
 import type { Teams } from "#contexts/connections/Teams.ts";
 import type { TransactionOffers } from "#contexts/connections/TransactionOffers.ts";
+import { TransactionScheduleDispatcher } from "#contexts/connections/TransactionPlans.ts";
 import { TransactionPlanService } from "#contexts/connections/TransactionPlans.ts";
 import type { Feedback } from "#contexts/feedback/Feedback.ts";
 import type { FeedbackRetention } from "#contexts/feedback/FeedbackRetention.ts";
@@ -139,10 +143,20 @@ const TransactionPlanWritesLayer = TransactionPlanWritesLive.pipe(
   Layer.provide(CredentialEncryptionLayer),
   Layer.provide(ProviderLayer),
 );
+const TransactionScheduleDispatcherLayer = Layer.unwrap(
+  Config.option(Config.String("LINEUP_CLOUD_TASKS_QUEUE")).pipe(
+    Effect.map((queue) =>
+      Option.isSome(queue)
+        ? TransactionScheduleCloudTasks.pipe(Layer.provide(FetchHttpClient.layer))
+        : TransactionScheduleDispatcher.noopLayer,
+    ),
+  ),
+);
 const TransactionPlansLayer = TransactionPlanServiceLive.pipe(
   Layer.provide(TransactionPlanRepositoryLayer),
   Layer.provide(TransactionPlanFactsLayer),
   Layer.provide(TransactionPlanWritesLayer),
+  Layer.provide(TransactionScheduleDispatcherLayer),
   Layer.provide(QueryTokens.layer),
   Layer.provide(NodeCrypto.layer),
 );
@@ -275,6 +289,7 @@ export const WorkerApplicationLayer = Layer.mergeAll(
   NotificationsLayer,
   LineupDispatcherLayer,
   LineupWorkerLayer,
+  TransactionPlansLayer,
   FeedbackRetentionLayer,
   FetchHttpClient.layer,
 ).pipe(
@@ -288,6 +303,7 @@ export type WorkerBackendServices =
   | Notifications
   | LineupDispatcher
   | LineupWorker
+  | TransactionPlanService
   | FeedbackRetention
   | HttpClient.HttpClient;
 

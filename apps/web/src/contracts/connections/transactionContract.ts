@@ -314,6 +314,12 @@ export type TransactionSaveMoveRequest = {
   readonly runDay: string;
 };
 
+export type TransactionTimingPreferenceData = {
+  readonly enabled: boolean;
+  readonly windowStartHour: number;
+  readonly timeZone: string;
+};
+
 export type TransactionDiscardMoveRequest = {
   readonly team: string;
   readonly move: string;

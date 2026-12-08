@@ -123,6 +123,13 @@ export const ownedDataInventory: ReadonlyArray<OwnedDataClass> = [
     withheld: [],
   },
   {
+    table: "transaction_timing_preferences",
+    label: "Scheduled transaction timing",
+    needsAccountIdentity: false,
+    where: ownerRows("user_id"),
+    withheld: [],
+  },
+  {
     table: "notifications",
     label: "Notifications",
     needsAccountIdentity: false,

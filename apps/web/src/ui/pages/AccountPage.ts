@@ -7,6 +7,7 @@ import { AppApi } from "#ui/api/AppApi.ts";
 import { type ThemePreference } from "#ui/app-shell/theme.ts";
 import { ThemeProvider, ThemeProviderMessage } from "#ui/app-shell/ThemeProvider.ts";
 import { ConnectionsSection } from "#ui/pages/ConnectionsSection.ts";
+import { ScheduledTransactionsSection } from "#ui/pages/ScheduledTransactionsSection.ts";
 import { clearCachedTeamLayout } from "#ui/pages/teams/teamSkeletonCache.ts";
 import { AccountExportStatusQuery } from "#ui/queries/AccountQueries.ts";
 import { AppQueryError, unwrapUseCase } from "#ui/queries/schema.ts";
@@ -518,6 +519,7 @@ const AccountContentBase = Html.component({
               }),
             ],
           }),
+          ScheduledTransactionsSection(h, { key: "scheduled-transactions-section" }),
           ConnectionsSection(h, { key: "connections-section" }),
           Stack(h, {
             as: "section",

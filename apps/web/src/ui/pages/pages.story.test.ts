@@ -197,6 +197,7 @@ describe("TransactionsPage stories", () => {
           expect(story.model.completedKeys).toEqual([]);
 
           story.keepPending("counts");
+          story.keepPending("timingPreference");
           story.keepPending("timeline");
 
           story.send({ _tag: "ToggleEarlier" });

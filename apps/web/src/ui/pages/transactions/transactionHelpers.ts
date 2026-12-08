@@ -72,6 +72,26 @@ export function transactionCount(count: number): string {
   return `${String(count)} ${count === 1 ? "transaction" : "transactions"}`;
 }
 
+function formatHourLabel(hour: number): string {
+  const normalized = ((hour % 24) + 24) % 24;
+  const period = normalized < 12 ? "a.m." : "p.m.";
+  const display = normalized % 12 === 0 ? 12 : normalized % 12;
+  return `${String(display)}:00 ${period}`;
+}
+
+export function formatRunWindow(startHour: number): string {
+  const start = ((startHour % 24) + 24) % 24;
+  const end = (start + 1) % 24;
+  const startPeriod = start < 12 ? "a.m." : "p.m.";
+  const endPeriod = end < 12 ? "a.m." : "p.m.";
+  const startDisplay = start % 12 === 0 ? 12 : start % 12;
+  const endDisplay = end % 12 === 0 ? 12 : end % 12;
+  if (startPeriod === endPeriod) {
+    return `${String(startDisplay)}:00–${String(endDisplay)}:00 ${endPeriod}`;
+  }
+  return `${formatHourLabel(start)}–${formatHourLabel(end)}`;
+}
+
 export function openTransactionCount(count: number): string {
   return `${String(count)} open ${count === 1 ? "transaction" : "transactions"}`;
 }

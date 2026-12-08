@@ -1,6 +1,7 @@
 import {
   Clock,
   Config,
+  DateTime,
   Effect,
   Layer,
   Option,
@@ -17,6 +18,10 @@ import type {
   LineupDeliveryOutcome,
   LineupDeliveryShape,
 } from "#contexts/connections/LineupWork.ts";
+import {
+  TransactionScheduleDispatcher,
+  type TransactionScheduleDispatchInput,
+} from "#contexts/connections/TransactionPlans.ts";
 import { RequestContext } from "#runtime/RequestContext.ts";
 
 const metadataTokenUrl =
@@ -35,10 +40,16 @@ const DeliveryBody = Schema.Struct({
   runs: Schema.Array(Schema.String),
 });
 const DeliveryBodyJson = Schema.fromJsonString(DeliveryBody);
+const TransactionRunBody = Schema.Struct({
+  action: Schema.Literal("run_transactions"),
+  team: Schema.String,
+});
+const TransactionRunBodyJson = Schema.fromJsonString(TransactionRunBody);
 const TaskRequestJson = Schema.fromJsonString(
   Schema.Struct({
     task: Schema.Struct({
       name: Schema.String,
+      scheduleTime: Schema.optional(Schema.String),
       httpRequest: Schema.Struct({
         url: Schema.String,
         httpMethod: Schema.Literal("POST"),
@@ -140,6 +151,86 @@ export const LineupDeliveryCloudTasks = Layer.effect(
       });
 
     return LineupDelivery.of({ enqueueMany });
+  }),
+);
+
+export const TransactionScheduleCloudTasks = Layer.effect(
+  TransactionScheduleDispatcher,
+  Effect.gen(function* () {
+    const http = yield* HttpClient.HttpClient;
+    const queue = yield* Config.String("LINEUP_CLOUD_TASKS_QUEUE");
+    const configuredWorkerUrl = yield* Config.option(Config.String("LINEUP_WORKER_URL"));
+    const serviceAccount = yield* Config.String("LINEUP_QUEUE_SERVICE_ACCOUNT");
+    const tokenCache = yield* Ref.make<CachedMetadataToken | undefined>(undefined);
+    const tokenLock = Semaphore.makeUnsafe(1);
+
+    const scheduleTeamRun = (input: TransactionScheduleDispatchInput): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const workerUrl = Option.isSome(configuredWorkerUrl)
+          ? trimTrailingSlashes(configuredWorkerUrl.value)
+          : yield* Effect.map(Effect.serviceOption(RequestContext), (context) =>
+              Option.isSome(context) ? requestOrigin(context.value.request) : undefined,
+            );
+        if (workerUrl === undefined) {
+          return;
+        }
+        const accessToken = yield* tokenLock.withPermit(cachedAccessToken(http, tokenCache));
+        const safeDedupe = EffectString.replace(/[^A-Za-z0-9_-]/gu, "-")(input.dedupeKey);
+        const taskName = `${queue}/tasks/tx-${input.team}-${safeDedupe}`;
+        const body = yield* Schema.encodeEffect(TransactionRunBodyJson)({
+          action: "run_transactions" as const,
+          team: input.team,
+        }).pipe(Effect.mapError(() => LineupDeliveryFailed.make({ reason: "rejected" })));
+        const requestBody = yield* Schema.encodeEffect(TaskRequestJson)({
+          task: {
+            name: taskName,
+            scheduleTime: DateTime.formatIso(input.runAt),
+            httpRequest: {
+              url: `${workerUrl}/api/internal/lineup-worker`,
+              httpMethod: "POST" as const,
+              headers: { "content-type": "application/json" as const },
+              body: btoa(body),
+              oidcToken: {
+                serviceAccountEmail: serviceAccount,
+                audience: workerUrl,
+              },
+            },
+          },
+        }).pipe(Effect.mapError(() => LineupDeliveryFailed.make({ reason: "rejected" })));
+        const response = yield* http
+          .post(`${cloudTasksTasksUrl}/${queue}/tasks`, {
+            headers: {
+              authorization: `Bearer ${accessToken}`,
+              "content-type": "application/json",
+            },
+            body: HttpBody.text(requestBody, "application/json"),
+          })
+          .pipe(Effect.mapError(() => LineupDeliveryFailed.make({ reason: "unavailable" })));
+        if (response.status === 409) {
+          return;
+        }
+        if (response.status === 401) {
+          yield* Ref.set(tokenCache, undefined);
+          return yield* LineupDeliveryFailed.make({ reason: "unavailable" });
+        }
+        if (response.status < 200 || response.status >= 300) {
+          return yield* LineupDeliveryFailed.make({ reason: "unavailable" });
+        }
+      }).pipe(
+        Effect.withSpan("TransactionScheduleCloudTasks.scheduleTeamRun"),
+        Effect.catch((cause) =>
+          Effect.logWarning(
+            "Failed to enqueue delayed transaction task; hourly tick will backstop",
+            {
+              team: input.team,
+              runAt: DateTime.formatIso(input.runAt),
+              cause,
+            },
+          ),
+        ),
+      );
+
+    return { scheduleTeamRun };
   }),
 );
 

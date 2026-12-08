@@ -3,6 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { createSelectSchema } from "drizzle-orm/effect-schema";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
+  boolean,
   foreignKey,
   index,
   integer,
@@ -49,6 +50,15 @@ import {
   TransactionRunTrigger,
 } from "./TransactionPlanRecord.ts";
 
+export const transactionTimingPreferences = pgTable("transaction_timing_preferences", {
+  userId: text("user_id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  windowStartHour: integer("window_start_hour").notNull().default(5),
+  timeZone: text("time_zone").notNull().default("America/New_York"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const transactionPlans = pgTable(
   "transaction_plans",
   {
@@ -88,6 +98,7 @@ export const transactionMoves = pgTable(
     bid: integer("bid"),
     reason: text("reason").notNull(),
     runDay: text("run_day"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     effectiveDate: text("effective_date"),
     phase: text("phase", { enum: ["with_league", "won", "lost"] }),
     attempts: jsonb("attempts").notNull().default([]),
@@ -133,6 +144,9 @@ export const transactionMoves = pgTable(
     index("transaction_moves_due_idx")
       .on(table.runDay, table.decision)
       .where(openMovePredicate(table)),
+    index("transaction_moves_scheduled_at_idx")
+      .on(table.scheduledAt)
+      .where(isNotNull(table.scheduledAt)),
   ],
 );
 
@@ -315,6 +329,7 @@ const TransactionMoveSelect = createSelectSchema(transactionMoves, {
   bid: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   reason: Schema.NonEmptyString,
   runDay: Schema.NullOr(StoredMoveDate),
+  scheduledAt: Schema.NullOr(Schema.DateTimeUtcFromDate),
   effectiveDate: Schema.NullOr(StoredMoveDate),
   phase: Schema.NullOr(TransactionMovePhase),
   attempts: Schema.Unknown,
@@ -398,6 +413,7 @@ export const TransactionMoveRow = TransactionMoveSelect.pipe(
             ...(row.bid === null ? {} : { bid: row.bid }),
             reason: row.reason,
             ...(row.runDay === null ? {} : { runDay: row.runDay }),
+            ...(row.scheduledAt === null ? {} : { scheduledAt: row.scheduledAt }),
             ...(row.effectiveDate === null ? {} : { effectiveDate: row.effectiveDate }),
             ...(row.phase === null ? {} : { phase: row.phase }),
             attempts,
@@ -464,6 +480,7 @@ export const TransactionMoveRow = TransactionMoveSelect.pipe(
             bid: record.bid ?? null,
             reason: record.reason,
             runDay: record.runDay ?? null,
+            scheduledAt: record.scheduledAt ?? null,
             effectiveDate: record.effectiveDate ?? null,
             phase: record.phase ?? null,
             attempts,

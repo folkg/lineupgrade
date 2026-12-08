@@ -28,8 +28,10 @@ import {
   TransactionPlanService,
   TransactionPlanTeamNotFound,
   TransactionRunId as TransactionRunIdSchema,
+  TransactionScheduleDispatcher,
   isOpenMove,
 } from "#contexts/connections/TransactionPlans.ts";
+import type { TransactionTimingPreference } from "#contexts/connections/TransactionPlans.ts";
 import type {
   TransactionDecision,
   TransactionMoveCursor,
@@ -106,6 +108,7 @@ import type {
 import type { TransactionMoveSettlement, TransactionPlanRef } from "./TransactionPlanRepository.ts";
 import { TransactionPlanRepository } from "./TransactionPlanRepository.ts";
 import { TransactionPlanWrites } from "./TransactionPlanWrites.ts";
+import { computeScheduledAt } from "./TransactionTiming.ts";
 
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(value: A, f: (value: A) => B): B;
 function optionalArrayValue<A extends ReadonlyArray<unknown>, B>(
@@ -228,6 +231,61 @@ export const TransactionPlanServiceLive = Layer.effect(
     const repository = yield* TransactionPlanRepository;
     const factsPort = yield* TransactionPlanFacts;
     const tokens = yield* QueryTokens;
+    const maybeDispatcher = yield* Effect.serviceOption(TransactionScheduleDispatcher);
+    const scheduleDispatcher = Option.getOrElse(maybeDispatcher, () => ({
+      scheduleTeamRun: () => Effect.void,
+    }));
+
+    const lookaheadWindowMinutes = 65;
+
+    const dispatchIfSoon = (input: {
+      readonly team: TeamId;
+      readonly runDay: StoredMoveDate;
+      readonly scheduledAt: DateTime.Utc | undefined;
+      readonly at: DateTime.Utc;
+    }): Effect.Effect<void> => {
+      if (input.scheduledAt === undefined) {
+        return Effect.void;
+      }
+      const scheduledMs = DateTime.toEpochMillis(input.scheduledAt);
+      const nowMs = DateTime.toEpochMillis(input.at);
+      const horizonMs = DateTime.toEpochMillis(
+        DateTime.add(input.at, { minutes: lookaheadWindowMinutes }),
+      );
+      if (scheduledMs <= nowMs || scheduledMs > horizonMs) {
+        return Effect.void;
+      }
+      const minuteBucket = Math.floor(scheduledMs / 60_000);
+      return scheduleDispatcher.scheduleTeamRun({
+        team: input.team,
+        runAt: input.scheduledAt,
+        dedupeKey: `${input.runDay}-${String(minuteBucket)}`,
+      });
+    };
+
+    const resolveScheduledAtForDay = (input: {
+      readonly userId: UserId;
+      readonly runDay: StoredMoveDate;
+      readonly preference: TransactionTimingPreference;
+      readonly providerTimeZone: string | undefined;
+    }): Effect.Effect<DateTime.Utc | undefined, TransactionPlanPersistenceFailed> =>
+      Effect.gen(function* () {
+        if (!input.preference.enabled) {
+          return undefined;
+        }
+        const existing = yield* repository.readScheduledAtForOwnerDay({
+          userId: input.userId,
+          runDay: input.runDay,
+        });
+        if (Option.isSome(existing)) {
+          return existing.value;
+        }
+        return computeScheduledAt({
+          runDay: input.runDay,
+          preference: input.preference,
+          providerTimeZone: input.providerTimeZone,
+        });
+      });
     const writes = yield* TransactionPlanWrites;
     const random = yield* SecureRandom.SecureRandom;
     const newId = random.ulid;
@@ -527,22 +585,51 @@ export const TransactionPlanServiceLive = Layer.effect(
           roster,
           placeClaims: (place) => exclusivePlace(rule, place),
         });
-        const appends = EffectArray.map(
-          EffectArray.filter(
-            fixed.entries,
-            (entry) =>
-              acceptedIds.has(entry.candidate.id) &&
-              (entry.funded === undefined || acceptedIds.has(entry.funded)),
-          ),
+        const preference = yield* repository.readTimingPreference(userId);
+        const scheduledByDay = new Map<string, DateTime.Utc | undefined>();
+        const scheduledForAppend = (
+          runDay: StoredMoveDate | undefined,
+        ): Effect.Effect<DateTime.Utc | undefined, TransactionPlanPersistenceFailed> =>
+          Effect.gen(function* () {
+            if (!preference.enabled || runDay === undefined || runDay <= facts.today) {
+              return undefined;
+            }
+            if (scheduledByDay.has(runDay)) {
+              return scheduledByDay.get(runDay);
+            }
+            const resolved = yield* resolveScheduledAtForDay({
+              userId,
+              runDay,
+              preference,
+              providerTimeZone: facts.timing.timeZone,
+            });
+            scheduledByDay.set(runDay, resolved);
+            return resolved;
+          });
+        const acceptedEntries = EffectArray.filter(
+          fixed.entries,
           (entry) =>
-            appendOf(
-              entry.candidate,
-              entryOf(evaluated, entry.candidate.id),
-              planClaims.claims.get(entry.candidate.id) ?? [],
-              input.proposedBy,
-              decision,
-              at,
-            ),
+            acceptedIds.has(entry.candidate.id) &&
+            (entry.funded === undefined || acceptedIds.has(entry.funded)),
+        );
+        const appends = yield* Effect.forEach(
+          acceptedEntries,
+          (entry) =>
+            Effect.gen(function* () {
+              const appended = appendOf(
+                entry.candidate,
+                entryOf(evaluated, entry.candidate.id),
+                planClaims.claims.get(entry.candidate.id) ?? [],
+                input.proposedBy,
+                decision,
+                at,
+              );
+              const scheduledAt = yield* scheduledForAppend(appended.content.runDay);
+              return scheduledAt === undefined
+                ? appended
+                : { ...appended, content: { ...appended.content, scheduledAt } };
+            }),
+          { concurrency: 1 },
         );
         const [first, ...rest] = appends;
         if (first === undefined) {
@@ -554,6 +641,14 @@ export const TransactionPlanServiceLive = Layer.effect(
           at,
           moves: [first, ...rest],
         });
+        yield* Effect.forEach(
+          [...scheduledByDay.entries()],
+          ([runDay, scheduledAt]) =>
+            Schema.is(StoredMoveDate)(runDay)
+              ? dispatchIfSoon({ team: input.team, runDay, scheduledAt, at })
+              : Effect.void,
+          { concurrency: 4 },
+        );
       }
 
       return {
@@ -1163,7 +1258,20 @@ export const TransactionPlanServiceLive = Layer.effect(
       }
 
       const entry = entryOf(evaluatedMoves(after), move.id);
-      const content = contentOfMove(move, entry, input.runDay, facts.today, decision, at);
+      const preference = yield* repository.readTimingPreference(userId);
+      const scheduledAt =
+        input.runDay > facts.today && preference.enabled
+          ? yield* resolveScheduledAtForDay({
+              userId,
+              runDay: input.runDay,
+              preference,
+              providerTimeZone: facts.timing.timeZone,
+            })
+          : undefined;
+      const content = {
+        ...contentOfMove(move, entry, input.runDay, facts.today, decision, at),
+        scheduledAt,
+      };
       yield* repository.editMove({
         userId,
         team: input.team,
@@ -1176,11 +1284,18 @@ export const TransactionPlanServiceLive = Layer.effect(
         groupDays: EffectArray.map(peers, (peer) => ({
           move: peer.id,
           runDay: input.runDay,
+          scheduledAt,
           effectiveDate: entryOf(evaluatedMoves(after), peer.id).effectiveDate,
           decision: decisionFor(input.runDay, facts.today),
           decidedBy: decision.decidedBy,
           surface: decision.surface,
         })),
+      });
+      yield* dispatchIfSoon({
+        team: input.team,
+        runDay: input.runDay,
+        scheduledAt,
+        at,
       });
 
       return {
@@ -2579,7 +2694,9 @@ export const TransactionPlanServiceLive = Layer.effect(
             (move) =>
               move.userId === plan.userId &&
               move.team === plan.team &&
-              (move.runDay === undefined || move.runDay <= facts.today),
+              (move.runDay === undefined || move.runDay <= facts.today) &&
+              (move.scheduledAt === undefined ||
+                DateTime.toEpochMillis(move.scheduledAt) <= DateTime.toEpochMillis(at)),
           )
         );
       });
@@ -3079,6 +3196,138 @@ export const TransactionPlanServiceLive = Layer.effect(
       } satisfies TransactionPlanRead;
     });
 
+    const runDueForTeam = Effect.fn("TransactionPlanService.runDueForTeam")(function* (
+      team: TeamId,
+      at: DateTime.Utc,
+    ) {
+      const before = DateTime.formatIsoDateUtc(DateTime.add(at, { days: 1 }));
+      const candidate = yield* repository.readDuePlanForTeam({ team, before });
+      if (Option.isNone(candidate)) {
+        return { at, counts: emptyRunCounts() };
+      }
+      return yield* runDue(50, at);
+    });
+
+    const dispatchUpcoming = Effect.fn("TransactionPlanService.dispatchUpcoming")(function* (
+      limit: number,
+      at: DateTime.Utc,
+    ) {
+      const upcoming = yield* repository.readUpcomingScheduledPlans({
+        after: at,
+        before: DateTime.add(at, { minutes: lookaheadWindowMinutes }),
+        limit,
+      });
+      yield* Effect.forEach(
+        upcoming,
+        (entry) => {
+          const minuteBucket = Math.floor(DateTime.toEpochMillis(entry.scheduledAt) / 60_000);
+          return scheduleDispatcher.scheduleTeamRun({
+            team: entry.team,
+            runAt: entry.scheduledAt,
+            dedupeKey: `${entry.runDay}-${String(minuteBucket)}`,
+          });
+        },
+        { concurrency: 4 },
+      );
+      return { dispatched: upcoming.length };
+    });
+
+    const readTimingPreference = Effect.fn("TransactionPlanService.readTimingPreference")(
+      function* (userId: UserId) {
+        return yield* repository.readTimingPreference(userId);
+      },
+    );
+
+    const saveTimingPreference = Effect.fn("TransactionPlanService.saveTimingPreference")(
+      function* (userId: UserId, preference: TransactionTimingPreference) {
+        const at = yield* DateTime.now;
+        const saved = yield* repository.saveTimingPreference({ userId, preference, at });
+        const openScheduled = yield* repository.readOpenScheduledMovesForOwner(userId);
+        if (openScheduled.length === 0) {
+          return saved;
+        }
+        if (!saved.enabled) {
+          yield* repository.updateMovesScheduledAt({
+            userId,
+            updates: EffectArray.map(openScheduled, (move) => ({
+              move: move.id,
+              scheduledAt: undefined,
+            })),
+            at,
+          });
+          return saved;
+        }
+        const distinctTeams = [...new Set(EffectArray.map(openScheduled, (move) => move.team))];
+        const timeZoneByTeam = new Map<TeamId, string | undefined>();
+        yield* Effect.forEach(
+          distinctTeams,
+          (teamId) =>
+            Effect.result(
+              factsPort.read({
+                userId,
+                team: teamId,
+                at,
+                players: [],
+                needsBudget: false,
+              }),
+            ).pipe(
+              Effect.map((result) => {
+                timeZoneByTeam.set(
+                  teamId,
+                  result._tag === "Success" ? result.success.timing.timeZone : undefined,
+                );
+              }),
+            ),
+          { concurrency: 3 },
+        );
+        const scheduledByDay = new Map<string, DateTime.Utc | undefined>();
+        const updates: Array<{
+          readonly move: TransactionMoveId;
+          readonly scheduledAt: DateTime.Utc | undefined;
+        }> = [];
+        const toDispatch = new Map<
+          string,
+          {
+            readonly team: TeamId;
+            readonly runDay: StoredMoveDate;
+            readonly scheduledAt: DateTime.Utc;
+          }
+        >();
+        for (const move of openScheduled) {
+          const runDay = move.runDay;
+          if (runDay === undefined) {
+            continue;
+          }
+          let scheduledAt = scheduledByDay.get(runDay);
+          if (!scheduledByDay.has(runDay)) {
+            scheduledAt = computeScheduledAt({
+              runDay,
+              preference: saved,
+              providerTimeZone: timeZoneByTeam.get(move.team),
+            });
+            scheduledByDay.set(runDay, scheduledAt);
+          }
+          updates.push({ move: move.id, scheduledAt });
+          if (scheduledAt !== undefined) {
+            toDispatch.set(`${move.team}:${runDay}`, { team: move.team, runDay, scheduledAt });
+          }
+        }
+        yield* repository.updateMovesScheduledAt({ userId, updates, at });
+        yield* Effect.forEach(
+          [...toDispatch.values()],
+          (entry) =>
+            dispatchIfSoon({
+              team: entry.team,
+              runDay: entry.runDay,
+              scheduledAt: entry.scheduledAt,
+              at,
+            }),
+          { concurrency: 4 },
+        );
+        return saved;
+      },
+    );
+
     const counts = Effect.fn("TransactionPlanService.counts")(function* (
       userId: UserId,
       input: TransactionPlanCountsInput,
@@ -3102,6 +3351,10 @@ export const TransactionPlanServiceLive = Layer.effect(
       confirm,
       submit,
       runDue,
+      runDueForTeam,
+      dispatchUpcoming,
+      readTimingPreference,
+      saveTimingPreference,
       timeline,
       list,
       plan,

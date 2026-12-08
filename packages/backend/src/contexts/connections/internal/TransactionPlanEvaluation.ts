@@ -1807,9 +1807,13 @@ function moveEvaluation(
   const effectiveDate = effectiveDateFor(step.move, runDay, facts.timing);
   const scoringWeek = scoringWeekFor(effectiveDate, facts.timing);
   const sendsAt =
-    runDay > facts.today && facts.timing.timeZone !== undefined
+    step.move.scheduledAt ??
+    (runDay > facts.today && facts.timing.timeZone !== undefined
       ? firstCheckOnDay(runDay, facts.timing.timeZone)
-      : undefined;
+      : undefined);
+  const dueBySchedule =
+    step.move.scheduledAt === undefined ||
+    DateTime.toEpochMillis(step.move.scheduledAt) <= DateTime.toEpochMillis(checkedAt);
   return {
     move: step.move.id,
     group: step.move.group,
@@ -1820,7 +1824,7 @@ function moveEvaluation(
     effectiveDate,
     ...(scoringWeek === undefined ? {} : { scoringWeek }),
     ...(sendsAt === undefined ? {} : { sendsAt }),
-    dueToday: runDay === facts.today && isDueDecision(step.move.decision),
+    dueToday: runDay === facts.today && isDueDecision(step.move.decision) && dueBySchedule,
     runPosition,
     dependsOn: step.dependsOn,
     projectedRoster: step.projectedRoster,
@@ -2524,6 +2528,7 @@ export type TransactionPlanMove = Pick<
   | "placement"
   | "bid"
   | "runDay"
+  | "scheduledAt"
   | "effectiveDate"
   | "phase"
   | "result"

@@ -29,10 +29,12 @@ import {
   readTransactionCounts,
   readTransactionPlan,
   readTransactionTimeline,
+  readTransactionTimingPreference,
   refreshTeams,
   retryTransactionMove,
   saveTeamNote,
   saveTransactionMove,
+  saveTransactionTimingPreference,
   startHostedLinking,
   submitFeedback,
   type HostedLinkingCookieInstruction,
@@ -73,6 +75,8 @@ export type ApiRouterHandlers = {
   readonly readLineupRun: typeof readLineupRun;
   readonly saveTeamNote: typeof saveTeamNote;
   readonly readTransactionCounts: typeof readTransactionCounts;
+  readonly readTransactionTimingPreference: typeof readTransactionTimingPreference;
+  readonly saveTransactionTimingPreference: typeof saveTransactionTimingPreference;
   readonly listTransactionMoves: typeof listTransactionMoves;
   readonly readTransactionTimeline: typeof readTransactionTimeline;
   readonly readTransactionPlan: typeof readTransactionPlan;
@@ -118,6 +122,8 @@ const defaultHandlers: ApiRouterHandlers = {
   readLineupRun,
   saveTeamNote,
   readTransactionCounts,
+  readTransactionTimingPreference,
+  saveTransactionTimingPreference,
   listTransactionMoves,
   readTransactionTimeline,
   readTransactionPlan,
@@ -184,6 +190,10 @@ export function makeApiRouterLayer(
     saveTeamNote: overrides?.saveTeamNote ?? defaultHandlers.saveTeamNote,
     readTransactionCounts:
       overrides?.readTransactionCounts ?? defaultHandlers.readTransactionCounts,
+    readTransactionTimingPreference:
+      overrides?.readTransactionTimingPreference ?? defaultHandlers.readTransactionTimingPreference,
+    saveTransactionTimingPreference:
+      overrides?.saveTransactionTimingPreference ?? defaultHandlers.saveTransactionTimingPreference,
     listTransactionMoves: overrides?.listTransactionMoves ?? defaultHandlers.listTransactionMoves,
     readTransactionTimeline:
       overrides?.readTransactionTimeline ?? defaultHandlers.readTransactionTimeline,
@@ -298,6 +308,16 @@ export function makeApiRouterLayer(
         "GET",
         "/api/app/transactions/counts",
         fromGetUseCase(handlers.readTransactionCounts),
+      );
+      yield* router.add(
+        "GET",
+        "/api/app/transactions/timing",
+        fromGetUseCase(handlers.readTransactionTimingPreference),
+      );
+      yield* router.add(
+        "POST",
+        "/api/app/transactions/timing",
+        fromPostUseCase(handlers.saveTransactionTimingPreference),
       );
       yield* router.add(
         "POST",

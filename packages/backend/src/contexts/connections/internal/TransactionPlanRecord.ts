@@ -121,6 +121,7 @@ const TransactionMoveFields = {
   bid: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   reason: Schema.NonEmptyString,
   runDay: Schema.optional(StoredMoveDate),
+  scheduledAt: Schema.optional(Schema.DateTimeUtc),
   effectiveDate: Schema.optional(StoredMoveDate),
   phase: Schema.optional(TransactionMovePhase),
   attempts: Schema.Array(StoredMoveAttempt),

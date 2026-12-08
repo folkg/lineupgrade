@@ -32,6 +32,10 @@ import { SecureRandom } from "effect/crypto";
 
 import { UserId } from "#contexts/auth/User.ts";
 import { TeamId } from "#contexts/connections/FantasyTeam.ts";
+import {
+  defaultTransactionTimingPreference,
+  type TransactionTimingPreference,
+} from "#contexts/connections/TransactionPlans.ts";
 import { anyOf } from "#database/dbUtilities.ts";
 
 import { ConnectionsDatabase } from "./ConnectionsDatabase.ts";
@@ -81,6 +85,7 @@ import {
   transactionMoveSteps,
   transactionPlans,
   transactionRuns,
+  transactionTimingPreferences,
 } from "./TransactionPlanTables.ts";
 function optionalValue<A>(): A | undefined {
   return undefined;
@@ -104,6 +109,7 @@ export type TransactionMoveContent = {
   readonly bid: number | undefined;
   readonly reason: string;
   readonly runDay: StoredMoveDate | undefined;
+  readonly scheduledAt?: DateTime.Utc | undefined;
   readonly effectiveDate: StoredMoveDate | undefined;
   readonly phase: TransactionMovePhase | undefined;
   readonly attempts: ReadonlyArray<StoredMoveAttempt>;
@@ -170,6 +176,7 @@ type TransactionMoveEdit = {
 type TransactionMoveDay = {
   readonly move: TransactionMoveId;
   readonly runDay: StoredMoveDate | undefined;
+  readonly scheduledAt?: DateTime.Utc | undefined;
   readonly effectiveDate: StoredMoveDate | undefined;
   readonly decision: TransactionMoveDecision;
   readonly decidedBy: TransactionDecisionActor;
@@ -323,6 +330,8 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
                   .update(transactionMoves)
                   .set({
                     runDay: day.runDay ?? null,
+                    scheduledAt:
+                      day.scheduledAt === undefined ? null : DateTime.toDateUtc(day.scheduledAt),
                     effectiveDate: day.effectiveDate ?? null,
                     decision: day.decision,
                     decidedAt: at,
@@ -1399,6 +1408,243 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
         },
       );
 
+      const readTimingPreference = Effect.fn("TransactionPlanRepository.readTimingPreference")(
+        function* (userId: UserId) {
+          return yield* Effect.gen(function* () {
+            const rows = yield* database
+              .select()
+              .from(transactionTimingPreferences)
+              .where(eq(transactionTimingPreferences.userId, userId))
+              .limit(1);
+            const row = rows[0];
+            if (row === undefined) {
+              return defaultTransactionTimingPreference;
+            }
+            return {
+              enabled: row.enabled,
+              windowStartHour: row.windowStartHour,
+              timeZone: row.timeZone,
+            } satisfies TransactionTimingPreference;
+          }).pipe(Effect.mapError(persistenceFailure));
+        },
+      );
+
+      const saveTimingPreference = Effect.fn("TransactionPlanRepository.saveTimingPreference")(
+        function* (input: {
+          readonly userId: UserId;
+          readonly preference: TransactionTimingPreference;
+          readonly at: DateTime.Utc;
+        }) {
+          const at = DateTime.toDateUtc(input.at);
+          return yield* database
+            .insert(transactionTimingPreferences)
+            .values({
+              userId: input.userId,
+              enabled: input.preference.enabled,
+              windowStartHour: input.preference.windowStartHour,
+              timeZone: input.preference.timeZone,
+              createdAt: at,
+              updatedAt: at,
+            })
+            .onConflictDoUpdate({
+              target: transactionTimingPreferences.userId,
+              set: {
+                enabled: input.preference.enabled,
+                windowStartHour: input.preference.windowStartHour,
+                timeZone: input.preference.timeZone,
+                updatedAt: at,
+              },
+            })
+            .pipe(Effect.as(input.preference), Effect.mapError(persistenceFailure));
+        },
+      );
+
+      const readScheduledAtForOwnerDay = Effect.fn(
+        "TransactionPlanRepository.readScheduledAtForOwnerDay",
+      )(function* (input: { readonly userId: UserId; readonly runDay: StoredMoveDate }) {
+        return yield* Effect.gen(function* () {
+          const rows = yield* database
+            .select({ scheduledAt: transactionMoves.scheduledAt })
+            .from(transactionMoves)
+            .where(
+              and(
+                eq(transactionMoves.userId, input.userId),
+                eq(transactionMoves.runDay, input.runDay),
+                openMovePredicate(transactionMoves),
+                isNotNull(transactionMoves.scheduledAt),
+              ),
+            )
+            .orderBy(asc(transactionMoves.scheduledAt))
+            .limit(1);
+          const found = rows[0]?.scheduledAt;
+          return found === undefined || found === null
+            ? Option.none<DateTime.Utc>()
+            : Option.some(DateTime.makeUnsafe(found));
+        }).pipe(Effect.mapError(persistenceFailure));
+      });
+
+      const readOpenScheduledMovesForOwner = Effect.fn(
+        "TransactionPlanRepository.readOpenScheduledMovesForOwner",
+      )(function* (userId: UserId) {
+        return yield* Effect.gen(function* () {
+          const rows = yield* database
+            .select()
+            .from(transactionMoves)
+            .where(
+              and(
+                eq(transactionMoves.userId, userId),
+                openMovePredicate(transactionMoves),
+                or(
+                  eq(transactionMoves.decision, "saved"),
+                  eq(transactionMoves.decision, "confirmed"),
+                ),
+                isNotNull(transactionMoves.runDay),
+              ),
+            )
+            .orderBy(asc(transactionMoves.runDay), asc(transactionMoves.position));
+          return yield* Effect.forEach(rows, decodeMove, { concurrency: 1 });
+        }).pipe(Effect.mapError(persistenceFailure));
+      });
+
+      const updateMovesScheduledAt = Effect.fn("TransactionPlanRepository.updateMovesScheduledAt")(
+        function* (input: {
+          readonly userId: UserId;
+          readonly updates: ReadonlyArray<{
+            readonly move: TransactionMoveId;
+            readonly scheduledAt: DateTime.Utc | undefined;
+          }>;
+          readonly at: DateTime.Utc;
+        }) {
+          if (input.updates.length === 0) {
+            return;
+          }
+          const at = DateTime.toDateUtc(input.at);
+          const grouped = new Map<
+            string,
+            { scheduledAt: Date | null; ids: [TransactionMoveId, ...Array<TransactionMoveId>] }
+          >();
+          for (const item of input.updates) {
+            const key =
+              item.scheduledAt === undefined ? "null" : DateTime.formatIso(item.scheduledAt);
+            const existing = grouped.get(key);
+            if (existing !== undefined) {
+              existing.ids.push(item.move);
+            } else {
+              grouped.set(key, {
+                scheduledAt:
+                  item.scheduledAt === undefined ? null : DateTime.toDateUtc(item.scheduledAt),
+                ids: [item.move],
+              });
+            }
+          }
+          yield* database
+            .transaction((tx) =>
+              Effect.forEach(
+                [...grouped.values()],
+                (bucket) =>
+                  tx
+                    .update(transactionMoves)
+                    .set({ scheduledAt: bucket.scheduledAt, updatedAt: at })
+                    .where(
+                      and(
+                        eq(transactionMoves.userId, input.userId),
+                        anyOf(transactionMoves.id, bucket.ids),
+                      ),
+                    ),
+                { concurrency: 1 },
+              ),
+            )
+            .pipe(Effect.asVoid, Effect.mapError(persistenceFailure));
+        },
+      );
+
+      const readUpcomingScheduledPlans = Effect.fn(
+        "TransactionPlanRepository.readUpcomingScheduledPlans",
+      )(function* (input: {
+        readonly after: DateTime.Utc;
+        readonly before: DateTime.Utc;
+        readonly limit: number;
+      }) {
+        return yield* Effect.gen(function* () {
+          const rows = yield* database
+            .select({
+              userId: transactionMoves.userId,
+              teamId: transactionMoves.teamId,
+              runDay: transactionMoves.runDay,
+              scheduledAt: min(transactionMoves.scheduledAt),
+            })
+            .from(transactionMoves)
+            .where(
+              and(
+                openMovePredicate(transactionMoves),
+                or(
+                  eq(transactionMoves.decision, "saved"),
+                  eq(transactionMoves.decision, "confirmed"),
+                ),
+                isNotNull(transactionMoves.scheduledAt),
+                gt(transactionMoves.scheduledAt, DateTime.toDateUtc(input.after)),
+                lte(transactionMoves.scheduledAt, DateTime.toDateUtc(input.before)),
+              ),
+            )
+            .groupBy(transactionMoves.userId, transactionMoves.teamId, transactionMoves.runDay)
+            .orderBy(asc(min(transactionMoves.scheduledAt)))
+            .limit(input.limit);
+          const result: Array<{
+            readonly userId: UserId;
+            readonly team: TeamId;
+            readonly runDay: string;
+            readonly scheduledAt: DateTime.Utc;
+          }> = [];
+          for (const row of rows) {
+            if (row.scheduledAt === null || row.runDay === null) {
+              continue;
+            }
+            const userId = yield* Schema.decodeEffect(UserId)(row.userId);
+            const team = yield* Schema.decodeEffect(TeamId)(row.teamId);
+            result.push({
+              userId,
+              team,
+              runDay: row.runDay,
+              scheduledAt: DateTime.makeUnsafe(row.scheduledAt),
+            });
+          }
+          return result;
+        }).pipe(Effect.mapError(persistenceFailure));
+      });
+
+      const readDuePlanForTeam = Effect.fn("TransactionPlanRepository.readDuePlanForTeam")(
+        function* (input: { readonly team: TeamId; readonly before: string }) {
+          return yield* Effect.gen(function* () {
+            const rows = yield* database
+              .select({
+                userId: transactionMoves.userId,
+                teamId: transactionMoves.teamId,
+              })
+              .from(transactionMoves)
+              .where(
+                and(
+                  eq(transactionMoves.teamId, input.team),
+                  openMovePredicate(transactionMoves),
+                  or(
+                    eq(transactionMoves.decision, "saved"),
+                    eq(transactionMoves.decision, "confirmed"),
+                  ),
+                  or(isNull(transactionMoves.runDay), lte(transactionMoves.runDay, input.before)),
+                ),
+              )
+              .limit(1);
+            const row = rows[0];
+            if (row === undefined) {
+              return Option.none<TransactionPlanRef>();
+            }
+            return Option.some({
+              userId: yield* Schema.decodeEffect(UserId)(row.userId),
+              team: yield* Schema.decodeEffect(TeamId)(row.teamId),
+            });
+          }).pipe(Effect.mapError(persistenceFailure));
+        },
+      );
+
       return {
         loadPlan,
         appendMoves,
@@ -1430,6 +1676,13 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
         readClaimMovesForPlans,
         countOwnerMoves,
         countOwnerTeams,
+        readTimingPreference,
+        saveTimingPreference,
+        readScheduledAtForOwnerDay,
+        readOpenScheduledMovesForOwner,
+        updateMovesScheduledAt,
+        readUpcomingScheduledPlans,
+        readDuePlanForTeam,
       };
     }),
   },
@@ -1618,6 +1871,7 @@ function moveValues(
   readonly bid: number | null;
   readonly reason: string;
   readonly runDay: string | null;
+  readonly scheduledAt: Date | null;
   readonly effectiveDate: string | null;
   readonly phase: TransactionMovePhase | null;
   readonly attempts: ReadonlyArray<StoredMoveAttempt>;
@@ -1646,6 +1900,7 @@ function moveValues(
     bid: content.bid ?? null,
     reason: content.reason,
     runDay: content.runDay ?? null,
+    scheduledAt: content.scheduledAt === undefined ? null : DateTime.toDateUtc(content.scheduledAt),
     effectiveDate: content.effectiveDate ?? null,
     phase: content.phase ?? null,
     attempts: content.attempts,

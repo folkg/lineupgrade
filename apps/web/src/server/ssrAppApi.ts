@@ -28,10 +28,12 @@ import {
   readTransactionCounts,
   readTransactionPlan,
   readTransactionTimeline,
+  readTransactionTimingPreference,
   refreshTeams,
   retryTransactionMove,
   saveTeamNote,
   saveTransactionMove,
+  saveTransactionTimingPreference,
   startHostedLinking,
   submitFeedback,
 } from "#server/appUseCases.ts";
@@ -95,6 +97,10 @@ export function makeSsrAppApiLayer(request: Request): Layer.Layer<AppApi> {
     saveTeamNote: (data) => callUseCase(() => saveTeamNote({ request, data })),
     readLineupRun: (data) => callUseCase(() => readLineupRun({ request, data })),
     readTransactionCounts: () => callUseCase(() => readTransactionCounts(request)),
+    readTransactionTimingPreference: () =>
+      callUseCase(() => readTransactionTimingPreference(request)),
+    saveTransactionTimingPreference: (data) =>
+      callUseCase(() => saveTransactionTimingPreference({ request, data })),
     listTransactionMoves: (data) => callUseCase(() => listTransactionMoves({ request, data })),
     readTransactionTimeline: (data) =>
       callUseCase(() => readTransactionTimeline({ request, data })),

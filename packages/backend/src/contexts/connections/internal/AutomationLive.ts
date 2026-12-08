@@ -81,6 +81,13 @@ export const AutomationLive = Layer.effect(
       const repaired =
         repairResult._tag === "Success" ? repairResult.success : { delivered: 0, pending: 0 };
 
+      const dispatchResult = yield* Effect.result(plans.dispatchUpcoming(limit, now));
+      if (dispatchResult._tag === "Failure") {
+        yield* Effect.logWarning("Failed to dispatch upcoming scheduled transactions", {
+          cause: dispatchResult.failure,
+        });
+      }
+
       const plansResult = yield* Effect.result(plans.runDue(limit, now));
       if (plansResult._tag === "Failure") {
         failedStages.push("plans");

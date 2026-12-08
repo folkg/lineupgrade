@@ -56,6 +56,7 @@ import type {
   TransactionRetryMoveRequest,
   TransactionSaveMoveRequest,
   TransactionTimelineRequest,
+  TransactionTimingPreferenceData,
 } from "#contracts/connections/transactionContract.ts";
 import type {
   FeedbackDraftData,
@@ -175,6 +176,16 @@ export interface AppApiShape {
   }) => Effect.Effect<UseCaseResult<LineupRunData, LineupRunError["type"]>, AppApiError>;
   readonly readTransactionCounts: () => Effect.Effect<
     UseCaseResult<TransactionMoveCountsData, TransactionError["type"]>,
+    AppApiError
+  >;
+  readonly readTransactionTimingPreference: () => Effect.Effect<
+    UseCaseResult<TransactionTimingPreferenceData, TransactionError["type"]>,
+    AppApiError
+  >;
+  readonly saveTransactionTimingPreference: (
+    input: TransactionTimingPreferenceData,
+  ) => Effect.Effect<
+    UseCaseResult<TransactionTimingPreferenceData, TransactionError["type"]>,
     AppApiError
   >;
   readonly listTransactionMoves: (
@@ -418,6 +429,15 @@ const makeHttpAppApi = (client: HttpClient.HttpClient): AppApiShape => ({
     ),
   readTransactionCounts: () =>
     executeUseCase(client, HttpClientRequest.get("/api/app/transactions/counts")),
+  readTransactionTimingPreference: () =>
+    executeUseCase(client, HttpClientRequest.get("/api/app/transactions/timing")),
+  saveTransactionTimingPreference: (input) =>
+    executeUseCase(
+      client,
+      HttpClientRequest.post("/api/app/transactions/timing").pipe(
+        HttpClientRequest.bodyJsonUnsafe(input),
+      ),
+    ),
   listTransactionMoves: (input) =>
     executeUseCase(
       client,
@@ -525,6 +545,13 @@ const makeDefaultTestAppApi = (): AppApiShape => ({
   readLineupRun: () => Effect.succeed({ type: "error", error: { type: "lineup.run_not_found" } }),
   readTransactionCounts: () =>
     Effect.succeed({ type: "success", data: { open: 0, today: 0, saved: 0, ended: 0 } }),
+  readTransactionTimingPreference: () =>
+    Effect.succeed({
+      type: "success",
+      data: { enabled: false, windowStartHour: 5, timeZone: "America/New_York" },
+    }),
+  saveTransactionTimingPreference: () =>
+    Effect.succeed({ type: "error", error: { type: "transactions.unavailable" } }),
   listTransactionMoves: () =>
     Effect.succeed({ type: "error", error: { type: "transactions.unavailable" } }),
   readTransactionTimeline: () =>

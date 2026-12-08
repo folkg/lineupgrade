@@ -79,6 +79,7 @@ it.effect(
         "Notifications",
         "Provider connections",
         "Provider sign-ins",
+        "Scheduled transaction timing",
         "Sign-in code rate limits",
         "Sign-in codes",
         "Sign-in sessions",

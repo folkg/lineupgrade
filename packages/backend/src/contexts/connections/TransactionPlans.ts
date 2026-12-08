@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect";
+import { Context, Effect, Layer, Schema } from "effect";
 import type { DateTime } from "effect";
 import { Array as EffectArray } from "effect";
 
@@ -1052,6 +1052,55 @@ export type TransactionPlanEvaluateResult = {
   };
 };
 
+const TransactionTimingHour = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(23)),
+);
+
+const TransactionTimingTimeZone = Schema.NonEmptyString.pipe(
+  Schema.check(
+    Schema.makeFilter((value) => {
+      try {
+        new Intl.DateTimeFormat("en-US", { timeZone: value });
+        return true;
+      } catch {
+        return "Choose a valid IANA time zone.";
+      }
+    }),
+  ),
+);
+
+export const TransactionTimingPreference = Schema.Struct({
+  enabled: Schema.Boolean,
+  windowStartHour: TransactionTimingHour,
+  timeZone: TransactionTimingTimeZone,
+});
+export type TransactionTimingPreference = typeof TransactionTimingPreference.Type;
+
+export const defaultTransactionTimingPreference: TransactionTimingPreference = {
+  enabled: false,
+  windowStartHour: 5,
+  timeZone: "America/New_York",
+};
+
+export type TransactionScheduleDispatchInput = {
+  readonly team: TeamId;
+  readonly runAt: DateTime.Utc;
+  readonly dedupeKey: string;
+};
+
+export type TransactionScheduleDispatcherShape = {
+  readonly scheduleTeamRun: (input: TransactionScheduleDispatchInput) => Effect.Effect<void>;
+};
+
+export class TransactionScheduleDispatcher extends Context.Service<
+  TransactionScheduleDispatcher,
+  TransactionScheduleDispatcherShape
+>()("@lineupgrade/backend/contexts/connections/TransactionPlans/TransactionScheduleDispatcher") {
+  static readonly noopLayer = Layer.succeed(this, {
+    scheduleTeamRun: () => Effect.void,
+  });
+}
+
 export type TransactionPlanServiceShape = {
   readonly propose: (
     userId: UserId,
@@ -1112,6 +1161,25 @@ export type TransactionPlanServiceShape = {
     limit: number,
     at: DateTime.Utc,
   ) => Effect.Effect<TransactionPlanDueResult, TransactionPlanServiceError>;
+
+  readonly runDueForTeam: (
+    team: TeamId,
+    at: DateTime.Utc,
+  ) => Effect.Effect<TransactionPlanDueResult, TransactionPlanServiceError>;
+
+  readonly dispatchUpcoming: (
+    limit: number,
+    at: DateTime.Utc,
+  ) => Effect.Effect<{ readonly dispatched: number }, TransactionPlanServiceError>;
+
+  readonly readTimingPreference: (
+    userId: UserId,
+  ) => Effect.Effect<TransactionTimingPreference, TransactionPlanServiceError>;
+
+  readonly saveTimingPreference: (
+    userId: UserId,
+    preference: TransactionTimingPreference,
+  ) => Effect.Effect<TransactionTimingPreference, TransactionPlanServiceError>;
 
   readonly timeline: (
     userId: UserId,

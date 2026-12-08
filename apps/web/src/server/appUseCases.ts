@@ -28,6 +28,7 @@ import {
   TransactionMovePageLimit,
   TransactionPlanInput,
   TransactionPlanService,
+  TransactionTimingPreference,
 } from "@lineupgrade/backend/connections/TransactionPlans";
 import { Feedback, FeedbackSubmission } from "@lineupgrade/backend/feedback/Feedback";
 import {
@@ -82,6 +83,7 @@ import type {
   TransactionMoveRetryData,
   TransactionPlanData,
   TransactionRequestResult,
+  TransactionTimingPreferenceData,
 } from "#contracts/connections/transactionContract.ts";
 import type {
   FeedbackListData,
@@ -671,6 +673,49 @@ export function readTransactionCounts(
         return counts.totals satisfies TransactionMoveCountsData;
       }),
     mapTransactionError,
+  );
+}
+
+export function readTransactionTimingPreference(
+  request: Request,
+): Promise<TransactionRequestResult<TransactionTimingPreferenceData>> {
+  return runUseCase(
+    request,
+    "transactions.timing_read",
+    (userId) =>
+      Effect.gen(function* () {
+        const plans = yield* TransactionPlanService;
+        return (yield* plans.readTimingPreference(
+          userId,
+        )) satisfies TransactionTimingPreferenceData;
+      }),
+    mapTransactionError,
+  );
+}
+
+export function saveTransactionTimingPreference({
+  request,
+  data,
+}: UseCaseCallInput): Promise<TransactionRequestResult<TransactionTimingPreferenceData>> {
+  const decoded = Schema.decodeUnknownResult(TransactionTimingPreference)(data);
+  return runUseCase(
+    request,
+    "transactions.timing_save",
+    (userId) =>
+      Effect.gen(function* () {
+        const input = yield* Effect.fromResult(decoded).pipe(
+          Effect.mapError(() => TransactionInputInvalid.make({})),
+        );
+        const plans = yield* TransactionPlanService;
+        return (yield* plans.saveTimingPreference(
+          userId,
+          input,
+        )) satisfies TransactionTimingPreferenceData;
+      }),
+    (error) =>
+      error._tag === "TransactionInputInvalid"
+        ? { type: "transactions.input_invalid", outcome: "rejected" }
+        : mapTransactionError(error),
   );
 }
 

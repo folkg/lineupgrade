@@ -5,6 +5,7 @@ import type {
   TransactionMoveCountsData,
   TransactionMoveListData,
   TransactionPlanData,
+  TransactionTimingPreferenceData,
 } from "#contracts/connections/transactionContract.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
@@ -29,6 +30,21 @@ export class TransactionCountsQuery extends Query.Service<TransactionCountsQuery
 ) {
   static readonly layer = this.toLayer(
     Effect.map(AppApi, (api) => () => unwrapUseCase(api.readTransactionCounts())),
+  );
+}
+
+export class TransactionTimingPreferenceQuery extends Query.Service<TransactionTimingPreferenceQuery>()(
+  "transactions/TransactionTimingPreferenceQuery",
+  {
+    success: jsonView<TransactionTimingPreferenceData>(),
+    error: AppQueryError,
+    staleTime: "30 seconds",
+    idleTimeToLive: "1 day",
+    tags: [TransactionsTag, SessionTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.map(AppApi, (api) => () => unwrapUseCase(api.readTransactionTimingPreference())),
   );
 }
 
