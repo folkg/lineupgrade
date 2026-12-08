@@ -23,10 +23,12 @@ import {
   compareTransactionDays,
   dayTeamCards,
   describeTransactionQueryError,
+  earlierEntries,
+  earlierEntryOutcome,
+  earlierEntrySummaries,
   earlierTeamLine,
   formatRunWindow,
   moveCount,
-  moveOutcome,
   moveSummary,
   nextCalendarDay,
   openTransactionCount,
@@ -1474,15 +1476,21 @@ const TransactionsPageBase = Html.component({
                                   gap: "none",
                                   children: [
                                     RuleList(h, {
-                                      children: endedMoves.map((move) => {
-                                        const outcome = moveOutcome(move);
-                                        const claimLine = originalClaimLine(move);
+                                      children: earlierEntries(endedMoves).map((entry) => {
+                                        const move = entry.lead;
+                                        const outcome = earlierEntryOutcome(entry);
+                                        const summaries = earlierEntrySummaries(entry);
+                                        const claimLine = entry.moves
+                                          .map(originalClaimLine)
+                                          .find((line) => line !== undefined);
                                         const submitted = submittedLine(move);
                                         const timing = timingLine(move);
-                                        const detail = resultDetailLine(move);
+                                        const detail = entry.moves
+                                          .map(resultDetailLine)
+                                          .find((line) => line !== undefined);
                                         const resultTime = resultTimeLine(move);
                                         return RuleListItem(h, {
-                                          key: `${move.team.id}:${move.move}`,
+                                          key: `${move.team.id}:${entry.key}`,
                                           layout: "stack",
                                           dense: true,
                                           children: Stack(h, {
@@ -1498,9 +1506,14 @@ const TransactionsPageBase = Html.component({
                                                     label: outcome.label,
                                                     children: renderOutcomeIcon(h, outcome.icon),
                                                   }),
-                                                  Text(h, {
-                                                    type: "body-strong",
-                                                    children: moveSummary(move),
+                                                  Stack(h, {
+                                                    gap: "none",
+                                                    children: summaries.map((summary) =>
+                                                      Text(h, {
+                                                        type: "body-strong",
+                                                        children: summary,
+                                                      }),
+                                                    ),
                                                   }),
                                                 ],
                                               }),

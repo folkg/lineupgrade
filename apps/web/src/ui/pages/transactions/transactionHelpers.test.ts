@@ -9,6 +9,8 @@ import {
   cardStatusLabel,
   cardSuggestedScheduleDate,
   compareTransactionDays,
+  earlierEntries,
+  earlierEntrySummaries,
   type GroupCard,
   openTransactionCount,
   transactionCount,
@@ -196,5 +198,33 @@ describe("transactionHelpers stale validation state", () => {
       { today: false, day: "2026-12-09" },
       { today: false, day: undefined },
     ]);
+  });
+
+  it("groups Earlier moves that were submitted together and renders a drop+add pair as one swap", () => {
+    const dropMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-drop",
+      group: "g-swap",
+      position: 0,
+      kind: "drop",
+      adds: [],
+      drops: [{ name: "Bowen Byram" }],
+    };
+    const addMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-add",
+      group: "g-swap",
+      position: 1,
+      kind: "free_agent_add",
+      adds: [{ name: "Owen Power" }],
+      drops: [],
+    };
+    const entries = earlierEntries([addMove, dropMove]);
+    expect(entries).toHaveLength(1);
+    const entry = entries[0];
+    expect(entry).toBeDefined();
+    if (entry !== undefined) {
+      expect(earlierEntrySummaries(entry)).toEqual(["Add Owen Power and drop Bowen Byram"]);
+    }
   });
 });

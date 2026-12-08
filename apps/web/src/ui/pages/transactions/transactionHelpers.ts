@@ -471,6 +471,84 @@ export function earlierTeamLine(move: TransactionMoveView): string {
   return `${move.team.name} · ${leagueDisplayName(move.team.league)} · ${sportDisplayName(move.team.sport)}`;
 }
 
+type EarlierEntry = {
+  readonly key: string;
+  readonly lead: TransactionMoveView;
+  readonly moves: ReadonlyArray<TransactionMoveView>;
+};
+
+export function earlierEntries(
+  moves: ReadonlyArray<TransactionMoveView>,
+): ReadonlyArray<EarlierEntry> {
+  const byKey = new Map<string, Array<TransactionMoveView>>();
+  const order: Array<string> = [];
+  for (const move of moves) {
+    const key =
+      move.group?.startsWith("roster-fixes:") === true
+        ? move.group.slice("roster-fixes:".length)
+        : (move.group ?? move.move);
+    const existing = byKey.get(key);
+    if (existing !== undefined) {
+      existing.push(move);
+    } else {
+      byKey.set(key, [move]);
+      order.push(key);
+    }
+  }
+  const entries: Array<EarlierEntry> = [];
+  for (const key of order) {
+    const groupMoves = byKey.get(key);
+    if (groupMoves === undefined || groupMoves.length === 0) {
+      continue;
+    }
+    const ordered = [...groupMoves].sort((left, right) => left.position - right.position);
+    const lead = ordered[0];
+    if (lead === undefined) {
+      continue;
+    }
+    entries.push({ key, lead, moves: ordered });
+  }
+  return entries;
+}
+
+export function earlierEntrySummaries(entry: EarlierEntry): ReadonlyArray<string> {
+  if (entry.moves.length === 1) {
+    return [moveSummary(entry.lead)];
+  }
+  if (entry.moves.length === 2) {
+    const [first, second] = entry.moves;
+    if (first !== undefined && second !== undefined && first.status === second.status) {
+      const dropMove =
+        first.kind === "drop" && first.drops.length > 0 && first.adds.length === 0
+          ? first
+          : second.kind === "drop" && second.drops.length > 0 && second.adds.length === 0
+            ? second
+            : undefined;
+      const addMove = dropMove === first ? second : dropMove === second ? first : undefined;
+      if (
+        dropMove !== undefined &&
+        addMove !== undefined &&
+        (addMove.kind === "free_agent_add" || addMove.kind === "waiver_claim") &&
+        addMove.adds.length > 0 &&
+        addMove.drops.length === 0
+      ) {
+        return [moveSummary({ ...addMove, drops: dropMove.drops })];
+      }
+    }
+  }
+  return entry.moves.map((move, index) => `${String(index + 1)}. ${moveSummary(move)}`);
+}
+
+export function earlierEntryOutcome(entry: EarlierEntry): ReturnType<typeof moveOutcome> {
+  for (const move of entry.moves) {
+    const outcome = moveOutcome(move);
+    if (outcome.tone === "danger") {
+      return outcome;
+    }
+  }
+  return moveOutcome(entry.lead);
+}
+
 export function isSettledMoveStatus(status: TransactionMoveView["status"]): boolean {
   return (
     status === "ran_immediately" ||
