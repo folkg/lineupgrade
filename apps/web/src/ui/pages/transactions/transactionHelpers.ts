@@ -357,7 +357,7 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
           ? `Scheduled for ${formatCalendarDate(runDay)} · runs at first lineup check`
           : "Scheduled to run automatically";
     const effectPart =
-      effectiveDate !== undefined && effectiveDate !== runDay
+      effectiveDate !== undefined && (runDay === undefined || effectiveDate > runDay)
         ? ` · takes effect ${formatCalendarDate(effectiveDate)}`
         : "";
     const line = `${schedulePart}${effectPart}`;
@@ -501,7 +501,11 @@ export function submittedLine(move: TransactionMoveView): string | undefined {
 }
 
 export function timingLine(move: TransactionMoveView): string | undefined {
-  if (!isSettledMoveStatus(move.status) || move.effectiveDate === undefined) {
+  if (
+    !isSettledMoveStatus(move.status) ||
+    move.effectiveDate === undefined ||
+    (move.runDay !== undefined && move.effectiveDate < move.runDay)
+  ) {
     return undefined;
   }
   return `Took effect ${formatCalendarDate(move.effectiveDate)}.`;

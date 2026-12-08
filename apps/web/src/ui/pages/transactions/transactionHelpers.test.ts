@@ -144,6 +144,29 @@ describe("transactionHelpers stale validation state", () => {
     expect(line.endsWith(".")).toBe(true);
   });
 
+  it("never displays an effective date earlier than runDay on weekly-lock scheduled cards", () => {
+    const move: TransactionMoveView = {
+      ...makeMove({ status: "open_saved", runDay: "2026-12-09" }),
+      effectiveDate: "2026-12-08",
+      sendsAt: "2026-12-09T08:55:00.000Z",
+    };
+    const line = cardNextActionLine(makeCard(move)) ?? "";
+
+    expect(line).not.toContain("takes effect");
+    expect(line).not.toContain("December 8");
+  });
+
+  it("displays takes effect when effectiveDate is after runDay", () => {
+    const move: TransactionMoveView = {
+      ...makeMove({ status: "open_saved", runDay: "2026-12-09" }),
+      effectiveDate: "2026-12-10",
+      sendsAt: "2026-12-09T08:55:00.000Z",
+    };
+    const line = cardNextActionLine(makeCard(move)) ?? "";
+
+    expect(line).toContain("takes effect December 10");
+  });
+
   it("extracts retry date from extra live feedback messages as well as validation reasons", () => {
     const card = makeCard(makeMove({ status: "open_saved", runDay: "2026-12-09" }));
 

@@ -49,18 +49,18 @@ class SaveTransactionTimingCommand extends Command.Service<SaveTransactionTiming
 }
 
 const commonTimeZones: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
-  { value: "America/New_York", label: "Eastern (America/New_York)" },
-  { value: "America/Chicago", label: "Central (America/Chicago)" },
-  { value: "America/Denver", label: "Mountain (America/Denver)" },
-  { value: "America/Phoenix", label: "Arizona (America/Phoenix)" },
-  { value: "America/Los_Angeles", label: "Pacific (America/Los_Angeles)" },
-  { value: "America/Anchorage", label: "Alaska (America/Anchorage)" },
-  { value: "Pacific/Honolulu", label: "Hawaii (Pacific/Honolulu)" },
-  { value: "America/Toronto", label: "Toronto (America/Toronto)" },
-  { value: "America/Vancouver", label: "Vancouver (America/Vancouver)" },
-  { value: "Europe/London", label: "London (Europe/London)" },
-  { value: "Europe/Berlin", label: "Central Europe (Europe/Berlin)" },
-  { value: "Australia/Sydney", label: "Sydney (Australia/Sydney)" },
+  { value: "America/New_York", label: "Eastern" },
+  { value: "America/Chicago", label: "Central" },
+  { value: "America/Denver", label: "Mountain" },
+  { value: "America/Phoenix", label: "Arizona" },
+  { value: "America/Los_Angeles", label: "Pacific" },
+  { value: "America/Anchorage", label: "Alaska" },
+  { value: "Pacific/Honolulu", label: "Hawaii" },
+  { value: "America/Toronto", label: "Toronto" },
+  { value: "America/Vancouver", label: "Vancouver" },
+  { value: "Europe/London", label: "London" },
+  { value: "Europe/Berlin", label: "Central Europe" },
+  { value: "Australia/Sydney", label: "Sydney" },
   { value: "UTC", label: "UTC" },
 ];
 
@@ -70,8 +70,8 @@ const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
 }));
 
 const modeOptions = [
-  { value: "default", label: "First lineup check (default)" },
-  { value: "random", label: "Random minute in a 1-hour window" },
+  { value: "default", label: "Default" },
+  { value: "random", label: "Custom hour" },
 ] as const;
 
 function detectBrowserTimeZone(): string | undefined {
@@ -165,7 +165,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                 }),
               ),
             ),
-      SaveSucceeded: ({ enabled, windowStartHour }) =>
+      SaveSucceeded: () =>
         $.evolve({
           saving: false,
           draftEnabled: undefined,
@@ -173,9 +173,7 @@ const ScheduledTransactionsSectionBase = Html.component({
           draftTimeZone: undefined,
           feedback: {
             type: "success",
-            message: enabled
-              ? `Saved. Scheduled transactions will run at a random minute between ${formatRunWindow(windowStartHour)}.`
-              : "Saved. Scheduled transactions will run at the first lineup check.",
+            message: "Saved.",
           },
         }),
       SaveFailed: ({ message: errorMessage }) =>
@@ -245,8 +243,8 @@ const ScheduledTransactionsSectionBase = Html.component({
                               type: "meta",
                               tone: "muted",
                               children: enabled
-                                ? "Picks a random minute inside your chosen hour each day so activity looks natural."
-                                : "Runs at the first lineup check after the league day rolls over.",
+                                ? "Random minute in your chosen hour."
+                                : "First lineup check.",
                             }),
                           ],
                         }),
@@ -275,18 +273,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                         dense: true,
                         layout: "columns",
                         children: [
-                          Stack(h, {
-                            gap: "2xs",
-                            children: [
-                              Text(h, { type: "body-strong", children: "Run window" }),
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children:
-                                  "All transactions scheduled for the same day share one random minute in this hour.",
-                              }),
-                            ],
-                          }),
+                          Text(h, { type: "body-strong", children: "Window" }),
                           Inline(h, {
                             gap: "sm",
                             justify: "end",
@@ -294,7 +281,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                             children: SelectField(h, {
                               key: "timing-window-select",
                               name: "windowStartHour",
-                              ariaLabel: "Run window",
+                              ariaLabel: "Window",
                               options: hourOptions,
                               value: String(windowStartHour),
                               onUpdate: ({ value }) =>
@@ -309,17 +296,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                         dense: true,
                         layout: "columns",
                         children: [
-                          Stack(h, {
-                            gap: "2xs",
-                            children: [
-                              Text(h, { type: "body-strong", children: "Time zone" }),
-                              Text(h, {
-                                type: "meta",
-                                tone: "muted",
-                                children: "Daylight saving transitions adjust automatically.",
-                              }),
-                            ],
-                          }),
+                          Text(h, { type: "body-strong", children: "Time zone" }),
                           Inline(h, {
                             gap: "sm",
                             justify: "end",
@@ -342,7 +319,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                           type: "submit",
                           state: model.saving ? "working" : "idle",
                           disabled: model.saving || !hasChanges,
-                          children: "Save timing",
+                          children: "Save",
                         }),
                       }),
                     }),
