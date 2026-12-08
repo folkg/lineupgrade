@@ -307,8 +307,9 @@ export function groupRuns(runs: ReadonlyArray<LineupRunView>): ReadonlyArray<Run
 export function cardFormatLabel(format: string | undefined): string | undefined {
   switch (format) {
     case "head_to_head_categories":
-      return "Categories";
+      return "H2H Categories";
     case "head_to_head_points":
+      return "H2H Points";
     case "points":
       return "Points";
     case "rotisserie":

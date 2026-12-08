@@ -48,22 +48,6 @@ class SaveTransactionTimingCommand extends Command.Service<SaveTransactionTiming
   );
 }
 
-const commonTimeZones: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
-  { value: "America/New_York", label: "Eastern" },
-  { value: "America/Chicago", label: "Central" },
-  { value: "America/Denver", label: "Mountain" },
-  { value: "America/Phoenix", label: "Arizona" },
-  { value: "America/Los_Angeles", label: "Pacific" },
-  { value: "America/Anchorage", label: "Alaska" },
-  { value: "Pacific/Honolulu", label: "Hawaii" },
-  { value: "America/Toronto", label: "Toronto" },
-  { value: "America/Vancouver", label: "Vancouver" },
-  { value: "Europe/London", label: "London" },
-  { value: "Europe/Berlin", label: "Central Europe" },
-  { value: "Australia/Sydney", label: "Sydney" },
-  { value: "UTC", label: "UTC" },
-];
-
 const hourOptions = Array.from({ length: 24 }, (_, hour) => ({
   value: String(hour),
   label: formatRunWindow(hour),
@@ -83,6 +67,19 @@ function detectBrowserTimeZone(): string | undefined {
   }
 }
 
+function shortTimeZoneLabel(timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(new Date());
+    const name = parts.find((part) => part.type === "timeZoneName")?.value;
+    return name !== undefined && name.length > 0 ? name : timeZone;
+  } catch {
+    return timeZone;
+  }
+}
+
 const FeedbackSchema = Schema.Struct({
   type: Schema.Literals(["success", "attention"]),
   message: Schema.String,
@@ -91,17 +88,15 @@ const FeedbackSchema = Schema.Struct({
 const ScheduledTransactionsModel = Schema.Struct({
   draftEnabled: Schema.optional(Schema.Boolean),
   draftHour: Schema.optional(Schema.Number),
-  draftTimeZone: Schema.optional(Schema.String),
   saving: Schema.Boolean,
   feedback: Schema.optional(FeedbackSchema),
 });
 
 const ScheduledTransactionsMessage = UiSchema.TaggedEnum({
-  ChangeMode: { value: Schema.String, currentTimeZone: Schema.String },
+  ChangeMode: { value: Schema.String },
   ChangeHour: { value: Schema.String },
-  ChangeTimeZone: { value: Schema.String },
   Save: { enabled: Schema.Boolean, windowStartHour: Schema.Number, timeZone: Schema.String },
-  SaveSucceeded: { enabled: Schema.Boolean, windowStartHour: Schema.Number },
+  SaveSucceeded: {},
   SaveFailed: { message: Schema.String },
 });
 
@@ -121,17 +116,11 @@ const ScheduledTransactionsSectionBase = Html.component({
   }),
   update: ($, message) =>
     ScheduledTransactionsMessage.match(message, {
-      ChangeMode: ({ value, currentTimeZone }) => {
-        const enabled = value === "random";
-        const detected = enabled ? detectBrowserTimeZone() : undefined;
-        return $.evolve({
-          draftEnabled: enabled,
-          draftTimeZone:
-            $.model.draftTimeZone ??
-            (enabled && detected !== undefined ? detected : currentTimeZone),
+      ChangeMode: ({ value }) =>
+        $.evolve({
+          draftEnabled: value === "random",
           feedback: undefined,
-        });
-      },
+        }),
       ChangeHour: ({ value }) => {
         const parsed = Number.parseInt(value, 10);
         if (Number.isNaN(parsed) || parsed < 0 || parsed > 23) {
@@ -142,22 +131,13 @@ const ScheduledTransactionsSectionBase = Html.component({
           feedback: undefined,
         });
       },
-      ChangeTimeZone: ({ value }) =>
-        $.evolve({
-          draftTimeZone: value,
-          feedback: undefined,
-        }),
       Save: ({ enabled, windowStartHour, timeZone }) =>
         $.model.saving
           ? $.model
           : $.evolve({ saving: true, feedback: undefined }).run(
               SaveTransactionTimingCommand.make({ enabled, windowStartHour, timeZone }).pipe(
                 Command.match({
-                  onSuccess: (saved) =>
-                    ScheduledTransactionsMessage.SaveSucceeded({
-                      enabled: saved.enabled,
-                      windowStartHour: saved.windowStartHour,
-                    }),
+                  onSuccess: () => ScheduledTransactionsMessage.SaveSucceeded(),
                   onFailure: (error) =>
                     ScheduledTransactionsMessage.SaveFailed({
                       message: describeTransactionQueryError(error).message,
@@ -170,7 +150,6 @@ const ScheduledTransactionsSectionBase = Html.component({
           saving: false,
           draftEnabled: undefined,
           draftHour: undefined,
-          draftTimeZone: undefined,
           feedback: {
             type: "success",
             message: "Saved.",
@@ -192,14 +171,12 @@ const ScheduledTransactionsSectionBase = Html.component({
 
     const enabled = model.draftEnabled ?? stored.enabled;
     const windowStartHour = model.draftHour ?? stored.windowStartHour;
-    const timeZone = model.draftTimeZone ?? stored.timeZone;
+    const browserTimeZone = detectBrowserTimeZone();
+    const effectiveTimeZone = browserTimeZone ?? stored.timeZone;
     const hasChanges =
       enabled !== stored.enabled ||
-      (enabled && (windowStartHour !== stored.windowStartHour || timeZone !== stored.timeZone));
-
-    const timeZoneOptions = commonTimeZones.some((entry) => entry.value === timeZone)
-      ? commonTimeZones
-      : [{ value: timeZone, label: timeZone }, ...commonTimeZones];
+      (enabled &&
+        (windowStartHour !== stored.windowStartHour || effectiveTimeZone !== stored.timeZone));
 
     const feedback: ActionFeedbackState<typeof ScheduledTransactionsMessage.Type> | undefined =
       model.feedback === undefined
@@ -225,7 +202,7 @@ const ScheduledTransactionsSectionBase = Html.component({
               onSubmit: ScheduledTransactionsMessage.Save({
                 enabled,
                 windowStartHour,
-                timeZone,
+                timeZone: effectiveTimeZone,
               }),
               children: [
                 RuleList(h, {
@@ -243,8 +220,8 @@ const ScheduledTransactionsSectionBase = Html.component({
                               type: "meta",
                               tone: "muted",
                               children: enabled
-                                ? "Random minute in your chosen hour."
-                                : "First lineup check.",
+                                ? "Picks a random minute in your chosen hour each day."
+                                : "Runs at the first hourly check after your league's day rolls over.",
                             }),
                           ],
                         }),
@@ -259,10 +236,7 @@ const ScheduledTransactionsSectionBase = Html.component({
                             options: modeOptions,
                             value: enabled ? "random" : "default",
                             onUpdate: ({ value }) =>
-                              ScheduledTransactionsMessage.ChangeMode({
-                                value,
-                                currentTimeZone: stored.timeZone,
-                              }),
+                              ScheduledTransactionsMessage.ChangeMode({ value }),
                           }),
                         }),
                       ],
@@ -273,7 +247,17 @@ const ScheduledTransactionsSectionBase = Html.component({
                         dense: true,
                         layout: "columns",
                         children: [
-                          Text(h, { type: "body-strong", children: "Window" }),
+                          Stack(h, {
+                            gap: "2xs",
+                            children: [
+                              Text(h, { type: "body-strong", children: "Window" }),
+                              Text(h, {
+                                type: "meta",
+                                tone: "muted",
+                                children: `Uses your browser's time zone (${shortTimeZoneLabel(effectiveTimeZone)}).`,
+                              }),
+                            ],
+                          }),
                           Inline(h, {
                             gap: "sm",
                             justify: "end",
@@ -286,29 +270,6 @@ const ScheduledTransactionsSectionBase = Html.component({
                               value: String(windowStartHour),
                               onUpdate: ({ value }) =>
                                 ScheduledTransactionsMessage.ChangeHour({ value }),
-                            }),
-                          }),
-                        ],
-                      }),
-                    enabled &&
-                      RuleListItem(h, {
-                        key: "timing-timezone",
-                        dense: true,
-                        layout: "columns",
-                        children: [
-                          Text(h, { type: "body-strong", children: "Time zone" }),
-                          Inline(h, {
-                            gap: "sm",
-                            justify: "end",
-                            fullWidthOnSmall: true,
-                            children: SelectField(h, {
-                              key: "timing-timezone-select",
-                              name: "timeZone",
-                              ariaLabel: "Time zone",
-                              options: timeZoneOptions,
-                              value: timeZone,
-                              onUpdate: ({ value }) =>
-                                ScheduledTransactionsMessage.ChangeTimeZone({ value }),
                             }),
                           }),
                         ],

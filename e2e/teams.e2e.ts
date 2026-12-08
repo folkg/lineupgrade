@@ -164,7 +164,7 @@ test("paints the known team card before provider facts arrive", async ({ page, s
     await expect(
       card.getByRole("link", { name: "Embedded Browser Team", exact: true }),
     ).toBeVisible();
-    await expect(card.getByText("Categories", { exact: true })).toBeVisible();
+    await expect(card.getByText("H2H Categories", { exact: true })).toBeVisible();
     await expect(card.getByText("Season", { exact: true })).toHaveCount(0);
   } finally {
     scripts.resolve();
