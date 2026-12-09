@@ -1,9 +1,12 @@
 import * as Yahoo from "@lineupgrade/yahoo-sdk";
 import {
   Context,
+  Deferred,
   Effect,
   Layer,
   Option,
+  Ref,
+  Schedule,
   Schema,
   Tracer,
   Array as EffectArray,
@@ -28,6 +31,7 @@ import type {
   ProviderLeagueGame,
   ProviderLeaguePlayerSearch,
   ProviderPlayerGameLog,
+  ProviderPlayerGameLogEntry,
   ProviderLeagueRoster,
   ProviderLeagueTeam,
   ProviderOperation,
@@ -107,17 +111,7 @@ export const readLeagueThroughSdk: {
     cookie: string,
     leagueKey: string,
   ): Effect.Effect<Yahoo.YahooLeagueSettings, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.leagues.settings({ leagueKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(context, operation, cookie, Yahoo.leagues.settings({ leagueKey })),
 );
 
 export const readStandingsThroughSdk: {
@@ -143,14 +137,11 @@ export const readStandingsThroughSdk: {
     leagueKey: string,
   ): Effect.Effect<ProviderStandings, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const standings = yield* Yahoo.leagues.standings({ leagueKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const standings = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.leagues.standings({ leagueKey }),
       );
       return providerStandingsOf(standings);
     }),
@@ -181,17 +172,7 @@ export const readMatchupsThroughSdk: {
     leagueKey: string,
     week: number,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooMatchup>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.matchups.week({ leagueKey, week }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(context, operation, cookie, Yahoo.matchups.week({ leagueKey, week })),
 );
 
 export const readTransactionsThroughSdk: {
@@ -234,27 +215,18 @@ export const readTransactionsThroughSdk: {
       readonly type?: Yahoo.TransactionTypeFilter;
     },
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooTransaction>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.transactions
-        .list({
-          leagueKey: input.leagueKey,
-          limit: input.limit,
-          ...(input.teamKey === undefined || input.teamKey === ""
-            ? {}
-            : { teamKey: input.teamKey }),
-          ...(input.offset === 0 ? {} : { offset: input.offset }),
-          ...(input.type === undefined ? {} : { type: input.type }),
-        })
-        .pipe(
-          Yahoo.Retry.none,
-          Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-          Effect.provideService(Tracer.DisablePropagation, true),
-          Effect.mapError((error) => providerReadFailureOf(operation, error)),
-        );
-    }),
+    runReadThroughSdk(
+      context,
+      operation,
+      cookie,
+      Yahoo.transactions.list({
+        leagueKey: input.leagueKey,
+        limit: input.limit,
+        ...(input.teamKey === undefined || input.teamKey === "" ? {} : { teamKey: input.teamKey }),
+        ...(input.offset === 0 ? {} : { offset: input.offset }),
+        ...(input.type === undefined ? {} : { type: input.type }),
+      }),
+    ),
 );
 
 export const readPendingTradesThroughSdk: {
@@ -282,17 +254,12 @@ export const readPendingTradesThroughSdk: {
     leagueKey: string,
     teamKey: string,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooPendingTrade>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.transactions.pendingTrades({ leagueKey, teamKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(
+      context,
+      operation,
+      cookie,
+      Yahoo.transactions.pendingTrades({ leagueKey, teamKey }),
+    ),
 );
 
 export const readDraftResultsThroughSdk: {
@@ -317,17 +284,7 @@ export const readDraftResultsThroughSdk: {
     cookie: string,
     leagueKey: string,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooDraftPick>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.draft.results({ leagueKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(context, operation, cookie, Yahoo.draft.results({ leagueKey })),
 );
 
 export const readAvailableDraftPicksThroughSdk: {
@@ -355,17 +312,12 @@ export const readAvailableDraftPicksThroughSdk: {
     leagueKey: string,
     teamKeys: ReadonlyArray<string>,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooAvailableDraftPick>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.leagues.availableDraftPicks({ leagueKey, teamKeys }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(
+      context,
+      operation,
+      cookie,
+      Yahoo.leagues.availableDraftPicks({ leagueKey, teamKeys }),
+    ),
 );
 
 export const readLeagueTeamsThroughSdk: {
@@ -391,14 +343,11 @@ export const readLeagueTeamsThroughSdk: {
     leagueKey: string,
   ): Effect.Effect<ReadonlyArray<ProviderLeagueTeam>, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const teams = yield* Yahoo.teams.list({ leagueKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const teams = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.teams.list({ leagueKey }),
       );
       return EffectArray.map(teams, providerLeagueTeamOf);
     }),
@@ -429,17 +378,7 @@ export const readTeamGamesPlayedThroughSdk: {
     leagueKey: string,
     teamKey: string,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooGamesPlayed>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.teams.gamesPlayed({ leagueKey, teamKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(context, operation, cookie, Yahoo.teams.gamesPlayed({ leagueKey, teamKey })),
 );
 
 export const readRosterThroughSdk: {
@@ -468,17 +407,12 @@ export const readRosterThroughSdk: {
     coverage: ProviderRosterCoverage | undefined,
   ): Effect.Effect<ProviderRoster, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const roster = yield* Yahoo.rosters
-        .forTeam({ teamKey, ...(coverage === undefined ? {} : { coverage }) })
-        .pipe(
-          Yahoo.Retry.none,
-          Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-          Effect.provideService(Tracer.DisablePropagation, true),
-          Effect.mapError((error) => rosterFailureOf(operation, coverage, error)),
-        );
+      const roster = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.rosters.forTeam({ teamKey, ...(coverage === undefined ? {} : { coverage }) }),
+      ).pipe(Effect.mapError((failure) => rosterFailureOf(operation, coverage, failure)));
       return providerRosterOf(teamKey, roster);
     }),
 );
@@ -509,14 +443,11 @@ export const readLeagueGamesThroughSdk: {
     week: number,
   ): Effect.Effect<ReadonlyArray<ProviderLeagueGame>, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const games = yield* Yahoo.mobile.games({ league: leagueKey, week }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const games = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.mobile.games({ league: leagueKey, week }),
       );
       return EffectArray.flatMap(games, (game) => {
         const date = game.startDate;
@@ -562,14 +493,11 @@ export const readRosterScheduleThroughSdk: {
     coverage: ProviderRosterCoverage,
   ): Effect.Effect<ReadonlyArray<ProviderSchedulePlayer>, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const roster = yield* Yahoo.rosters.forTeam({ teamKey, coverage }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const roster = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.rosters.forTeam({ teamKey, coverage }),
       );
       return EffectArray.map(roster.players, (player) =>
         providerSchedulePlayerOf(player, coverage),
@@ -617,14 +545,11 @@ export const readLeagueRostersThroughSdk: {
     leagueKey: string,
   ): Effect.Effect<ReadonlyArray<ProviderLeagueRoster>, ProviderReadFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const rosters = yield* Yahoo.rosters.forLeague({ leagueKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const rosters = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.rosters.forLeague({ leagueKey }),
       );
       return EffectArray.map(rosters.teams, (team) => ({
         providerTeamKey: team.teamKey,
@@ -636,22 +561,34 @@ export const readLeagueRostersThroughSdk: {
     }),
 );
 
-export const readPlayerGameLogThroughSdk: {
+const mobileGameLogConcurrency = 4;
+
+const mobileGameLogRetry = Yahoo.Retry.policy({
+  while: (error) =>
+    Yahoo.Retry.isTransient(error) ||
+    (typeof error === "object" &&
+      error !== null &&
+      "_tag" in error &&
+      error._tag === "Unauthorized"),
+  schedule: Schedule.recurs(1),
+});
+
+export const readPlayerGameLogsThroughSdk: {
   (
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
-    playerKey: string,
+    playerKeys: ReadonlyArray<string>,
   ): (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
-  ) => Effect.Effect<ProviderPlayerGameLog, ProviderReadFailure>;
+  ) => Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
   (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
-    playerKey: string,
-  ): Effect.Effect<ProviderPlayerGameLog, ProviderReadFailure>;
+    playerKeys: ReadonlyArray<string>,
+  ): Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
 } = dual(
   5,
   (
@@ -659,34 +596,109 @@ export const readPlayerGameLogThroughSdk: {
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
-    playerKey: string,
-  ): Effect.Effect<ProviderPlayerGameLog, ProviderReadFailure> =>
+    playerKeys: ReadonlyArray<string>,
+  ): Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure> =>
     Effect.gen(function* () {
+      const uniqueKeys = [...new Set(playerKeys)];
+      if (uniqueKeys.length === 0) {
+        return [];
+      }
       const session = yield* Yahoo.makeSession(cookie).pipe(
         Effect.mapError(() => ProviderSessionRejected.make({ operation })),
       );
-      const log = yield* Yahoo.mobile.playerGameLog({ leagueKey, playerKey }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
+      const sharedProbe = yield* Ref.make<Deferred.Deferred<SessionProbeOutcome> | undefined>(
+        undefined,
       );
-      return {
-        headers: EffectArray.map(log.headers, (header) => ({
-          value: header.value,
-          format: header.format,
-        })),
-        games: EffectArray.map(log.games, (game) => ({
-          date: game.date,
-          opponent: game.opponentAbbr,
-          cells: EffectArray.map(game.cells, (cell) => ({
-            value: cell.value,
-            format: cell.format,
-          })),
-        })),
-      };
+      const probeOnce = (triggerStatus: number | undefined): Effect.Effect<SessionProbeOutcome> =>
+        Effect.gen(function* () {
+          const fresh = yield* Deferred.make<SessionProbeOutcome>();
+          const existing = yield* Ref.modify(sharedProbe, (current) =>
+            current === undefined ? [undefined, fresh] : [current, current],
+          );
+          if (existing !== undefined) {
+            return yield* Deferred.await(existing);
+          }
+          const outcome = yield* probeSession(context, session, triggerStatus);
+          yield* Deferred.succeed(fresh, outcome);
+          return outcome;
+        });
+
+      const byKey = new Map<string, ProviderPlayerGameLogEntry>();
+      const entries = yield* Effect.forEach(
+        uniqueKeys,
+        (playerKey) =>
+          Yahoo.mobile.playerGameLog({ leagueKey, playerKey }).pipe(
+            mobileGameLogRetry,
+            Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
+            Effect.provideService(Tracer.DisablePropagation, true),
+            Effect.map((log): ProviderPlayerGameLogEntry => ({
+              providerPlayerKey: playerKey,
+              status: "ok",
+              gameLog: providerPlayerGameLogOf(log),
+            })),
+            Effect.catch((error) =>
+              Effect.gen(function* () {
+                if (error._tag === "Unauthorized" || error._tag === "Forbidden") {
+                  const outcome = yield* probeOnce(error.status);
+                  if (outcome === "session_rejected") {
+                    return yield* ProviderSessionRejected.make({
+                      operation,
+                      ...(error.status === undefined ? {} : { status: error.status }),
+                      ...(error.structured ? { detail: error.message } : {}),
+                    });
+                  }
+                  return {
+                    providerPlayerKey: playerKey,
+                    status: "failed" as const,
+                    failure: ProviderRequestFailed.make({
+                      operation,
+                      ...(error.status === undefined ? {} : { status: error.status }),
+                    }),
+                  };
+                }
+                const failure =
+                  error._tag === "YahooCoverageMismatch"
+                    ? periodMismatchOf(operation, error)
+                    : providerFailureOf(operation, error);
+                if (failure._tag === "provider.session_rejected") {
+                  return yield* failure;
+                }
+                return {
+                  providerPlayerKey: playerKey,
+                  status: "failed" as const,
+                  failure,
+                };
+              }),
+            ),
+          ),
+        { concurrency: mobileGameLogConcurrency },
+      );
+      for (const entry of entries) {
+        byKey.set(entry.providerPlayerKey, entry);
+      }
+      return EffectArray.flatMap(playerKeys, (playerKey) => {
+        const entry = byKey.get(playerKey);
+        return entry === undefined ? [] : [entry];
+      });
     }),
 );
+
+function providerPlayerGameLogOf(log: Yahoo.YahooPlayerGameLog): ProviderPlayerGameLog {
+  return {
+    headers: EffectArray.map(log.headers, (header) => ({
+      value: header.value,
+      format: header.format,
+    })),
+    games: EffectArray.map(log.games, (game) => ({
+      date: game.date,
+      opponent: game.opponentAbbr,
+      cells: EffectArray.map(game.cells, (cell) => ({
+        value: cell.value,
+        format: cell.format,
+      })),
+    })),
+  };
+}
 
 export const readPlayerDetailsRawThroughSdk: {
   (
@@ -710,17 +722,7 @@ export const readPlayerDetailsRawThroughSdk: {
     cookie: string,
     input: Yahoo.players.DetailsRequest,
   ): Effect.Effect<ReadonlyArray<Yahoo.YahooPlayerDetail>, ProviderReadFailure> =>
-    Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      return yield* Yahoo.players.details(input).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerReadFailureOf(operation, error)),
-      );
-    }),
+    runReadThroughSdk(context, operation, cookie, Yahoo.players.details(input)),
 );
 
 export const readPlayerDetailsThroughSdk: {
@@ -822,14 +824,11 @@ export const discoverLeaguesThroughSdk: {
     gameKeys: ReadonlyArray<GameKey>,
   ): Effect.Effect<ReadonlyArray<DiscoveredLeague<GameKey>>, ProviderFailure> =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const leagues = yield* Yahoo.leagues.discover({ gameKeys }).pipe(
-        Yahoo.Retry.none,
-        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-        Effect.provideService(Tracer.DisablePropagation, true),
-        Effect.mapError((error) => providerFailureOf(operation, error)),
+      const leagues = yield* runAuthReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.leagues.discover({ gameKeys }),
       );
       return EffectArray.map(leagues, (league) => ({
         ...league,
@@ -901,11 +900,11 @@ export const searchPlayersThroughSdk: {
     ProviderReadFailure
   > =>
     Effect.gen(function* () {
-      const session = yield* Yahoo.makeSession(cookie).pipe(
-        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
-      );
-      const groups = yield* Yahoo.players
-        .search({
+      const groups = yield* runReadThroughSdk(
+        context,
+        operation,
+        cookie,
+        Yahoo.players.search({
           leagueKeys: [input.leagueKey],
           availability: input.availability,
           sort: input.sort,
@@ -917,13 +916,8 @@ export const searchPlayersThroughSdk: {
           ...(input.positions === undefined
             ? {}
             : { position: EffectArray.join(input.positions, ",") }),
-        })
-        .pipe(
-          Yahoo.Retry.none,
-          Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
-          Effect.provideService(Tracer.DisablePropagation, true),
-          Effect.mapError((error) => providerReadFailureOf(operation, error)),
-        );
+        }),
+      );
       const players = EffectOption.getOrUndefined(
         EffectArray.findFirst(groups, (group) => group.leagueKey === input.leagueKey),
       )?.players;
@@ -1659,7 +1653,7 @@ function writeThroughSdk<Response, Accepted extends { readonly status: string }>
       Effect.map(accept),
       Effect.tap((result) => Effect.annotateCurrentSpan("provider.outcome", result.status)),
       Effect.catch((error) =>
-        writeRefusalOf(operation, error).pipe(
+        writeRefusalOf(context, session, operation, error).pipe(
           Effect.tap((refusal) => Effect.annotateCurrentSpan("provider.outcome", refusal.status)),
           Effect.tapError((failure) =>
             Effect.annotateCurrentSpan(
@@ -1673,7 +1667,114 @@ function writeThroughSdk<Response, Accepted extends { readonly status: string }>
   });
 }
 
+type SessionProbeOutcome = "session_alive" | "session_rejected" | "probe_unavailable";
+
+function probeSession(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  session: Yahoo.YahooSession,
+  triggerStatus: number | undefined,
+): Effect.Effect<SessionProbeOutcome> {
+  return Effect.gen(function* () {
+    const result = yield* Yahoo.session
+      .validate({})
+      .pipe(
+        Yahoo.Retry.none,
+        Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
+        Effect.provideService(Tracer.DisablePropagation, true),
+        Effect.result,
+      );
+    const outcome: SessionProbeOutcome =
+      result._tag === "Success"
+        ? "session_alive"
+        : result.failure._tag === "Unauthorized" || result.failure._tag === "Forbidden"
+          ? "session_rejected"
+          : "probe_unavailable";
+    yield* Effect.annotateCurrentSpan({
+      "provider.session_probe.outcome": outcome,
+      "provider.session_probe.trigger_status": triggerStatus ?? "not_published",
+    });
+    return outcome;
+  });
+}
+
+function runReadThroughSdk<A>(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  operation: ProviderOperation,
+  cookie: string,
+  request: Effect.Effect<A, Yahoo.YahooReadError, Yahoo.YahooOpContext>,
+): Effect.Effect<A, ProviderReadFailure> {
+  return Effect.gen(function* () {
+    const session = yield* Yahoo.makeSession(cookie).pipe(
+      Effect.mapError(() => ProviderSessionRejected.make({ operation })),
+    );
+    return yield* request.pipe(
+      Yahoo.Retry.none,
+      Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
+      Effect.provideService(Tracer.DisablePropagation, true),
+      Effect.catch((error) => confirmReadFailure(context, session, operation, error)),
+    );
+  });
+}
+
+function runAuthReadThroughSdk<A>(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  operation: ProviderOperation,
+  cookie: string,
+  request: Effect.Effect<A, Yahoo.YahooReadError, Yahoo.YahooOpContext>,
+): Effect.Effect<A, ProviderFailure> {
+  return Effect.gen(function* () {
+    const session = yield* Yahoo.makeSession(cookie).pipe(
+      Effect.mapError(() => ProviderSessionRejected.make({ operation })),
+    );
+    return yield* request.pipe(
+      Yahoo.Retry.none,
+      Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
+      Effect.provideService(Tracer.DisablePropagation, true),
+      Effect.catch((error) => confirmAuthFailure(context, session, operation, error)),
+    );
+  });
+}
+
+function confirmAuthFailure(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  session: Yahoo.YahooSession,
+  operation: ProviderOperation,
+  error: Yahoo.YahooReadError,
+): Effect.Effect<never, ProviderFailure> {
+  if (error._tag !== "Unauthorized" && error._tag !== "Forbidden") {
+    return Effect.fail(providerFailureOf(operation, error));
+  }
+  return Effect.gen(function* () {
+    const outcome = yield* probeSession(context, session, error.status);
+    if (outcome === "session_rejected") {
+      return yield* ProviderSessionRejected.make({
+        operation,
+        ...(error.status === undefined ? {} : { status: error.status }),
+        ...(error.structured ? { detail: error.message } : {}),
+      });
+    }
+    return yield* ProviderRequestFailed.make({
+      operation,
+      ...(error.status === undefined ? {} : { status: error.status }),
+    });
+  });
+}
+
+function confirmReadFailure(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  session: Yahoo.YahooSession,
+  operation: ProviderOperation,
+  error: Yahoo.YahooReadError,
+): Effect.Effect<never, ProviderReadFailure> {
+  if (error._tag === "YahooCoverageMismatch") {
+    return Effect.fail(periodMismatchOf(operation, error));
+  }
+  return confirmAuthFailure(context, session, operation, error);
+}
+
 function writeRefusalOf(
+  context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  session: Yahoo.YahooSession,
   operation: ProviderOperation,
   error: Yahoo.YahooWriteError,
 ): Effect.Effect<WriteRefusal, ProviderSessionRejected | ProviderResponseInvalid> {
@@ -1687,11 +1788,28 @@ function writeRefusalOf(
           "provider.refusal.status",
           error.status ?? "not_published",
         );
-        return yield* ProviderSessionRejected.make({
-          operation,
-          ...(error.status === undefined ? {} : { status: error.status }),
+        const outcome = yield* probeSession(context, session, error.status);
+        if (outcome === "session_rejected") {
+          return yield* ProviderSessionRejected.make({
+            operation,
+            ...(error.status === undefined ? {} : { status: error.status }),
+            ...(error.structured ? { detail: providerDetail(error.message) } : {}),
+          });
+        }
+        if (outcome === "session_alive" && error._tag === "Forbidden") {
+          return {
+            status: "rejected" as const,
+            reason: "invalid_request" as const,
+            httpStatus: error.status ?? 403,
+            ...(error.structured ? { detail: providerDetail(error.message) } : {}),
+          };
+        }
+        return {
+          status: "not_sent" as const,
+          reason: "request_failed" as const,
+          ...(error.status === undefined ? {} : { httpStatus: error.status }),
           ...(error.structured ? { detail: providerDetail(error.message) } : {}),
-        });
+        };
       });
     case "YahooNotSent":
       return Effect.succeed({
@@ -1753,9 +1871,8 @@ function providerDetail(message: string): string {
 function rosterFailureOf(
   operation: ProviderOperation,
   coverage: ProviderRosterCoverage | undefined,
-  error: Yahoo.YahooReadError,
+  failure: ProviderReadFailure,
 ): ProviderReadFailure {
-  const failure = providerReadFailureOf(operation, error);
   if (
     failure._tag !== "provider.request_failed" ||
     failure.status !== 400 ||
@@ -1811,15 +1928,6 @@ function providerFailureOf(
         ...(error.status === undefined ? {} : { status: error.status }),
       });
   }
-}
-
-function providerReadFailureOf(
-  operation: ProviderOperation,
-  error: Yahoo.YahooReadError,
-): ProviderReadFailure {
-  return error._tag === "YahooCoverageMismatch"
-    ? periodMismatchOf(operation, error)
-    : providerFailureOf(operation, error);
 }
 
 function periodMismatchOf(

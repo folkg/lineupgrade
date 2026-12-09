@@ -1,5 +1,15 @@
-import { Cause, Context, Deferred, Effect, Exit, Result, Schema } from "effect";
+import {
+  Array as EffectArray,
+  Cause,
+  Context,
+  Deferred,
+  Effect,
+  Exit,
+  Result,
+  Schema,
+} from "effect";
 
+import { ProviderRequestFailed } from "./Provider.ts";
 import type {
   Provider,
   ProviderAvailableDraftPick,
@@ -12,7 +22,7 @@ import type {
   ProviderMatchup,
   ProviderPendingTrade,
   ProviderPlayerDetail,
-  ProviderPlayerGameLog,
+  ProviderPlayerGameLogEntry,
   ProviderPlayerPeriod,
   ProviderPlayerSearchResult,
   ProviderPlayerWeekFact,
@@ -47,7 +57,7 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
     CacheEntry<ReadonlyArray<ProviderPlayerWeekOpponent>>
   >();
   const playerHistory = new Map<string, CacheEntry<ReadonlyArray<ProviderPlayerPeriod>>>();
-  const playerGameLogs = new Map<string, CacheEntry<ProviderPlayerGameLog>>();
+  const playerGameLogs = new Map<string, CacheEntry<ProviderPlayerGameLogEntry>>();
   const searches = new Map<string, CacheEntry<ProviderPlayerSearchResult>>();
   const matchups = new Map<string, CacheEntry<ReadonlyArray<ProviderMatchup>>>();
   const transactions = new Map<string, CacheEntry<ReadonlyArray<ProviderTransaction>>>();
@@ -66,7 +76,7 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
       const key = (input: { readonly session?: unknown }): Effect.Effect<string> =>
         readKey(scope, input);
       const readLeagueGames = provider.readLeagueGames;
-      const readPlayerGameLog = provider.readPlayerGameLog;
+      const readPlayerGameLogs = provider.readPlayerGameLogs;
       const cachedQueries: ProviderQueryPort = {
         readGamesPlayed: (input) =>
           cached(gamesPlayed, key(input), provider.readGamesPlayed(input)),
@@ -89,11 +99,11 @@ export function makeProviderReadCache(): ProviderReadCacheShape {
           cached(playerWeekOpponents, key(input), provider.readPlayerWeekOpponents(input)),
         readPlayerHistory: (input) =>
           cached(playerHistory, key(input), provider.readPlayerHistory(input)),
-        ...(readPlayerGameLog === undefined
+        ...(readPlayerGameLogs === undefined
           ? {}
           : {
-              readPlayerGameLog: (input) =>
-                cached(playerGameLogs, key(input), readPlayerGameLog(input)),
+              readPlayerGameLogs: (input) =>
+                cachedPlayerGameLogs(playerGameLogs, scope, input, readPlayerGameLogs),
             }),
         searchPlayers: (input) => cached(searches, key(input), provider.searchPlayers(input)),
         readMatchups: (input) => cached(matchups, key(input), provider.readMatchups(input)),
@@ -138,7 +148,7 @@ function canonicalizeValue(value: unknown): unknown {
   return value;
 }
 
-function readKey(scope: string, input: { readonly session?: unknown }): Effect.Effect<string> {
+function readKey(scope: string, input: Readonly<Record<string, unknown>>): Effect.Effect<string> {
   const { session: _session, ...rest } = input;
   void _session;
   return Schema.encodeEffect(json)(canonicalizeValue(rest)).pipe(
@@ -196,3 +206,124 @@ type CacheEntry<A> =
   | { readonly _tag: "pending"; readonly deferred: Deferred.Deferred<A, ProviderReadFailure> }
   | { readonly _tag: "ok"; readonly value: A }
   | { readonly _tag: "error"; readonly error: ProviderReadFailure };
+
+function cachedPlayerGameLogs(
+  entries: Map<string, CacheEntry<ProviderPlayerGameLogEntry>>,
+  scope: string,
+  input: Parameters<NonNullable<ProviderQueryPort["readPlayerGameLogs"]>>[0],
+  read: NonNullable<ProviderQueryPort["readPlayerGameLogs"]>,
+): Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure> {
+  return Effect.gen(function* () {
+    const requested = input.providerPlayerKeys;
+    if (requested.length === 0) {
+      return [];
+    }
+    const keyFor = (playerKey: string): Effect.Effect<string> =>
+      readKey(scope, {
+        provider: input.provider,
+        providerLeagueKey: input.providerLeagueKey,
+        providerPlayerKey: playerKey,
+      });
+    const uniqueKeys = [...new Set(requested)];
+    const cacheKeys = new Map<string, string>();
+    for (const playerKey of uniqueKeys) {
+      const cacheKey = yield* keyFor(playerKey);
+      cacheKeys.set(playerKey, cacheKey);
+    }
+
+    const toFetch: Array<string> = [];
+    const pendingOwned: Array<{
+      readonly playerKey: string;
+      readonly cacheKey: string;
+      readonly deferred: Deferred.Deferred<ProviderPlayerGameLogEntry, ProviderReadFailure>;
+    }> = [];
+    const pendingWait: Array<{
+      readonly playerKey: string;
+      readonly deferred: Deferred.Deferred<ProviderPlayerGameLogEntry, ProviderReadFailure>;
+    }> = [];
+    const resolved = new Map<string, ProviderPlayerGameLogEntry>();
+
+    for (const playerKey of uniqueKeys) {
+      const cacheKey = cacheKeys.get(playerKey);
+      if (cacheKey === undefined) {
+        continue;
+      }
+      const existing = entries.get(cacheKey);
+      if (existing === undefined) {
+        const deferred = Deferred.makeUnsafe<ProviderPlayerGameLogEntry, ProviderReadFailure>();
+        entries.set(cacheKey, { _tag: "pending", deferred });
+        toFetch.push(playerKey);
+        pendingOwned.push({ playerKey, cacheKey, deferred });
+      } else if (existing._tag === "pending") {
+        pendingWait.push({ playerKey, deferred: existing.deferred });
+      } else if (existing._tag === "ok") {
+        resolved.set(playerKey, existing.value);
+      } else {
+        return yield* existing.error;
+      }
+    }
+
+    if (toFetch.length > 0) {
+      yield* Effect.uninterruptibleMask((restore) =>
+        restore(read({ ...input, providerPlayerKeys: toFetch })).pipe(
+          Effect.exit,
+          Effect.flatMap((exit) => {
+            if (Exit.isSuccess(exit)) {
+              const byKey = new Map(
+                EffectArray.map(exit.value, (entry) => [entry.providerPlayerKey, entry] as const),
+              );
+              for (const owned of pendingOwned) {
+                const entry = byKey.get(owned.playerKey);
+                if (entry === undefined) {
+                  entries.delete(owned.cacheKey);
+                  Deferred.doneUnsafe(
+                    owned.deferred,
+                    Exit.fail(ProviderRequestFailed.make({ operation: "read_player_game_log" })),
+                  );
+                } else {
+                  resolved.set(owned.playerKey, entry);
+                  if (
+                    entry.status === "failed" &&
+                    entry.failure._tag === "provider.request_failed"
+                  ) {
+                    entries.delete(owned.cacheKey);
+                  } else {
+                    entries.set(owned.cacheKey, { _tag: "ok", value: entry });
+                  }
+                  Deferred.doneUnsafe(owned.deferred, Exit.succeed(entry));
+                }
+              }
+              return Effect.void;
+            }
+            const failure = Cause.findFail(exit.cause);
+            const deterministic =
+              Result.isSuccess(failure) &&
+              !Cause.hasDies(exit.cause) &&
+              !Cause.hasInterrupts(exit.cause) &&
+              failure.success.error._tag !== "provider.request_failed";
+            const failedExit = Exit.failCause(exit.cause);
+            for (const owned of pendingOwned) {
+              if (deterministic) {
+                entries.set(owned.cacheKey, { _tag: "error", error: failure.success.error });
+              } else {
+                entries.delete(owned.cacheKey);
+              }
+              Deferred.doneUnsafe(owned.deferred, failedExit);
+            }
+            return Effect.failCause(exit.cause);
+          }),
+        ),
+      );
+    }
+
+    for (const waiter of pendingWait) {
+      const waited = yield* Deferred.await(waiter.deferred);
+      resolved.set(waiter.playerKey, waited);
+    }
+
+    return EffectArray.flatMap(requested, (playerKey) => {
+      const entry = resolved.get(playerKey);
+      return entry === undefined ? [] : [entry];
+    });
+  });
+}

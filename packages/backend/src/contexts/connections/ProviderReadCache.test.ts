@@ -231,3 +231,48 @@ it.effect("evicts a pending entry and wakes waiters when the initiating fiber is
     expect(retried).toEqual(secondProviderLeague);
   }),
 );
+
+it.effect("caches readPlayerGameLogs per player key and fetches only uncached players", () =>
+  Effect.gen(function* () {
+    const requestedBatches: Array<ReadonlyArray<string>> = [];
+    const provider: ProviderShape = {
+      ...secondProvider,
+      readPlayerGameLogs: (input) =>
+        Effect.sync(() => {
+          requestedBatches.push(input.providerPlayerKeys);
+          return input.providerPlayerKeys.map((providerPlayerKey) => ({
+            providerPlayerKey,
+            status: "ok" as const,
+            gameLog: {
+              headers: [{ value: "Wk", format: undefined }],
+              games: [
+                { date: "2026-11-01", opponent: "OPP", cells: [{ value: "1", format: undefined }] },
+              ],
+            },
+          }));
+        }),
+    };
+    const wrapped = makeProviderReadCache().wrap(provider, "user-1");
+    const readLogs = wrapped.readPlayerGameLogs;
+    if (readLogs === undefined) {
+      return assert.fail("expected readPlayerGameLogs to be defined");
+    }
+
+    const first = yield* readLogs({
+      provider: secondProviderKey,
+      session: Redacted.make("session-token"),
+      providerLeagueKey: "atlas.l.900",
+      providerPlayerKeys: ["atlas.p.1", "atlas.p.2"],
+    });
+    const second = yield* readLogs({
+      provider: secondProviderKey,
+      session: Redacted.make("session-token"),
+      providerLeagueKey: "atlas.l.900",
+      providerPlayerKeys: ["atlas.p.2", "atlas.p.3"],
+    });
+
+    expect(requestedBatches).toEqual([["atlas.p.1", "atlas.p.2"], ["atlas.p.3"]]);
+    expect(first.map((entry) => entry.providerPlayerKey)).toEqual(["atlas.p.1", "atlas.p.2"]);
+    expect(second.map((entry) => entry.providerPlayerKey)).toEqual(["atlas.p.2", "atlas.p.3"]);
+  }),
+);

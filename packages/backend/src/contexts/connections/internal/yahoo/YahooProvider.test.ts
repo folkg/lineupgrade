@@ -3972,31 +3972,37 @@ it.effect("reads a player's game log through the mobile player view", () => {
   );
   return Effect.gen(function* () {
     const provider = yield* testProvider;
-    const readPlayerGameLog = provider.readPlayerGameLog;
-    if (readPlayerGameLog === undefined) {
+    const readPlayerGameLogs = provider.readPlayerGameLogs;
+    if (readPlayerGameLogs === undefined) {
       return yield* Effect.die("expected a player game log read");
     }
-    const log = yield* readPlayerGameLog({
+    const logs = yield* readPlayerGameLogs({
       ...sessionInput,
       providerLeagueKey: "466.l.4000",
-      providerPlayerKey: "466.p.20001",
+      providerPlayerKeys: ["466.p.20001"],
     });
-    assert.deepStrictEqual(log, {
-      headers: [
-        { value: "Wk", format: undefined },
-        { value: "Fan Pts", format: undefined },
-      ],
-      games: [
-        {
-          date: "2026-11-01",
-          opponent: "LV",
-          cells: [
-            { value: "9", format: undefined },
-            { value: "17.7", format: undefined },
+    assert.deepStrictEqual(logs, [
+      {
+        providerPlayerKey: "466.p.20001",
+        status: "ok",
+        gameLog: {
+          headers: [
+            { value: "Wk", format: undefined },
+            { value: "Fan Pts", format: undefined },
+          ],
+          games: [
+            {
+              date: "2026-11-01",
+              opponent: "LV",
+              cells: [
+                { value: "9", format: undefined },
+                { value: "17.7", format: undefined },
+              ],
+            },
           ],
         },
-      ],
-    });
+      },
+    ]);
     assert.strictEqual(
       internet.calls[0]?.url.href,
       "https://api-fantasy-mobile.sports.yahoo.com/v2/fantasy-android/getFantasyPlayerGameLog?format=json&leagueKey=466.l.4000&playerKey=466.p.20001",
@@ -6533,6 +6539,302 @@ it.effect("treats a rejected date schedule selector as a request failure", () =>
     assert.strictEqual(failure.status, 400);
   }).pipe(Effect.provide(yahooLayer(internet)));
 });
+
+it.effect(
+  "keeps the session alive when the mobile host returns 401 while the session oracle returns 200",
+  () => {
+    const spans: Array<Tracer.NativeSpan> = [];
+    const tracer = EffectTracer.make({
+      span(options) {
+        const span = new EffectTracer.NativeSpan(options);
+        spans.push(span);
+        return span;
+      },
+    });
+    const internet = recordingInternet((request) =>
+      request.url.pathname === "/fantasy/v2/users;use_login=1"
+        ? jsonResponse({
+            fantasy_content: {
+              users: { "0": { user: [{ guid: "SYNTHETICGUID" }] }, count: 1 },
+            },
+          })
+        : new Response(JSON.stringify({ error: { description: "Transient mobile auth error" } }), {
+            status: 401,
+          }),
+    );
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const entries = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20001", "466.p.20002"],
+      });
+
+      assert.strictEqual(entries.length, 2);
+      for (const entry of entries) {
+        if (entry.status !== "failed") {
+          return assert.fail("expected failed game-log entry");
+        }
+        if (entry.failure._tag !== "provider.request_failed") {
+          return assert.fail(`expected a request failure, got ${entry.failure._tag}`);
+        }
+        assert.strictEqual(entry.failure.status, 401);
+      }
+      const oracleCalls = EffectArray.filter(
+        internet.calls,
+        (call) => call.url.pathname === "/fantasy/v2/users;use_login=1",
+      );
+      assert.strictEqual(oracleCalls.length, 1);
+      const exported = EffectArray.join(
+        EffectArray.flatMap(spans, (span) => [
+          span.name,
+          ...EffectArray.map([...span.attributes].flat(), String),
+        ]),
+        "\n",
+      );
+      assert.include(exported, "provider.session_probe.outcome");
+      assert.include(exported, "session_alive");
+      assert.notInclude(exported, Redacted.value(sessionInput.session));
+    }).pipe(
+      Effect.provide(yahooLayer(internet)),
+      Effect.withSpan("provider.test"),
+      Effect.withTracer(tracer),
+    );
+  },
+);
+
+it.effect(
+  "retries a transient 401 on the mobile game-log host and succeeds without probing",
+  () => {
+    let mobileAttempts = 0;
+    const internet = recordingInternet((request) => {
+      if (request.url.hostname === "api-fantasy-mobile.sports.yahoo.com") {
+        mobileAttempts += 1;
+        if (mobileAttempts === 1) {
+          return new Response(JSON.stringify({ error: { description: "Transient 401" } }), {
+            status: 401,
+          });
+        }
+        return jsonResponse({
+          data: {
+            fantasyPlayerGameLog: {
+              content: {
+                headers: [{ value: "Wk" }],
+                games: [
+                  { id: "g1", date: "2026-11-01", opponentAbbr: "LV", cells: [{ value: "9" }] },
+                ],
+              },
+            },
+          },
+        });
+      }
+      return new Response("Unexpected oracle probe", { status: 500 });
+    });
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const entries = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20001"],
+      });
+
+      assert.strictEqual(mobileAttempts, 2);
+      assert.strictEqual(entries.length, 1);
+      assert.strictEqual(entries[0]?.status, "ok");
+      const oracleCalls = EffectArray.filter(
+        internet.calls,
+        (call) => call.url.pathname === "/fantasy/v2/users;use_login=1",
+      );
+      assert.strictEqual(oracleCalls.length, 0);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
+  "fails the game-log batch with session rejection when the shared oracle confirms 401",
+  () => {
+    const internet = recordingInternet(
+      () =>
+        new Response(JSON.stringify({ error: { description: "Cookie expired" } }), {
+          status: 401,
+        }),
+    );
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const failure = yield* Effect.flip(
+        readGameLogs({
+          ...sessionInput,
+          providerLeagueKey: "466.l.4000",
+          providerPlayerKeys: ["466.p.20001", "466.p.20002"],
+        }),
+      );
+
+      if (failure._tag !== "provider.session_rejected") {
+        return assert.fail(`expected a session rejection, got ${failure._tag}`);
+      }
+      assert.strictEqual(failure.status, 401);
+      assert.strictEqual(failure.detail, "Cookie expired");
+      const oracleCalls = EffectArray.filter(
+        internet.calls,
+        (call) => call.url.pathname === "/fantasy/v2/users;use_login=1",
+      );
+      assert.strictEqual(oracleCalls.length, 1);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
+  "does not reject the session when a league read returns 403 while the session oracle returns 200",
+  () => {
+    const internet = recordingInternet((request) =>
+      request.url.pathname === "/fantasy/v2/users;use_login=1"
+        ? jsonResponse({
+            fantasy_content: {
+              users: { "0": { user: [{ guid: "SYNTHETICGUID" }] }, count: 1 },
+            },
+          })
+        : new Response(JSON.stringify({ error: { description: "Not in this league" } }), {
+            status: 403,
+          }),
+    );
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+
+      const failure = yield* Effect.flip(
+        provider.readLeagueTeams({
+          ...sessionInput,
+          providerLeagueKey: "466.l.4000",
+        }),
+      );
+
+      if (failure._tag !== "provider.request_failed") {
+        return assert.fail(`expected a request failure, got ${failure._tag}`);
+      }
+      assert.strictEqual(failure.status, 403);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
+  "does not reject the session when the session oracle fails with a transient server error",
+  () => {
+    const internet = recordingInternet((request) =>
+      request.url.pathname === "/fantasy/v2/users;use_login=1"
+        ? new Response("Upstream unavailable", { status: 503 })
+        : new Response(JSON.stringify({ error: { description: "Unauthorized" } }), {
+            status: 401,
+          }),
+    );
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+
+      const failure = yield* Effect.flip(
+        provider.readLeagueTeams({
+          ...sessionInput,
+          providerLeagueKey: "466.l.4000",
+        }),
+      );
+
+      if (failure._tag !== "provider.request_failed") {
+        return assert.fail(`expected a request failure, got ${failure._tag}`);
+      }
+      assert.strictEqual(failure.status, 401);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
+  "treats a 403 write refusal as an invalid request when the session oracle confirms the session is alive",
+  () => {
+    const internet = recordingInternet((request) => {
+      if (request.url.pathname === "/fantasy/v3/getCrumb") {
+        return jsonResponse({ service: { "xml:lang": "en-US", crumb: "synthetic-crumb" } });
+      }
+      if (request.url.pathname === "/fantasy/v2/users;use_login=1") {
+        return jsonResponse({
+          fantasy_content: {
+            users: { "0": { user: [{ guid: "SYNTHETICGUID" }] }, count: 1 },
+          },
+        });
+      }
+      return new Response(
+        JSON.stringify({ error: { description: "You are not allowed to edit this team." } }),
+        { status: 403 },
+      );
+    });
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+
+      const outcome = yield* provider.applyTransaction({
+        ...sessionInput,
+        providerLeagueKey: "461.l.1000",
+        providerTeamKey: "461.l.1000.t.1",
+        adds: ["461.p.10001"],
+        drops: [],
+        faabBid: undefined,
+      });
+
+      assert.deepStrictEqual(outcome, {
+        status: "rejected",
+        reason: "invalid_request",
+        httpStatus: 403,
+        detail: "You are not allowed to edit this team.",
+      });
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
+  "treats a 401 write refusal as unsent when the session oracle confirms the session is alive",
+  () => {
+    const internet = recordingInternet((request) => {
+      if (request.url.pathname === "/fantasy/v3/getCrumb") {
+        return new Response("Transient crumb 401", { status: 401 });
+      }
+      if (request.url.pathname === "/fantasy/v2/users;use_login=1") {
+        return jsonResponse({
+          fantasy_content: {
+            users: { "0": { user: [{ guid: "SYNTHETICGUID" }] }, count: 1 },
+          },
+        });
+      }
+      return new Response("Unexpected", { status: 500 });
+    });
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+
+      const outcome = yield* provider.applyTransaction({
+        ...sessionInput,
+        providerLeagueKey: "461.l.1000",
+        providerTeamKey: "461.l.1000.t.1",
+        adds: ["461.p.10001"],
+        drops: [],
+        faabBid: undefined,
+      });
+
+      assert.deepStrictEqual(outcome, {
+        status: "not_sent",
+        reason: "request_failed",
+        httpStatus: 401,
+      });
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
 
 type RecordedRequest = {
   readonly url: URL;

@@ -282,6 +282,18 @@ export type ProviderAuthPort = {
   ) => Effect.Effect<ReadonlyArray<ProviderTeamCard>, ProviderFailure>;
 };
 
+export type ProviderPlayerGameLogEntry =
+  | {
+      readonly providerPlayerKey: string;
+      readonly status: "ok";
+      readonly gameLog: ProviderPlayerGameLog;
+    }
+  | {
+      readonly providerPlayerKey: string;
+      readonly status: "failed";
+      readonly failure: Exclude<ProviderReadFailure, ProviderSessionRejected>;
+    };
+
 export type ProviderQueryPort = {
   readonly readGamesPlayed: (
     input: ProviderSessionMaterial & {
@@ -352,12 +364,12 @@ export type ProviderQueryPort = {
     },
   ) => Effect.Effect<ReadonlyArray<ProviderPlayerPeriod>, ProviderReadFailure>;
 
-  readonly readPlayerGameLog?: (
+  readonly readPlayerGameLogs?: (
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
-      readonly providerPlayerKey: string;
+      readonly providerPlayerKeys: ReadonlyArray<string>;
     },
-  ) => Effect.Effect<ProviderPlayerGameLog, ProviderReadFailure>;
+  ) => Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
 
   readonly searchPlayers: (
     input: ProviderPlayerSearchInput,

@@ -2379,8 +2379,8 @@ export const FantasyQueriesLive = Layer.effect(
       );
       const gameLogs = new Map<string, NonNullable<PlayersData["players"][number]["gameLog"]>>();
       if (groups.includes("game_log") && valid.length > 0) {
-        const readGameLog = context.provider.readPlayerGameLog;
-        if (readGameLog === undefined) {
+        const readGameLogs = context.provider.readPlayerGameLogs;
+        if (readGameLogs === undefined) {
           failures.push({
             code: "player_game_log_unavailable",
             resource: "players",
@@ -2390,29 +2390,46 @@ export const FantasyQueriesLive = Layer.effect(
           const referenceByKey = new Map(
             EffectArray.map(valid, (row) => [row.providerPlayerKey, row.ref] as const),
           );
-          for (const row of valid) {
-            const outcome = yield* readOutcome(
-              context,
-              "player_game_log",
-              readGameLog({
-                ...providerIdentity(context),
-                providerLeagueKey: leagueKey,
-                providerPlayerKey: row.providerPlayerKey,
-              }),
-            );
-            if (outcome._tag === "ok") {
-              gameLogs.set(row.providerPlayerKey, outcome.value);
-            } else {
-              failures.push(
-                outcome._tag === "failed"
-                  ? outcome.failure
-                  : {
-                      code: "player_game_log_unavailable",
-                      resource: referenceByKey.get(row.providerPlayerKey) ?? "players",
-                      message: outcome.detail,
-                    },
-              );
+          const logsOutcome = yield* readOutcome(
+            context,
+            "player_game_log",
+            readGameLogs({
+              ...providerIdentity(context),
+              providerLeagueKey: leagueKey,
+              providerPlayerKeys: validKeys,
+            }),
+          );
+          if (logsOutcome._tag === "ok") {
+            for (const entry of logsOutcome.value) {
+              if (entry.status === "ok") {
+                gameLogs.set(entry.providerPlayerKey, entry.gameLog);
+              } else {
+                const entryOutcome = yield* failureOutcome(
+                  context,
+                  "player_game_log",
+                  entry.failure,
+                );
+                failures.push(
+                  entryOutcome._tag === "failed"
+                    ? entryOutcome.failure
+                    : {
+                        code: "player_game_log_unavailable",
+                        resource: referenceByKey.get(entry.providerPlayerKey) ?? "players",
+                        message: entryOutcome.detail,
+                      },
+                );
+              }
             }
+          } else {
+            failures.push(
+              logsOutcome._tag === "failed"
+                ? logsOutcome.failure
+                : {
+                    code: "player_game_log_unavailable",
+                    resource: "players",
+                    message: logsOutcome.detail,
+                  },
+            );
           }
           if (gameLogs.size > 0) {
             coverageEntries.push(coverage("players", "player_game_log", fetchedAt));

@@ -116,7 +116,7 @@ import {
   readPlayerDetailsRawThroughSdk,
   readPlayerDetailsThroughSdk,
   readLeagueGamesThroughSdk,
-  readPlayerGameLogThroughSdk,
+  readPlayerGameLogsThroughSdk,
   readRosterScheduleThroughSdk,
   readRosterThroughSdk,
   readStandingsThroughSdk,
@@ -761,33 +761,32 @@ export const yahooProvider = Effect.gen(function* () {
     },
   );
 
-  const readPlayerGameLog = Effect.fn("YahooProvider.readPlayerGameLog")(function* (input: {
+  const readPlayerGameLogs = Effect.fn("YahooProvider.readPlayerGameLogs")(function* (input: {
     readonly provider: ProviderKey;
     readonly session: Redacted.Redacted<string>;
     readonly providerLeagueKey: string;
-    readonly providerPlayerKey: string;
+    readonly providerPlayerKeys: ReadonlyArray<string>;
   }) {
     yield* Effect.annotateCurrentSpan("provider.operation", "read_player_game_log");
     const cookie = yield* sessionCookie(input, "read_player_game_log");
     const leagueKey = yield* ValidLeagueKey(input.providerLeagueKey, "read_player_game_log");
     const playerKeys = yield* ValidBatchPlayerKeys(
-      [input.providerPlayerKey],
+      input.providerPlayerKeys,
       "read_player_game_log",
     );
-    const playerKey = playerKeys[0];
-    if (playerKey === undefined) {
-      return yield* ProviderResponseInvalid.make({
-        operation: "read_player_game_log",
-        field: "players",
-      });
-    }
-    return yield* readPlayerGameLogThroughSdk(
+    const entries = yield* readPlayerGameLogsThroughSdk(
       sdk,
       "read_player_game_log",
       cookie,
       leagueKey,
-      playerKey,
+      playerKeys,
     );
+    yield* Effect.annotateCurrentSpan({
+      "provider.player_count": playerKeys.length,
+      "provider.failed_count": EffectArray.filter(entries, (entry) => entry.status === "failed")
+        .length,
+    });
+    return entries;
   });
 
   const readPlayerHistory = Effect.fn("YahooProvider.readPlayerHistory")(function* (
@@ -1095,7 +1094,7 @@ export const yahooProvider = Effect.gen(function* () {
     applyReserveMove,
     readPlayerDetails,
     readPlayerHistory,
-    readPlayerGameLog,
+    readPlayerGameLogs,
     readPlayerWeeks,
     readPlayerWeekOpponents,
     searchPlayers,

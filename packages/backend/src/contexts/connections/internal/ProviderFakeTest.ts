@@ -726,16 +726,26 @@ const providerFake = Effect.gen(function* () {
       }
       return scheduleForPeriod(configured, input.period);
     }),
-    readPlayerGameLog: Effect.fn("FakeProvider.readPlayerGameLog")(function* (input) {
+    readPlayerGameLogs: Effect.fn("FakeProvider.readPlayerGameLogs")(function* (input) {
       const current = yield* prepare(input, "read_player_game_log");
-      const log = current.playerGameLogs[input.providerPlayerKey];
-      if (log === undefined) {
-        return yield* ProviderOperationUnsupported.make({
-          operation: "read_player_game_log",
-          reason: "No game log is configured for the fake provider.",
-        });
-      }
-      return log;
+      return EffectArray.map(input.providerPlayerKeys, (providerPlayerKey) => {
+        const log = current.playerGameLogs[providerPlayerKey];
+        if (log === undefined) {
+          return {
+            providerPlayerKey,
+            status: "failed" as const,
+            failure: ProviderOperationUnsupported.make({
+              operation: "read_player_game_log",
+              reason: "No game log is configured for the fake provider.",
+            }),
+          };
+        }
+        return {
+          providerPlayerKey,
+          status: "ok" as const,
+          gameLog: log,
+        };
+      });
     }),
     readLeagueGames: Effect.fn("FakeProvider.readLeagueGames")(function* (input) {
       const current = yield* prepare(input, "read_league_games");

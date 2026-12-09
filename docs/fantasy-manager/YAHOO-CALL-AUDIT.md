@@ -25,8 +25,11 @@ upstream requests, not the number of services or query groups a tool uses.
 - Player history is one request per period per 25 players.
 - League discovery, league rosters, draft picks, and available draft picks are
   already one aggregate request each.
-- Player game logs are the one deliberate per-player read. The mobile endpoint
-  accepts one player key and publishes no batch form.
+- Player game logs are batched through `readPlayerGameLogs` at the provider port. Yahoo's mobile
+  endpoint accepts one player key per HTTP request, so the Yahoo adapter deduplicates keys, fans out
+  with bounded concurrency (4), retries transient errors and a single transient mobile 401 before
+  probing the canonical session oracle once per batch, and `ProviderReadCache` caches entries per
+  player key so overlapping queries fetch only uncached players.
 - `get_team_snapshot` composes separate public reads. A request-scoped cache
   now shares the same provider read across its sections and the queued plan.
   The cache is created for one snapshot call, is scoped to the connection, and
@@ -40,31 +43,31 @@ upstream requests, not the number of services or query groups a tool uses.
 chunk count. The provider rejects a player-detail input above 25 keys; the
 batch readers that accept more keys chunk internally.
 
-| Provider operation                 | Upstream requests                              | Batching note                                                                                  |
-| ---------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `discoverTeams`                    | 1                                              | One aggregate discovery call across the supported games, leagues, and teams.                   |
-| `readTeamCards`                    | 1 discovery + 1 scoreboard per active league   | Scoreboards are league-scoped. Reads run with concurrency 4 and a 3 second timeout per league. |
-| `readLeague`                       | 1                                              | One league settings request.                                                                   |
-| `readStandings`                    | 1                                              | One league standings request.                                                                  |
-| `readRoster`                       | 1                                              | One team roster request.                                                                       |
-| `readLeagueRosters`                | 1                                              | Every team and every player in the league in one request.                                      |
-| `readLeagueGames`                  | 1                                              | One league game list for one scoring week.                                                     |
-| `readRosterSchedule`, week period  | 1                                              | One team schedule request.                                                                     |
-| `readRosterSchedule`, date period  | 1 per date                                     | Yahoo has no ranged team-schedule endpoint. Dates run with bounded concurrency.                |
-| `readPlayerDetails`, single period | 1                                              | Up to 25 player keys in one request.                                                           |
-| `readPlayerDetails`, date range    | 1 per day                                      | Every player key is in each daily request. There is no ranged player-stat endpoint.            |
-| `readPlayerWeeks`                  | `ceil(N / 25)` + at most 1 league game request | The league game fallback is read once and shared when a future week has no player opponent.    |
-| `readPlayerWeekOpponents`          | `ceil(N / 25)` + at most 1 league game request | Same shape as `readPlayerWeeks`.                                                               |
-| `readPlayerHistory`                | `periods × ceil(N / 25)`                       | One request per period and player-key chunk.                                                   |
-| `readPlayerFacts`                  | `ceil(N / 25)`                                 | Ownership, started percentage, and ranks. Chunked at the provider's 25-key detail limit.       |
-| `readPlayerGameLog`                | 1 per player                                   | The mobile game-log endpoint accepts one player key and has no batch form.                     |
-| `readGamesPlayed`                  | 1                                              | One team games-played request.                                                                 |
-| `readTransactions`                 | 1 per page                                     | The caller supplies limit and offset; pagination is explicit.                                  |
-| `readCompletedTrades`              | 1                                              | One league transaction page filtered to trades.                                                |
-| `readPendingTrades`                | 1                                              | One team pending-trade request.                                                                |
-| `readDraftResults`                 | 1                                              | One league draft-results request.                                                              |
-| `readLeagueTeams`                  | 1                                              | One league teams request.                                                                      |
-| `readAvailableDraftPicks`          | 1                                              | Every requested team's available picks in one request.                                         |
+| Provider operation                 | Upstream requests                              | Batching note                                                                                                                                                      |
+| ---------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `discoverTeams`                    | 1                                              | One aggregate discovery call across the supported games, leagues, and teams.                                                                                       |
+| `readTeamCards`                    | 1 discovery + 1 scoreboard per active league   | Scoreboards are league-scoped. Reads run with concurrency 4 and a 3 second timeout per league.                                                                     |
+| `readLeague`                       | 1                                              | One league settings request.                                                                                                                                       |
+| `readStandings`                    | 1                                              | One league standings request.                                                                                                                                      |
+| `readRoster`                       | 1                                              | One team roster request.                                                                                                                                           |
+| `readLeagueRosters`                | 1                                              | Every team and every player in the league in one request.                                                                                                          |
+| `readLeagueGames`                  | 1                                              | One league game list for one scoring week.                                                                                                                         |
+| `readRosterSchedule`, week period  | 1                                              | One team schedule request.                                                                                                                                         |
+| `readRosterSchedule`, date period  | 1 per date                                     | Yahoo has no ranged team-schedule endpoint. Dates run with bounded concurrency.                                                                                    |
+| `readPlayerDetails`, single period | 1                                              | Up to 25 player keys in one request.                                                                                                                               |
+| `readPlayerDetails`, date range    | 1 per day                                      | Every player key is in each daily request. There is no ranged player-stat endpoint.                                                                                |
+| `readPlayerWeeks`                  | `ceil(N / 25)` + at most 1 league game request | The league game fallback is read once and shared when a future week has no player opponent.                                                                        |
+| `readPlayerWeekOpponents`          | `ceil(N / 25)` + at most 1 league game request | Same shape as `readPlayerWeeks`.                                                                                                                                   |
+| `readPlayerHistory`                | `periods × ceil(N / 25)`                       | One request per period and player-key chunk.                                                                                                                       |
+| `readPlayerFacts`                  | `ceil(N / 25)`                                 | Ownership, started percentage, and ranks. Chunked at the provider's 25-key detail limit.                                                                           |
+| `readPlayerGameLogs`               | 1 per uncached unique player                   | Batch-first port; Yahoo's mobile endpoint takes one player key, so the adapter fans out at concurrency 4 with transient retry and one shared session-oracle check. |
+| `readGamesPlayed`                  | 1                                              | One team games-played request.                                                                                                                                     |
+| `readTransactions`                 | 1 per page                                     | The caller supplies limit and offset; pagination is explicit.                                                                                                      |
+| `readCompletedTrades`              | 1                                              | One league transaction page filtered to trades.                                                                                                                    |
+| `readPendingTrades`                | 1                                              | One team pending-trade request.                                                                                                                                    |
+| `readDraftResults`                 | 1                                              | One league draft-results request.                                                                                                                                  |
+| `readLeagueTeams`                  | 1                                              | One league teams request.                                                                                                                                          |
+| `readAvailableDraftPicks`          | 1                                              | Every requested team's available picks in one request.                                                                                                             |
 
 ## Writes
 
