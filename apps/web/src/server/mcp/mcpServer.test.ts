@@ -2702,6 +2702,7 @@ const unavailableConnections: ConnectionsShape = {
   list: () => Effect.succeed([]),
   link: () => Effect.succeed([]),
   completeReconnect: () => Effect.succeed([]),
+  verify: () => Effect.succeed([]),
   disconnect: () => Effect.succeed([]),
   discoverTeams: () => Effect.succeed([]),
   listTeams: () => Effect.succeed([]),

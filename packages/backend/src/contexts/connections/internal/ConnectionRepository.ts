@@ -202,18 +202,34 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
         generation: ConnectionCredentialGeneration,
         at: DateTime.Utc,
       ) {
-        yield* database
-          .update(providerCredentials)
-          .set({ provenAt: DateTime.toDateUtc(at) })
-          .where(
-            and(
-              eq(providerCredentials.userId, userId),
-              eq(providerCredentials.connectionId, connectionId),
-              eq(providerCredentials.generation, generation),
-            ),
-          )
-          .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
+        yield* recordSessionsProven(userId, [{ connectionId, generation }], at);
       });
+
+      const recordSessionsProven = Effect.fn("ConnectionRepository.recordSessionsProven")(
+        function* (
+          userId: UserId,
+          entries: ReadonlyArray<{
+            readonly connectionId: ConnectionId;
+            readonly generation: ConnectionCredentialGeneration;
+          }>,
+          at: DateTime.Utc,
+        ) {
+          if (entries.length === 0) {
+            return;
+          }
+          const predicates = EffectArray.map(entries, (entry) =>
+            and(
+              eq(providerCredentials.connectionId, entry.connectionId),
+              eq(providerCredentials.generation, entry.generation),
+            ),
+          );
+          yield* database
+            .update(providerCredentials)
+            .set({ provenAt: DateTime.toDateUtc(at) })
+            .where(and(eq(providerCredentials.userId, userId), or(...predicates)))
+            .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
+        },
+      );
 
       const loadOwned = Effect.fn("ConnectionRepository.loadOwned")(function* (
         userId: UserId,
@@ -858,61 +874,77 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
         },
       );
 
+      const loadCredentialsWithStatuses = (
+        userId: UserId,
+        ids: ReadonlyArray<ConnectionId>,
+        statuses: ReadonlyArray<"ready" | "reconnect-required">,
+      ): Effect.Effect<ReadonlyArray<ReadyCredential>, ConnectionError> =>
+        Effect.gen(function* () {
+          const uniqueIds = [...new Set(ids)];
+          const allowedStatuses = [...statuses];
+          if (!Array.isArrayNonEmpty(uniqueIds) || !Array.isArrayNonEmpty(allowedStatuses)) {
+            return [];
+          }
+          const rows = yield* database
+            .select({
+              connectionId: providerCredentials.connectionId,
+              provider: providerCredentials.provider,
+              generation: providerCredentials.generation,
+              envelope: providerCredentials.envelope,
+            })
+            .from(providerCredentials)
+            .innerJoin(
+              providerConnections,
+              eq(providerCredentials.connectionId, providerConnections.id),
+            )
+            .where(
+              and(
+                eq(providerCredentials.userId, userId),
+                eq(providerConnections.userId, userId),
+                anyOf(providerCredentials.connectionId, uniqueIds),
+                anyOf(providerConnections.status, allowedStatuses),
+              ),
+            )
+            .orderBy(asc(providerCredentials.connectionId))
+            .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
+          const decoded = yield* Effect.forEach(
+            rows,
+            (row) =>
+              Schema.decodeEffect(ReadyCredentialRow)(row).pipe(
+                Effect.mapBoth({
+                  onFailure: (cause) => ConnectionPersistenceFailed.make({ cause }),
+                  onSuccess: (credential) => [credential.connectionId, credential] as const,
+                }),
+              ),
+            { concurrency: 1 },
+          );
+          const byId = new Map(decoded);
+          return yield* Effect.forEach(
+            ids,
+            (id) => {
+              const credential = byId.get(id);
+              return credential === undefined
+                ? ConnectionPersistenceFailed.make({
+                    cause: new Error("ready connection is missing its credential"),
+                  })
+                : Effect.succeed(credential);
+            },
+            { concurrency: 1 },
+          );
+        });
+
       const loadCredentials = Effect.fn("ConnectionRepository.loadCredentials")(function* (
         userId: UserId,
         ids: ReadonlyArray<ConnectionId>,
       ) {
-        const uniqueIds = [...new Set(ids)];
-        if (!Array.isArrayNonEmpty(uniqueIds)) {
-          return [];
-        }
-        const rows = yield* database
-          .select({
-            connectionId: providerCredentials.connectionId,
-            provider: providerCredentials.provider,
-            generation: providerCredentials.generation,
-            envelope: providerCredentials.envelope,
-          })
-          .from(providerCredentials)
-          .innerJoin(
-            providerConnections,
-            eq(providerCredentials.connectionId, providerConnections.id),
-          )
-          .where(
-            and(
-              eq(providerCredentials.userId, userId),
-              eq(providerConnections.userId, userId),
-              anyOf(providerCredentials.connectionId, uniqueIds),
-              eq(providerConnections.status, "ready"),
-            ),
-          )
-          .orderBy(asc(providerCredentials.connectionId))
-          .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
-        const yielded2 = yield* Effect.forEach(
-          rows,
-          (row) =>
-            Schema.decodeEffect(ReadyCredentialRow)(row).pipe(
-              Effect.mapBoth({
-                onFailure: (cause) => ConnectionPersistenceFailed.make({ cause }),
-                onSuccess: (credential) => [credential.connectionId, credential] as const,
-              }),
-            ),
-          { concurrency: 1 },
-        );
-        const byId = new Map(yielded2);
-        return yield* Effect.forEach(
-          ids,
-          (id) => {
-            const credential = byId.get(id);
-            return credential === undefined
-              ? ConnectionPersistenceFailed.make({
-                  cause: new Error("ready connection is missing its credential"),
-                })
-              : Effect.succeed(credential);
-          },
-          { concurrency: 1 },
-        );
+        return yield* loadCredentialsWithStatuses(userId, ids, ["ready"]);
       });
+
+      const loadStoredCredentials = Effect.fn("ConnectionRepository.loadStoredCredentials")(
+        function* (userId: UserId, ids: ReadonlyArray<ConnectionId>) {
+          return yield* loadCredentialsWithStatuses(userId, ids, ["ready", "reconnect-required"]);
+        },
+      );
 
       const recordDiscoveries = Effect.fn("ConnectionRepository.recordDiscoveries")(function* (
         userId: UserId,
@@ -1062,6 +1094,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
         listConnections,
         loadSessionHealth,
         recordSessionProven,
+        recordSessionsProven,
         loadOwned,
         loadCredential,
         startLinking,
@@ -1071,6 +1104,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
         disconnect,
         markReconnectRequired,
         loadCredentials,
+        loadStoredCredentials,
         recordDiscoveries,
         listTeams,
         listTeamsForConnections,

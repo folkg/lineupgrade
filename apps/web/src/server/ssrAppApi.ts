@@ -9,6 +9,7 @@ import {
   discardTransactionGroup,
   discardTransactionMove,
   disconnectConnection,
+  verifyConnection,
   endOtherSignInSessions,
   endSignInSession,
   eraseAccount,
@@ -84,6 +85,7 @@ export function makeSsrAppApiLayer(request: Request): Layer.Layer<AppApi> {
     getAccountExportStatus: () => callUseCase(() => getAccountExportStatus(request)),
     eraseAccount: (data) => callUseCase(() => eraseAccount({ request, data })),
     listConnections: () => callUseCase(() => listConnections(request)),
+    verifyConnection: (data) => callUseCase(() => verifyConnection({ request, data })),
     disconnectConnection: (data) => callUseCase(() => disconnectConnection({ request, data })),
     startHostedLinking: (data) =>
       callUseCase(() => startHostedLinking({ request, data }).then((res) => res.result)),

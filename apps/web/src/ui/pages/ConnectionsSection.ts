@@ -27,6 +27,25 @@ import { Stack } from "#ui/shared-ui/Stack.ts";
 import { Text } from "#ui/shared-ui/Text.ts";
 import { Time } from "#ui/shared-ui/Time.ts";
 
+class VerifyConnectionCommand extends Command.Service<VerifyConnectionCommand>()(
+  "connections/VerifyConnectionCommand",
+  {
+    args: { id: Schema.String },
+    success: Schema.Void,
+    error: AppQueryError,
+    invalidates: () => [ConnectionsTag, TeamsTag],
+  },
+) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      AppApi,
+      (api) =>
+        ({ id }) =>
+          unwrapUseCase(api.verifyConnection({ id })).pipe(Effect.asVoid),
+    ),
+  );
+}
+
 class DisconnectConnectionCommand extends Command.Service<DisconnectConnectionCommand>()(
   "connections/DisconnectConnectionCommand",
   {
@@ -98,6 +117,51 @@ function describeConnectionQueryError(error: AppQueryError): {
   };
 }
 
+function describeVerifyConnectionError(
+  error: AppQueryError,
+  provider: string,
+): {
+  readonly kind: "authentication" | "rejected" | "unconfirmed";
+  readonly message: string;
+} {
+  if (error._tag === "AuthenticationRequired") {
+    return {
+      kind: "authentication",
+      message: "Your session has ended. Sign in again to continue.",
+    };
+  }
+  const providerName = providerDisplayName(provider);
+  if (error._tag === "UseCaseRejected") {
+    switch (error.code) {
+      case "connection.provider_rejected":
+        return {
+          kind: "rejected",
+          message: `${providerName} still requires a new sign-in. Use Reconnect to sign in again.`,
+        };
+      case "connection.provider_unavailable":
+        return {
+          kind: "unconfirmed",
+          message: `We could not reach ${providerName} to check this session. Try again shortly.`,
+        };
+      case "connection.link_expired":
+      case "connection.link_rejected":
+      case "connection.input_invalid":
+      case "connection.not_found":
+      case "connection.credential_generation_stale":
+        return {
+          kind: "rejected",
+          message: "This connection changed. Refresh the latest status before retrying.",
+        };
+      default:
+        break;
+    }
+  }
+  return {
+    kind: "unconfirmed",
+    message: `We could not confirm this ${providerName} session right now. Try again shortly.`,
+  };
+}
+
 function teamCountLabel(teamCount: number): string {
   return teamCount === 1 ? "1 team" : `${teamCount} teams`;
 }
@@ -135,11 +199,18 @@ const FeedbackModelSchema = Schema.Struct({
 });
 
 const ConnectionsSectionModel = Schema.Struct({
+  verifyingId: Schema.optional(Schema.String),
   disconnectingId: Schema.optional(Schema.String),
   feedback: Schema.optional(FeedbackModelSchema),
 });
 
 const ConnectionsSectionMessage = UiSchema.TaggedEnum({
+  Verify: { id: Schema.String, provider: Schema.String },
+  VerifySucceeded: { provider: Schema.String },
+  VerifyFailed: {
+    message: Schema.String,
+    needsSignIn: Schema.Boolean,
+  },
   Disconnect: { id: Schema.String, provider: Schema.String },
   DisconnectSucceeded: { provider: Schema.String },
   DisconnectFailed: {
@@ -165,6 +236,39 @@ const ConnectionsSectionBase = Html.component({
   init: () => ({}),
   update: ($, message) =>
     ConnectionsSectionMessage.match(message, {
+      Verify: ({ id, provider }) =>
+        $.evolve({ verifyingId: id, feedback: undefined }).run(
+          VerifyConnectionCommand.make({ id }).pipe(
+            Command.match({
+              onSuccess: () => ConnectionsSectionMessage.VerifySucceeded({ provider }),
+              onFailure: (error) => {
+                const described = describeVerifyConnectionError(error, provider);
+                return ConnectionsSectionMessage.VerifyFailed({
+                  message: described.message,
+                  needsSignIn: described.kind === "authentication",
+                });
+              },
+            }),
+          ),
+        ),
+      VerifySucceeded: ({ provider }) =>
+        $.evolve({
+          verifyingId: undefined,
+          feedback: {
+            type: "success",
+            message: `${providerDisplayName(provider)} connection is active again.`,
+            needsSignIn: false,
+          },
+        }),
+      VerifyFailed: ({ message: errorMessage, needsSignIn }) =>
+        $.evolve({
+          verifyingId: undefined,
+          feedback: {
+            type: "attention",
+            message: errorMessage,
+            needsSignIn,
+          },
+        }),
       Disconnect: ({ id, provider }) =>
         $.evolve({ disconnectingId: id, feedback: undefined }).run(
           DisconnectConnectionCommand.make({ id }).pipe(
@@ -348,17 +452,35 @@ const ConnectionsSectionBase = Html.component({
                               children: [
                                 connection.status === "reconnect-required" &&
                                   Button(h, {
+                                    disabled:
+                                      model.verifyingId === connection.id ||
+                                      model.disconnectingId === connection.id,
                                     onPress: ConnectionsSectionMessage.Reconnect({
                                       provider: connection.provider,
                                       id: connection.id,
                                     }),
                                     children: "Reconnect",
                                   }),
+                                connection.status === "reconnect-required" &&
+                                  Button(h, {
+                                    state: model.verifyingId === connection.id ? "working" : "idle",
+                                    disabled: model.disconnectingId === connection.id,
+                                    variant: "secondary",
+                                    onPress: ConnectionsSectionMessage.Verify({
+                                      id: connection.id,
+                                      provider: connection.provider,
+                                    }),
+                                    children: "Check session",
+                                  }).attr(
+                                    "aria-label",
+                                    `Check the ${providerName} connection session`,
+                                  ),
                                 (connection.status === "ready" ||
                                   connection.status === "reconnect-required") &&
                                   Button(h, {
                                     state:
                                       model.disconnectingId === connection.id ? "working" : "idle",
+                                    disabled: model.verifyingId === connection.id,
                                     tone: "danger",
                                     variant: "quiet",
                                     onPress: ConnectionsSectionMessage.Disconnect({
@@ -416,6 +538,7 @@ export const ConnectionsSection = ConnectionsSectionBase.pipe(
   Component.provide(
     Layer.mergeAll(
       ConnectionsQuery.layer,
+      VerifyConnectionCommand.layer,
       DisconnectConnectionCommand.layer,
       RefreshConnectionsCommand.layer,
     ),

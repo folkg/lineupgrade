@@ -132,6 +132,12 @@ export interface AppApiShape {
     UseCaseResult<ReadonlyArray<ConnectionView>, ConnectionMutationError["type"]>,
     AppApiError
   >;
+  readonly verifyConnection: (
+    input: ConnectionIdData,
+  ) => Effect.Effect<
+    UseCaseResult<ConnectionChangeView, ConnectionMutationError["type"]>,
+    AppApiError
+  >;
   readonly disconnectConnection: (
     input: ConnectionIdData,
   ) => Effect.Effect<
@@ -379,6 +385,13 @@ const makeHttpAppApi = (client: HttpClient.HttpClient): AppApiShape => ({
       ),
     ),
   listConnections: () => executeUseCase(client, HttpClientRequest.get("/api/app/connections")),
+  verifyConnection: (input) =>
+    executeUseCase(
+      client,
+      HttpClientRequest.post("/api/app/connections/verify").pipe(
+        HttpClientRequest.bodyJsonUnsafe(input),
+      ),
+    ),
   disconnectConnection: (input) =>
     executeUseCase(
       client,
@@ -530,6 +543,8 @@ const makeDefaultTestAppApi = (): AppApiShape => ({
     }),
   eraseAccount: () => Effect.succeed({ type: "success", data: { removed: [] } }),
   listConnections: () => Effect.succeed({ type: "success", data: [] }),
+  verifyConnection: () =>
+    Effect.succeed({ type: "error", error: { type: "connection.not_found" } }),
   disconnectConnection: () =>
     Effect.succeed({ type: "error", error: { type: "connection.not_found" } }),
   startHostedLinking: () =>

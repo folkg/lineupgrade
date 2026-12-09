@@ -40,6 +40,11 @@ export type ConnectionsShape = {
     inputs: ReadonlyArray<CompleteReconnectInput>,
   ) => Effect.Effect<ReadonlyArray<ProviderConnection>, ConnectionError>;
 
+  readonly verify: (
+    userId: UserId,
+    inputs: ReadonlyArray<ConnectionIdInput>,
+  ) => Effect.Effect<ReadonlyArray<ProviderConnection>, ConnectionError>;
+
   readonly disconnect: (
     userId: UserId,
     inputs: ReadonlyArray<ConnectionIdInput>,

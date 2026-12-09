@@ -415,4 +415,109 @@ describe("Effect UI pages (Change 11)", () => {
       ),
     );
   });
+
+  it("checks a stored session on a reconnect-required connection and restores active status", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let restored = false;
+          const verifiedIds: Array<string> = [];
+          const { layer } = makePageLayer({
+            url: "/account",
+            api: {
+              readSession: () => Effect.succeed({ status: "authenticated", userId: "u-1" }),
+              listConnections: () =>
+                Effect.succeed({
+                  type: "success",
+                  data: [
+                    {
+                      id: "conn-1",
+                      provider: "yahoo",
+                      status: restored ? ("ready" as const) : ("reconnect-required" as const),
+                      teamCount: 5,
+                      createdAt: "2026-11-20T12:00:00.000Z",
+                      updatedAt: "2026-12-09T13:43:28.000Z",
+                      ...(restored
+                        ? { approvedAt: "2026-12-09T14:00:00.000Z" }
+                        : { reconnectRequiredAt: "2026-12-09T13:43:28.000Z" }),
+                    },
+                  ],
+                }),
+              verifyConnection: ({ id }) =>
+                Effect.sync(() => {
+                  verifiedIds.push(id);
+                  restored = true;
+                  const updated = {
+                    id,
+                    provider: "yahoo",
+                    status: "ready" as const,
+                    teamCount: 5,
+                    createdAt: "2026-11-20T12:00:00.000Z",
+                    updatedAt: "2026-12-09T14:00:00.000Z",
+                    approvedAt: "2026-12-09T14:00:00.000Z",
+                  };
+                  return {
+                    type: "success" as const,
+                    data: { connection: updated, connections: [updated] },
+                  };
+                }),
+            },
+          });
+
+          const play = yield* HtmlPlay.make(AccountPage, {}).pipe(Effect.provide(layer));
+          yield* play.expect(Locator.text("Reconnect required")).toExist();
+
+          yield* play.click("Check session");
+
+          expect(verifiedIds).toEqual(["conn-1"]);
+          yield* play.expect(Locator.text("Yahoo connection is active again.")).toExist();
+          yield* play.expect(Locator.text("Connected")).toExist();
+        }),
+      ),
+    );
+  });
+
+  it("explains when Check session confirms Yahoo still requires a new sign-in", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { layer } = makePageLayer({
+            url: "/account",
+            api: {
+              readSession: () => Effect.succeed({ status: "authenticated", userId: "u-1" }),
+              listConnections: () =>
+                Effect.succeed({
+                  type: "success",
+                  data: [
+                    {
+                      id: "conn-1",
+                      provider: "yahoo",
+                      status: "reconnect-required",
+                      teamCount: 5,
+                      createdAt: "2026-11-20T12:00:00.000Z",
+                      updatedAt: "2026-12-09T13:43:28.000Z",
+                      reconnectRequiredAt: "2026-12-09T13:43:28.000Z",
+                    },
+                  ],
+                }),
+              verifyConnection: () =>
+                Effect.succeed({
+                  type: "error" as const,
+                  error: { type: "connection.provider_rejected" as const },
+                }),
+            },
+          });
+
+          const play = yield* HtmlPlay.make(AccountPage, {}).pipe(Effect.provide(layer));
+          yield* play.click("Check session");
+
+          yield* play
+            .expect(
+              Locator.text("Yahoo still requires a new sign-in. Use Reconnect to sign in again."),
+            )
+            .toExist();
+        }),
+      ),
+    );
+  });
 });

@@ -45,6 +45,8 @@ function makeStubOverrides(overrides?: ApiRouterOverrides): ApiRouterOverrides {
       }),
     eraseAccount: () => Promise.resolve({ type: "success", data: { removed: [] } }),
     listConnections: () => Promise.resolve({ type: "success", data: [] }),
+    verifyConnection: () =>
+      Promise.resolve({ type: "error", error: { type: "connection.not_found" } }),
     disconnectConnection: () =>
       Promise.resolve({ type: "error", error: { type: "connection.not_found" } }),
     startHostedLinking: () =>

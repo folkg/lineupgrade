@@ -359,6 +359,26 @@ export function listConnections(
   );
 }
 
+export function verifyConnection({
+  request,
+  data,
+}: UseCaseCallInput): Promise<ConnectionRequestResult<ConnectionChangeView>> {
+  const decoded = Schema.decodeUnknownResult(ConnectionIdInput)(data);
+  return runUseCase(
+    request,
+    "connections.verify",
+    (userId) =>
+      Effect.gen(function* () {
+        const input = yield* Effect.fromResult(decoded).pipe(
+          Effect.mapError(() => ConnectionInputInvalid.make({})),
+        );
+        const verified = yield* Connections.use((service) => service.verify(userId, [input]));
+        return yield* loadConnectionChange(userId, EffectArray.getUnsafe(verified, 0));
+      }),
+    mapConnectionError,
+  );
+}
+
 export function disconnectConnection({
   request,
   data,

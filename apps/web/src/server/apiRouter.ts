@@ -37,6 +37,7 @@ import {
   saveTransactionTimingPreference,
   startHostedLinking,
   submitFeedback,
+  verifyConnection,
   type HostedLinkingCookieInstruction,
   type UseCaseCallInput,
 } from "#server/appUseCases.ts";
@@ -64,6 +65,7 @@ export type ApiRouterHandlers = {
   readonly getAccountExportStatus: typeof getAccountExportStatus;
   readonly eraseAccount: typeof eraseAccount;
   readonly listConnections: typeof listConnections;
+  readonly verifyConnection: typeof verifyConnection;
   readonly disconnectConnection: typeof disconnectConnection;
   readonly startHostedLinking: typeof startHostedLinking;
   readonly cancelHostedLinking: typeof cancelHostedLinking;
@@ -111,6 +113,7 @@ const defaultHandlers: ApiRouterHandlers = {
   getAccountExportStatus,
   eraseAccount,
   listConnections,
+  verifyConnection,
   disconnectConnection,
   startHostedLinking,
   cancelHostedLinking,
@@ -178,6 +181,7 @@ export function makeApiRouterLayer(
       overrides?.getAccountExportStatus ?? defaultHandlers.getAccountExportStatus,
     eraseAccount: overrides?.eraseAccount ?? defaultHandlers.eraseAccount,
     listConnections: overrides?.listConnections ?? defaultHandlers.listConnections,
+    verifyConnection: overrides?.verifyConnection ?? defaultHandlers.verifyConnection,
     disconnectConnection: overrides?.disconnectConnection ?? defaultHandlers.disconnectConnection,
     startHostedLinking: overrides?.startHostedLinking ?? defaultHandlers.startHostedLinking,
     cancelHostedLinking: overrides?.cancelHostedLinking ?? defaultHandlers.cancelHostedLinking,
@@ -278,6 +282,11 @@ export function makeApiRouterLayer(
       );
       yield* router.add("POST", "/api/app/account/erase", fromPostUseCase(handlers.eraseAccount));
       yield* router.add("GET", "/api/app/connections", fromGetUseCase(handlers.listConnections));
+      yield* router.add(
+        "POST",
+        "/api/app/connections/verify",
+        fromPostUseCase(handlers.verifyConnection),
+      );
       yield* router.add(
         "POST",
         "/api/app/connections/disconnect",

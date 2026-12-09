@@ -238,6 +238,165 @@ export const ConnectionsLive = Layer.effect(
           .pipe(Effect.tap(annotateOneConnection));
       });
 
+    const verifyStoredCredential = (
+      userId: UserId,
+      credential: ReadyCredential,
+    ): Effect.Effect<
+      | { readonly _tag: "valid"; readonly credential: ReadyCredential }
+      | {
+          readonly _tag: "rejected";
+          readonly credential: ReadyCredential;
+          readonly evidence: ReturnType<typeof sessionEvidenceOf>;
+        },
+      ConnectionError
+    > =>
+      Effect.gen(function* () {
+        const session = yield* encryption
+          .open({
+            userId,
+            connectionId: credential.connectionId,
+            provider: credential.provider,
+            envelope: credential.envelope,
+          })
+          .pipe(Effect.mapError(() => credentialPersistenceFailure()));
+        const provider = yield* registry
+          .requireProvider(credential.provider)
+          .pipe(
+            Effect.mapError(() => ConnectionProviderRejected.make({ id: credential.connectionId })),
+          );
+        const check = yield* Effect.result(
+          provider.validateSession({ provider: credential.provider, session }),
+        );
+        if (check._tag === "Success") {
+          return { _tag: "valid" as const, credential };
+        }
+        const error = check.failure;
+        if (error._tag !== "provider.session_rejected") {
+          return yield* connectionProviderError(credential.connectionId, error);
+        }
+        return { _tag: "rejected" as const, credential, evidence: sessionEvidenceOf(error) };
+      });
+
+    const verify = (
+      userId: UserId,
+      inputs: ReadonlyArray<ConnectionIdInput>,
+    ): Effect.Effect<ReadonlyArray<ProviderConnection>, ConnectionError> =>
+      Effect.gen(function* () {
+        const ids = [...new Set(EffectArray.map(inputs, (input) => input.id))];
+        if (ids.length === 0) {
+          return [];
+        }
+        const owned = yield* repository.loadOwned(userId, ids);
+        const byId = new Map(EffectArray.map(owned, (record) => [record.id, record]));
+        for (const id of ids) {
+          const record = byId.get(id);
+          if (record === undefined) {
+            return yield* ConnectionNotFound.make({ id });
+          }
+          if (record.state._tag !== "Ready" && record.state._tag !== "ReconnectRequired") {
+            return yield* ConnectionLinkRejected.make({
+              id,
+              status: statusOf(record),
+            });
+          }
+        }
+        const credentials = yield* repository.loadStoredCredentials(userId, ids);
+        const credentialById = new Map(
+          EffectArray.map(credentials, (credential) => [credential.connectionId, credential]),
+        );
+        const orderedCredentials: Array<ReadyCredential> = [];
+        for (const id of ids) {
+          const record = byId.get(id);
+          const credential = credentialById.get(id);
+          if (
+            credential === undefined ||
+            (record?.state._tag !== "Ready" && record?.state._tag !== "ReconnectRequired") ||
+            record.state.credentialGeneration !== credential.generation
+          ) {
+            return yield* credentialPersistenceFailure();
+          }
+          orderedCredentials.push(credential);
+        }
+
+        const checks = yield* Effect.forEach(
+          orderedCredentials,
+          (credential) => verifyStoredCredential(userId, credential),
+          { concurrency: 1 },
+        );
+        const rejected: Array<{
+          readonly id: ConnectionId;
+          readonly expectedGeneration: ReadyCredential["generation"];
+          readonly evidence: ReturnType<typeof sessionEvidenceOf>;
+        }> = [];
+        let firstRejection: ConnectionError | undefined;
+        for (const check of checks) {
+          if (check._tag === "rejected") {
+            const record = byId.get(check.credential.connectionId);
+            if (record?.state._tag === "Ready") {
+              rejected.push({
+                id: check.credential.connectionId,
+                expectedGeneration: check.credential.generation,
+                evidence: check.evidence,
+              });
+            }
+            firstRejection ??= ConnectionProviderRejected.make({
+              id: check.credential.connectionId,
+            });
+          }
+        }
+        if (rejected.length > 0) {
+          const marked = yield* Effect.result(repository.markReconnectRequired(userId, rejected));
+          if (
+            marked._tag === "Failure" &&
+            marked.failure._tag !== "connection.credential_generation_stale"
+          ) {
+            return yield* marked.failure;
+          }
+        }
+        if (firstRejection !== undefined) {
+          return yield* firstRejection;
+        }
+
+        const restoreCommands: Array<ReconnectCommand> = [];
+        const provenEntries: Array<{
+          readonly connectionId: ConnectionId;
+          readonly generation: ReadyCredential["generation"];
+        }> = [];
+        for (const credential of orderedCredentials) {
+          const record = byId.get(credential.connectionId);
+          if (record?.state._tag === "ReconnectRequired") {
+            restoreCommands.push({
+              id: credential.connectionId,
+              provider: credential.provider,
+              envelope: credential.envelope,
+              expectedGeneration: credential.generation,
+            });
+          } else {
+            provenEntries.push({
+              connectionId: credential.connectionId,
+              generation: credential.generation,
+            });
+          }
+        }
+        if (restoreCommands.length > 0) {
+          yield* repository.reconnect(userId, restoreCommands);
+        }
+        if (provenEntries.length > 0) {
+          const at = yield* DateTime.now;
+          yield* repository.recordSessionsProven(userId, provenEntries, at);
+        }
+        const refreshed = yield* repository.listConnections(userId);
+        const refreshedById = new Map(
+          EffectArray.map(refreshed, (connection) => [connection.id, connection]),
+        );
+        const results = EffectArray.flatMap(ids, (id) => {
+          const found = refreshedById.get(id);
+          return found === undefined ? [] : [found];
+        });
+        yield* annotateOneConnection(results);
+        return results;
+      });
+
     const listTeams = (
       userId: UserId,
     ): Effect.Effect<ReadonlyArray<FantasyTeam>, ConnectionError> =>
@@ -456,6 +615,7 @@ export const ConnectionsLive = Layer.effect(
       list,
       link,
       completeReconnect,
+      verify,
       disconnect,
       discoverTeams,
       listTeams,

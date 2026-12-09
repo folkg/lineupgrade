@@ -361,6 +361,52 @@ it.effect("reconnects a connection the provider marked reconnect-required", () =
   }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
+it.effect(
+  "verifies a reconnect-required connection with its stored session and restores ready state",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+      const database = yield* ConnectionsDatabase;
+      const fake = yield* FakeProviderWorld;
+      const yielded = yield* connections.link(owner, [linkInput]);
+      const linked = Array.getUnsafe(yielded, 0);
+      yield* fake.rejectSession(true);
+      yield* Effect.flip(connections.discoverTeams(owner, [{ id: linked.id }]));
+
+      const stillRejected = yield* Effect.flip(connections.verify(owner, [{ id: linked.id }]));
+      assert.strictEqual(stillRejected._tag, "connection.provider_rejected");
+
+      yield* fake.rejectSession(false);
+      const restoredList = yield* connections.verify(owner, [{ id: linked.id }]);
+      const restored = Array.getUnsafe(restoredList, 0);
+      const incidents = yield* database.select().from(connectionIncidents);
+
+      assert.strictEqual(restored.status, "ready");
+      assert.strictEqual(restored.credentialGeneration, 2);
+      assert.isDefined(restored.approvedAt);
+      assert.isUndefined(restored.reconnectRequiredAt);
+      assert.strictEqual(incidents.length, 1);
+      assert.strictEqual(incidents[0]?.status, "resolved");
+      assert.strictEqual(incidents[0]?.resolution, "reconnected");
+    }).pipe(Effect.provide(ConnectionsTestLayer)),
+);
+
+it.effect("marks a ready connection reconnect-required when verify sees a rejected session", () =>
+  Effect.gen(function* () {
+    const connections = yield* Connections;
+    const fake = yield* FakeProviderWorld;
+    const yielded = yield* connections.link(owner, [linkInput]);
+    const linked = Array.getUnsafe(yielded, 0);
+
+    yield* fake.rejectSession(true);
+    const failure = yield* Effect.flip(connections.verify(owner, [{ id: linked.id }]));
+    const listed = yield* connections.list(owner);
+
+    assert.strictEqual(failure._tag, "connection.provider_rejected");
+    assert.strictEqual(Array.getUnsafe(listed, 0).status, "reconnect-required");
+  }).pipe(Effect.provide(ConnectionsTestLayer)),
+);
+
 it.effect("resolves an open incident on disconnect and leaves it resolved on retry", () =>
   Effect.gen(function* () {
     const connections = yield* Connections;
