@@ -137,7 +137,7 @@ function encode(args: {
     const url = yield* requestUrl(args.request, crumb);
     const headers: Record<string, string> = {
       accept: "application/json",
-      cookie: Redacted.value(session.cookie),
+      ...(args.request.host === "graphite" ? {} : { cookie: Redacted.value(session.cookie) }),
     };
     const body =
       args.request.body === undefined

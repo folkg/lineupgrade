@@ -369,6 +369,8 @@ export type ProviderQueryPort = {
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
       readonly providerPlayerKeys: ReadonlyArray<string>;
+      readonly sport?: FantasySport;
+      readonly season?: number;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
 

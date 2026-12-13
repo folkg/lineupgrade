@@ -119,6 +119,7 @@ import {
   readPlayerDetailsThroughSdk,
   readLeagueGamesThroughSdk,
   readPlayerGameLogsThroughSdk,
+  readPublicPlayerGameLogsThroughSdk,
   readRosterScheduleThroughSdk,
   readRosterThroughSdk,
   readStandingsThroughSdk,
@@ -164,6 +165,12 @@ const leagueSport = {
   nfl: "football",
   nhl: "hockey",
 } as const;
+const sportGameKey: Readonly<Record<FantasySport, "nfl" | "nhl" | "nba" | "mlb">> = {
+  football: "nfl",
+  hockey: "nhl",
+  basketball: "nba",
+  baseball: "mlb",
+};
 const reviewHosts: Readonly<Record<FantasySport, string>> = {
   basketball: "basketball.fantasysports.yahoo.com",
   baseball: "baseball.fantasysports.yahoo.com",
@@ -774,6 +781,8 @@ export const yahooProvider = Effect.gen(function* () {
     readonly session: Redacted.Redacted<string>;
     readonly providerLeagueKey: string;
     readonly providerPlayerKeys: ReadonlyArray<string>;
+    readonly sport?: FantasySport;
+    readonly season?: number;
   }) {
     yield* Effect.annotateCurrentSpan("provider.operation", "read_player_game_log");
     const cookie = yield* sessionCookie(input, "read_player_game_log");
@@ -782,12 +791,17 @@ export const yahooProvider = Effect.gen(function* () {
       input.providerPlayerKeys,
       "read_player_game_log",
     );
+    const yahooSport = input.sport === undefined ? undefined : sportGameKey[input.sport];
+    const cacheScope =
+      yahooSport === undefined
+        ? leagueKey
+        : `${yahooSport}:${input.season === undefined ? "current" : String(input.season)}`;
     const now = yield* DateTime.now;
     const nowMillis = DateTime.toEpochMillis(now);
     const cachedByKey = new Map<string, ProviderPlayerGameLog>();
     const missingKeys: Array<string> = [];
     for (const playerKey of new Set(playerKeys)) {
-      const cacheKey = `${leagueKey}:${playerKey}`;
+      const cacheKey = `${cacheScope}:${playerKey}`;
       const cached = gameLogCache.get(cacheKey);
       if (cached !== undefined && cached.expiresAtMillis > nowMillis) {
         cachedByKey.set(playerKey, cached.gameLog);
@@ -801,18 +815,27 @@ export const yahooProvider = Effect.gen(function* () {
     const fetchedEntries =
       missingKeys.length === 0
         ? []
-        : yield* readPlayerGameLogsThroughSdk(
-            sdk,
-            "read_player_game_log",
-            cookie,
-            leagueKey,
-            missingKeys,
-          );
+        : yahooSport !== undefined
+          ? yield* readPublicPlayerGameLogsThroughSdk(
+              sdk,
+              "read_player_game_log",
+              cookie,
+              yahooSport,
+              missingKeys,
+              input.season,
+            )
+          : yield* readPlayerGameLogsThroughSdk(
+              sdk,
+              "read_player_game_log",
+              cookie,
+              leagueKey,
+              missingKeys,
+            );
     const fetchedByKey = new Map<string, ProviderPlayerGameLogEntry>();
     for (const entry of fetchedEntries) {
       fetchedByKey.set(entry.providerPlayerKey, entry);
       if (entry.status === "ok") {
-        const cacheKey = `${leagueKey}:${entry.providerPlayerKey}`;
+        const cacheKey = `${cacheScope}:${entry.providerPlayerKey}`;
         if (gameLogCache.size >= maximumCachedGameLogs && !gameLogCache.has(cacheKey)) {
           const oldest = gameLogCache.keys().next().value;
           if (oldest !== undefined) {
@@ -839,6 +862,7 @@ export const yahooProvider = Effect.gen(function* () {
     yield* Effect.annotateCurrentSpan({
       "provider.player_count": playerKeys.length,
       "provider.cache_hits": cachedByKey.size,
+      "provider.game_log_source": yahooSport !== undefined ? "graphite" : "mobile",
       "provider.failed_count": EffectArray.filter(entries, (entry) => entry.status === "failed")
         .length,
     });

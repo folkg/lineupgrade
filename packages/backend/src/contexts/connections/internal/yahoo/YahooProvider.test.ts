@@ -6821,6 +6821,145 @@ it.effect(
 );
 
 it.effect(
+  "reads NHL skater and goalie game logs from public graphite without cookies and shares cache across leagues",
+  () => {
+    const internet = recordingInternet((request) => {
+      if (
+        request.url.origin === "https://graphite.sports.yahoo.com" &&
+        request.url.pathname === "/v1/query/shangrila/playerGameLog"
+      ) {
+        const playerId = request.url.searchParams.get("playerId");
+        if (playerId === "nhl.p.6743") {
+          return jsonResponse({
+            data: {
+              players: [
+                {
+                  playerId: "nhl.p.6743",
+                  positions: [{ abbreviation: "C" }],
+                  playerGameStats: [
+                    {
+                      teamId: "nhl.t.6",
+                      date: "2026-12-12-08:00",
+                      seasonPhase: "REGULAR_SEASON",
+                      season: 2026,
+                      game: {
+                        isFinal: true,
+                        displayResult: "W 1-0",
+                        homeTeamId: "nhl.t.14",
+                        awayTeamId: "nhl.t.6",
+                        opposingTeam: { abbreviation: "OTT" },
+                      },
+                      stats: [
+                        { statId: "GOALS", value: "1" },
+                        { statId: "ASSISTS", value: "2" },
+                        { statId: "POINTS", value: "3" },
+                        { statId: "SHOTS", value: "5" },
+                        { statId: "TIME_ON_ICE", value: "23:09" },
+                      ],
+                    },
+                    {
+                      teamId: "nhl.t.6",
+                      date: "2025-05-10-07:00",
+                      seasonPhase: "POSTSEASON",
+                      season: 2025,
+                      game: { isFinal: true, displayResult: "L 2-3" },
+                      stats: [{ statId: "GOALS", value: "9" }],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+        if (playerId === "nhl.p.6024") {
+          return jsonResponse({
+            data: {
+              players: [
+                {
+                  playerId: "nhl.p.6024",
+                  positions: [{ abbreviation: "G" }],
+                  playerGameStats: [
+                    {
+                      teamId: "nhl.t.28",
+                      date: "2026-12-12-08:00",
+                      seasonPhase: "REGULAR_SEASON",
+                      season: 2026,
+                      game: {
+                        isFinal: true,
+                        displayResult: "W 3-1",
+                        homeTeamId: "nhl.t.28",
+                        awayTeamId: "nhl.t.10",
+                        opposingTeam: { abbreviation: "TOR" },
+                      },
+                      stats: [
+                        { statId: "GAMES_STARTED_GOALTENDING", value: "1" },
+                        { statId: "WINS", value: "1" },
+                        { statId: "GOALS_AGAINST", value: "1" },
+                        { statId: "SAVES", value: "25" },
+                        { statId: "SAVE_PERCENTAGE", value: ".962" },
+                        { statId: "TIME_ON_ICE", value: "60:00" },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }
+      }
+      return new Response("Unexpected request", { status: 500 });
+    });
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const firstLeague = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "477.l.58487",
+        providerPlayerKeys: ["477.p.6743", "477.p.6024"],
+        sport: "hockey",
+        season: 2026,
+      });
+
+      assert.strictEqual(internet.calls.length, 2);
+      for (const call of internet.calls) {
+        assert.isUndefined(call.headers["cookie"]);
+      }
+      const skater = firstLeague[0];
+      const goalie = firstLeague[1];
+      if (skater?.status !== "ok" || goalie?.status !== "ok") {
+        return assert.fail("expected both graphite game logs to succeed");
+      }
+      assert.strictEqual(skater.gameLog.games.length, 1);
+      assert.strictEqual(skater.gameLog.games[0]?.date, "2026-12-12");
+      assert.strictEqual(skater.gameLog.games[0]?.opponent, "OTT");
+      assert.strictEqual(skater.gameLog.games[0]?.cells[1]?.value, "@OTT");
+      assert.include(
+        skater.gameLog.headers.map((h) => h.value),
+        "TOI",
+      );
+      assert.include(
+        goalie.gameLog.headers.map((h) => h.value),
+        "SV%",
+      );
+
+      const secondLeague = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "477.l.5744",
+        providerPlayerKeys: ["477.p.6743"],
+        sport: "hockey",
+        season: 2026,
+      });
+      assert.strictEqual(secondLeague[0]?.status, "ok");
+      assert.strictEqual(internet.calls.length, 2);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
   "does not reject the session when a league read returns 403 while the session oracle returns 200",
   () => {
     const internet = recordingInternet((request) =>

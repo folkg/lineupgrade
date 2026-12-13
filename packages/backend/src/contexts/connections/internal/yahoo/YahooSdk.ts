@@ -729,6 +729,117 @@ export const readPlayerGameLogsThroughSdk: {
     }),
 );
 
+const graphiteGameLogRetry = Yahoo.Retry.policy({
+  while: Yahoo.Retry.isTransient,
+  schedule: Schedule.recurs(1),
+});
+
+export const readPublicPlayerGameLogsThroughSdk: {
+  (
+    operation: ProviderOperation,
+    cookie: string,
+    sport: Yahoo.YahooGameKey,
+    playerKeys: ReadonlyArray<string>,
+    season?: number,
+  ): (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  ) => Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
+  (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+    operation: ProviderOperation,
+    cookie: string,
+    sport: Yahoo.YahooGameKey,
+    playerKeys: ReadonlyArray<string>,
+    season?: number,
+  ): Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure>;
+} = dual(
+  (args) => args.length >= 5 && typeof args[1] === "string",
+  (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+    operation: ProviderOperation,
+    cookie: string,
+    sport: Yahoo.YahooGameKey,
+    playerKeys: ReadonlyArray<string>,
+    season?: number,
+  ): Effect.Effect<ReadonlyArray<ProviderPlayerGameLogEntry>, ProviderReadFailure> =>
+    Effect.gen(function* () {
+      const uniqueKeys = [...new Set(playerKeys)];
+      if (uniqueKeys.length === 0) {
+        return [];
+      }
+      const session = yield* Yahoo.makeSession(cookie).pipe(
+        Effect.mapError(() => ProviderSessionRejected.make({ operation })),
+      );
+      const byKey = new Map<string, ProviderPlayerGameLogEntry>();
+      const entries = yield* Effect.forEach(
+        uniqueKeys,
+        (playerKey) => {
+          const numericId = playerKey.slice(playerKey.lastIndexOf(".p.") + 3);
+          const playerId = `${sport}.p.${numericId}`;
+          return Yahoo.schedule
+            .playerGameLog({
+              sport,
+              playerId,
+              ...(season === undefined ? {} : { season }),
+            })
+            .pipe(
+              graphiteGameLogRetry,
+              Effect.provideContext(
+                Context.add(context, Yahoo.Credentials, Effect.succeed(session)),
+              ),
+              Effect.provideService(Tracer.DisablePropagation, true),
+              Effect.map((log): ProviderPlayerGameLogEntry => ({
+                providerPlayerKey: playerKey,
+                status: "ok",
+                gameLog: providerPlayerGameLogOf(log),
+              })),
+              Effect.catch((error) => {
+                const failure =
+                  error._tag === "TooManyRequests"
+                    ? ProviderRequestFailed.make({
+                        operation,
+                        status: error.status ?? 429,
+                        detail:
+                          "Yahoo rate-limited game-log requests. Request game_log only for shortlisted players and retry shortly.",
+                      })
+                    : error._tag === "Unauthorized" || error._tag === "Forbidden"
+                      ? ProviderRequestFailed.make({
+                          operation,
+                          ...(error.status === undefined ? {} : { status: error.status }),
+                        })
+                      : error._tag === "YahooCoverageMismatch"
+                        ? periodMismatchOf(operation, error)
+                        : providerFailureOf(operation, error);
+                if (failure._tag === "provider.session_rejected") {
+                  return Effect.succeed<ProviderPlayerGameLogEntry>({
+                    providerPlayerKey: playerKey,
+                    status: "failed",
+                    failure: ProviderRequestFailed.make({
+                      operation,
+                      ...(failure.status === undefined ? {} : { status: failure.status }),
+                    }),
+                  });
+                }
+                return Effect.succeed<ProviderPlayerGameLogEntry>({
+                  providerPlayerKey: playerKey,
+                  status: "failed",
+                  failure,
+                });
+              }),
+            );
+        },
+        { concurrency: mobileGameLogConcurrency },
+      );
+      for (const entry of entries) {
+        byKey.set(entry.providerPlayerKey, entry);
+      }
+      return EffectArray.flatMap(playerKeys, (playerKey) => {
+        const entry = byKey.get(playerKey);
+        return entry === undefined ? [] : [entry];
+      });
+    }),
+);
+
 function providerPlayerGameLogOf(log: Yahoo.YahooPlayerGameLog): ProviderPlayerGameLog {
   return {
     headers: EffectArray.map(log.headers, (header) => ({

@@ -2,6 +2,8 @@ import * as Schema from "effect/Schema";
 
 import * as API from "#yahoo/api.ts";
 import type { YahooReadError } from "#yahoo/errors.ts";
+import { decodeGraphitePlayerGameLog } from "#yahoo/internal/graphiteGameLog.ts";
+import type { YahooPlayerGameLog } from "#yahoo/internal/mobile.ts";
 import { decodeScheduleByDate, decodeScoreboardGame } from "#yahoo/internal/schedule.ts";
 import type { YahooScheduleGame, YahooScoreboardGame } from "#yahoo/internal/schedule.ts";
 import { YahooDate, YahooGameKey } from "#yahoo/keys.ts";
@@ -77,4 +79,39 @@ export const game: API.OperationMethod<
     },
   }),
   decode: (payload) => decodeScoreboardGame(payload),
+});
+
+export const PlayerGameLogRequest = Schema.Struct({
+  sport: YahooGameKey,
+  playerId: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:nfl|nhl|nba|mlb)\.p\.[0-9]+$/u))),
+  season: Schema.optional(Schema.Int.check(Schema.isGreaterThan(1900))),
+});
+export type PlayerGameLogRequest = typeof PlayerGameLogRequest.Type;
+
+export const playerGameLog: API.OperationMethod<
+  PlayerGameLogRequest,
+  YahooPlayerGameLog,
+  YahooReadError,
+  API.YahooOpContext
+> = API.makeRead({
+  name: "read_graphite_player_game_log",
+  input: PlayerGameLogRequest,
+  output: Schema.Unknown,
+  request: (input) => ({
+    host: "graphite",
+    method: "GET",
+    format: "none",
+    path: "/v1/query/shangrila/playerGameLog",
+    query: {
+      lang: "en-US",
+      region: "US",
+      playerId: input.playerId,
+      ...(input.season === undefined ? {} : { season: String(input.season) }),
+    },
+  }),
+  decode: (payload, input) =>
+    decodeGraphitePlayerGameLog(payload, {
+      sport: input.sport,
+      season: input.season,
+    }),
 });

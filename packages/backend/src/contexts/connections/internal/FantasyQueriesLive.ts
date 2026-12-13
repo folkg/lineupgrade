@@ -2397,6 +2397,8 @@ export const FantasyQueriesLive = Layer.effect(
               ...providerIdentity(context),
               providerLeagueKey: leagueKey,
               providerPlayerKeys: validKeys,
+              sport: context.owned.team.sport,
+              season: league?.season ?? context.owned.team.season,
             }),
           );
           if (logsOutcome._tag === "ok") {
