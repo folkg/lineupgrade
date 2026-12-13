@@ -1046,6 +1046,7 @@ export const yahooProvider = Effect.gen(function* () {
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
       readonly period: ProviderScoringWeek;
+      readonly providerTeamKey?: string | undefined;
     },
   ) {
     yield* Effect.annotateCurrentSpan("provider.operation", "read_matchups");
@@ -1059,14 +1060,14 @@ export const yahooProvider = Effect.gen(function* () {
       leagueKey,
       week,
     );
-    const firstTeamKey = decodedMatchups[0]?.home.teamKey;
+    const targetTeamKey = input.providerTeamKey ?? decodedMatchups[0]?.home.teamKey;
     const statcloud =
-      firstTeamKey === undefined
+      targetTeamKey === undefined
         ? Option.none<YahooStatcloudMatchupScores>()
         : yield* readStatcloudMatchupScoresThroughSdk(sdk, "read_matchups", cookie, {
             leagueKey,
             week,
-            teamKey: firstTeamKey,
+            teamKey: targetTeamKey,
             includeOtherMatchups: true,
           }).pipe(
             Effect.timeout(Duration.seconds(3)),

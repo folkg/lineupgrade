@@ -172,6 +172,17 @@ export function decodePlayerDetails(
           player.player_stats === undefined
             ? undefined
             : yield* statSeriesOf(player.player_stats, query, "read_player_details"),
+        ...(player.player_points === undefined
+          ? {}
+          : { points: numberOrNull(player.player_points.total) }),
+        ...(player.player_live_projected_points === undefined &&
+        player.player_projected_points === undefined
+          ? {}
+          : {
+              projectedPoints: numberOrNull(
+                player.player_live_projected_points?.total ?? player.player_projected_points?.total,
+              ),
+            }),
         status: statusOf(player.status, player.status_full, player.injury_note),
         ...(player.opponent === undefined ? {} : { opponent: player.opponent }),
       });
@@ -438,6 +449,8 @@ export type YahooPlayerDetail = {
   readonly percentStarted?: YahooPercent;
   readonly ranks: ReadonlyArray<YahooPlayerRank>;
   readonly stats?: YahooPlayerStatSeries;
+  readonly points?: number | null;
+  readonly projectedPoints?: number | null;
   readonly status?: YahooPlayerStatus;
   readonly opponent?: string | null;
 };
@@ -599,6 +612,13 @@ const SearchPlayerPayload = Schema.Struct({
   starting_status: Schema.optional(Schema.Array(StartingStatus)),
 });
 
+const PlayerPointsPayload = Schema.Struct({
+  coverage_type: Schema.optional(Schema.String),
+  week: Schema.optional(IntFromStringOrNumber),
+  season: Schema.optional(IntFromStringOrNumber),
+  total: Schema.optional(Schema.Union([Schema.Finite, Schema.String, Schema.Null])),
+});
+
 const PlayerDetailPayload = Schema.Struct({
   player_key: YahooPlayerKey,
   name: Schema.optional(Schema.Struct({ full: Schema.optional(Schema.String) })),
@@ -613,6 +633,9 @@ const PlayerDetailPayload = Schema.Struct({
   percent_started: Schema.optional(PercentOwned),
   player_ranks: Schema.optional(Schema.Array(PlayerRankPayload)),
   player_stats: Schema.optional(PlayerStats),
+  player_points: Schema.optional(PlayerPointsPayload),
+  player_projected_points: Schema.optional(PlayerPointsPayload),
+  player_live_projected_points: Schema.optional(PlayerPointsPayload),
   status: StatusPayload,
   status_full: Schema.optional(Schema.String),
   injury_note: Schema.optional(Schema.String),

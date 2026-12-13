@@ -168,6 +168,15 @@ function teamCountLabel(teamCount: number): string {
   return teamCount === 1 ? "1 team" : `${teamCount} teams`;
 }
 
+function connectionTeamsLabel(teamNames: ReadonlyArray<string> | undefined): string | undefined {
+  if (teamNames === undefined || teamNames.length === 0) {
+    return undefined;
+  }
+  const visible = teamNames.slice(0, 3);
+  const remaining = teamNames.length - visible.length;
+  return remaining > 0 ? `${visible.join(", ")} (+${String(remaining)} more)` : visible.join(", ");
+}
+
 function capabilityLabel(status: ConnectionView["status"]): string {
   switch (status) {
     case "ready":
@@ -408,6 +417,7 @@ const ConnectionsSectionBase = Html.component({
                         const timeLabel =
                           connection.approvedAt === undefined ? "Started" : "Connected";
                         const providerName = providerDisplayName(connection.provider);
+                        const teamsLabel = connectionTeamsLabel(connection.teamNames);
 
                         return RuleListItem(h, {
                           key: connection.id,
@@ -431,6 +441,11 @@ const ConnectionsSectionBase = Html.component({
                                     }),
                                   ],
                                 }),
+                                teamsLabel !== undefined &&
+                                  Text(h, {
+                                    type: "meta",
+                                    children: teamsLabel,
+                                  }),
                                 Text(h, {
                                   numeric: true,
                                   type: "meta",

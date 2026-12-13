@@ -210,7 +210,7 @@ function renderRunActivity<M>(
 }
 
 const pointsPlayerColumns = [
-  { label: "Slot", width: "w-14" },
+  { label: "Slot", width: "w-20" },
   { label: "Player" },
   { label: "Proj", align: "end" as const, width: "w-16" },
   { label: "Pts", align: "end" as const, width: "w-16" },
@@ -307,30 +307,39 @@ function renderPointsPlayersSection<M>(
     player: TeamMatchupPlayerView,
     muted: boolean,
   ): ReadonlyArray<View.Content<M>> => [
-    Text(h, { type: "label", tone: muted ? "faint" : "muted", children: player.slot }),
+    Text(h, {
+      type: "label",
+      tone: muted ? "faint" : "muted",
+      nowrap: true,
+      children: player.slot,
+    }),
     Stack(h, {
       gap: "2xs",
       children: [
         Text(h, {
           type: "body",
           tone: muted ? "muted" : "default",
+          truncate: true,
           children: player.name,
         }),
         Text(h, {
           type: "meta",
           tone: muted ? "faint" : "muted",
+          truncate: true,
           children: playerMetaLine(player),
         }),
       ],
     }),
     Text(h, {
       numeric: true,
+      nowrap: true,
       type: "body",
       tone: player.projectedPoints === null || muted ? "faint" : "muted",
       children: scoreText(player.projectedPoints),
     }),
     Text(h, {
       numeric: true,
+      nowrap: true,
       type: !muted && player.points !== null && player.points > 0 ? "body-strong" : "body",
       tone:
         player.points === null

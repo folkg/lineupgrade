@@ -3452,6 +3452,7 @@ it.effect("reads completed-week football statistics on a weekly basis", () => {
           ],
         },
         projected: undefined,
+        points: 24.48,
       },
     ]);
   }).pipe(Effect.provide(yahooLayer(internet)));

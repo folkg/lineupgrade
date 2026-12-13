@@ -12,31 +12,46 @@ import type {
 import type { ExpectedFailure } from "#server/backendEntry.ts";
 
 export const toConnectionView: {
-  (teamCount: number): (connection: ProviderConnection) => ConnectionView;
-  (connection: ProviderConnection, teamCount: number): ConnectionView;
-} = dual(2, (connection: ProviderConnection, teamCount: number): ConnectionView => ({
-  id: connection.id,
-  provider: connection.provider,
-  status: connection.status,
-  teamCount,
-  ...(connection.linkingExpiresAt === undefined
-    ? {}
-    : { linkingExpiresAt: DateTime.formatIso(connection.linkingExpiresAt) }),
-  ...(connection.approvedAt === undefined
-    ? {}
-    : { approvedAt: DateTime.formatIso(connection.approvedAt) }),
-  ...(connection.credentialGeneration === undefined
-    ? {}
-    : { credentialGeneration: connection.credentialGeneration }),
-  ...(connection.reconnectRequiredAt === undefined
-    ? {}
-    : { reconnectRequiredAt: DateTime.formatIso(connection.reconnectRequiredAt) }),
-  ...(connection.disconnectedAt === undefined
-    ? {}
-    : { disconnectedAt: DateTime.formatIso(connection.disconnectedAt) }),
-  createdAt: DateTime.formatIso(connection.createdAt),
-  updatedAt: DateTime.formatIso(connection.updatedAt),
-}));
+  (
+    teamCount: number,
+    teamNames?: ReadonlyArray<string>,
+  ): (connection: ProviderConnection) => ConnectionView;
+  (
+    connection: ProviderConnection,
+    teamCount: number,
+    teamNames?: ReadonlyArray<string>,
+  ): ConnectionView;
+} = dual(
+  (args) => typeof args[0] === "object" && args[0] !== null && "id" in args[0],
+  (
+    connection: ProviderConnection,
+    teamCount: number,
+    teamNames: ReadonlyArray<string> = [],
+  ): ConnectionView => ({
+    id: connection.id,
+    provider: connection.provider,
+    status: connection.status,
+    teamCount,
+    ...(teamNames.length === 0 ? {} : { teamNames }),
+    ...(connection.linkingExpiresAt === undefined
+      ? {}
+      : { linkingExpiresAt: DateTime.formatIso(connection.linkingExpiresAt) }),
+    ...(connection.approvedAt === undefined
+      ? {}
+      : { approvedAt: DateTime.formatIso(connection.approvedAt) }),
+    ...(connection.credentialGeneration === undefined
+      ? {}
+      : { credentialGeneration: connection.credentialGeneration }),
+    ...(connection.reconnectRequiredAt === undefined
+      ? {}
+      : { reconnectRequiredAt: DateTime.formatIso(connection.reconnectRequiredAt) }),
+    ...(connection.disconnectedAt === undefined
+      ? {}
+      : { disconnectedAt: DateTime.formatIso(connection.disconnectedAt) }),
+    createdAt: DateTime.formatIso(connection.createdAt),
+    updatedAt: DateTime.formatIso(connection.updatedAt),
+  }),
+);
 
 export function mapConnectionError(
   error: ConnectionError | ConnectionInputInvalid,

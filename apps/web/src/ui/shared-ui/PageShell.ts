@@ -28,7 +28,9 @@ export function PageShell<
     )
     .children(
       h.header
-        .class("sticky top-0 z-20 flex flex-wrap items-end gap-x-6 border-b-section bg-canvas pb-1")
+        .class(
+          "sticky top-0 z-20 flex flex-wrap items-end gap-x-6 border-b-section bg-canvas pb-1 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-canvas after:to-transparent",
+        )
         .children(
           h.div.class("flex h-header items-center").children(options.brand),
           h.div

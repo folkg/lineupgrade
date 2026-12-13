@@ -1629,6 +1629,8 @@ function providerPlayerDetailOf(
             notAggregated: [],
           },
     projected: undefined,
+    ...(player.points === undefined ? {} : { points: player.points }),
+    ...(player.projectedPoints === undefined ? {} : { projectedPoints: player.projectedPoints }),
   };
 }
 

@@ -387,6 +387,7 @@ export type ProviderQueryPort = {
     input: ProviderSessionMaterial & {
       readonly providerLeagueKey: string;
       readonly period: ProviderScoringWeek;
+      readonly providerTeamKey?: string | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderMatchup>, ProviderReadFailure>;
 
@@ -819,6 +820,8 @@ export type ProviderPlayerDetail = {
   readonly rosterStatus: "rostered" | "free_agent" | "waiver" | "unknown";
   readonly actual: ProviderPlayerStatGroup | undefined;
   readonly projected: ProviderPlayerStatGroup | undefined;
+  readonly points?: number | null | undefined;
+  readonly projectedPoints?: number | null | undefined;
 };
 
 export type ProviderPlayerPeriod = {

@@ -22,10 +22,11 @@ export function loadConnectionViews(
   return Effect.gen(function* () {
     const connections = yield* Connections.use((service) => service.list(userId));
     const teams = yield* Connections.use((service) => service.listTeams(userId));
-    const counts = countTeamsByConnection(teams);
-    return EffectArray.map(connections, (connection) =>
-      toConnectionView(connection, teamCount(counts, connection.id)),
-    );
+    const teamsByConnection = groupTeamNamesByConnection(teams);
+    return EffectArray.map(connections, (connection) => {
+      const names = teamNamesFor(teamsByConnection, connection.id);
+      return toConnectionView(connection, names.length, names);
+    });
   });
 }
 
@@ -46,24 +47,39 @@ export const loadConnectionChange: {
     Effect.gen(function* () {
       const connections = yield* Connections.use((service) => service.list(userId));
       const teams = yield* Connections.use((service) => service.listTeams(userId));
-      const counts = countTeamsByConnection(teams);
+      const teamsByConnection = groupTeamNamesByConnection(teams);
+      const primaryNames = teamNamesFor(teamsByConnection, connection.id);
       return {
-        connection: toConnectionView(connection, teamCount(counts, connection.id)),
-        connections: EffectArray.map(connections, (candidate) =>
-          toConnectionView(candidate, teamCount(counts, candidate.id)),
-        ),
+        connection: toConnectionView(connection, primaryNames.length, primaryNames),
+        connections: EffectArray.map(connections, (candidate) => {
+          const names = teamNamesFor(teamsByConnection, candidate.id);
+          return toConnectionView(candidate, names.length, names);
+        }),
       } satisfies ConnectionChangeView;
     }),
 );
 
-function countTeamsByConnection(teams: ReadonlyArray<FantasyTeam>): ReadonlyMap<string, number> {
-  const counts = new Map<string, number>();
+function groupTeamNamesByConnection(
+  teams: ReadonlyArray<FantasyTeam>,
+): ReadonlyMap<string, ReadonlyArray<string>> {
+  const grouped = new Map<string, Array<string>>();
   for (const team of teams) {
-    counts.set(team.connectionId, (counts.get(team.connectionId) ?? 0) + 1);
+    const existing = grouped.get(team.connectionId);
+    if (existing !== undefined) {
+      existing.push(team.name);
+    } else {
+      grouped.set(team.connectionId, [team.name]);
+    }
   }
-  return counts;
+  for (const names of grouped.values()) {
+    names.sort((left, right) => left.localeCompare(right));
+  }
+  return grouped;
 }
 
-function teamCount(counts: ReadonlyMap<string, number>, connectionId: string): number {
-  return counts.get(connectionId) ?? 0;
+function teamNamesFor(
+  grouped: ReadonlyMap<string, ReadonlyArray<string>>,
+  connectionId: string,
+): ReadonlyArray<string> {
+  return grouped.get(connectionId) ?? [];
 }

@@ -3696,6 +3696,7 @@ export const FantasyQueriesLive = Layer.effect(
               context.provider.readMatchups({
                 ...providerIdentity(context),
                 providerLeagueKey: context.owned.team.providerLeagueKey,
+                providerTeamKey: context.owned.team.providerTeamKey,
                 period,
               }),
             );
@@ -3755,6 +3756,65 @@ export const FantasyQueriesLive = Layer.effect(
         const own = ownSide(currentMatchup);
         const opponent = opponentSide(currentMatchup);
         const opponentRef = yield* counterpartyRef(context, tokens, opponent.providerTeamKey);
+        let playerScores =
+          own.playerScores !== undefined && own.playerScores.length > 0
+            ? EffectArray.map(own.playerScores, (entry) => ({
+                providerPlayerId: entry.providerPlayerKey,
+                rosterPosition: entry.rosterPosition,
+                points: entry.points,
+                projectedPoints: entry.projectedPoints,
+                ...(entry.minutesRemaining === undefined
+                  ? {}
+                  : { minutesRemaining: entry.minutesRemaining }),
+              }))
+            : undefined;
+        if (
+          playerScores === undefined &&
+          includes("roster") &&
+          rosterPlayers.length > 0 &&
+          (own.projectedPoints !== null || own.points !== null)
+        ) {
+          const detailRead = yield* context.provider
+            .readPlayerDetails({
+              ...providerIdentity(context),
+              providerLeagueKey: context.owned.team.providerLeagueKey,
+              providerPlayerKeys: EffectArray.map(
+                rosterPlayers,
+                (player) => player.providerPlayerKey,
+              ),
+              sport: context.owned.team.sport,
+              period: { kind: "week", week: currentMatchup.period.week },
+              currentPeriod: currentMatchup.period.week,
+              seasonStart: league?.startDate,
+              seasonEnd: league?.endDate,
+            })
+            .pipe(Effect.option);
+          if (EffectOption.isSome(detailRead) && detailRead.value.length > 0) {
+            const slotByKey = new Map(
+              EffectArray.map(rosterPlayers, (player) => [
+                player.providerPlayerKey,
+                player.slot.status === "verified" ? player.slot.slot : player.primaryPosition,
+              ]),
+            );
+            const fallback = EffectArray.flatMap(detailRead.value, (detail) => {
+              if (detail.points === undefined && detail.projectedPoints === undefined) {
+                return [];
+              }
+              return [
+                {
+                  providerPlayerId: detail.providerPlayerKey,
+                  rosterPosition:
+                    slotByKey.get(detail.providerPlayerKey) ?? detail.primaryPosition ?? "BN",
+                  points: detail.points ?? null,
+                  projectedPoints: detail.projectedPoints ?? null,
+                },
+              ];
+            });
+            if (fallback.length > 0) {
+              playerScores = fallback;
+            }
+          }
+        }
         matchupSection = {
           status: "available",
           period: currentMatchup.period,
@@ -3782,19 +3842,7 @@ export const FantasyQueriesLive = Layer.effect(
                 ),
               }
             : {}),
-          ...(own.playerScores !== undefined && own.playerScores.length > 0
-            ? {
-                playerScores: EffectArray.map(own.playerScores, (entry) => ({
-                  providerPlayerId: entry.providerPlayerKey,
-                  rosterPosition: entry.rosterPosition,
-                  points: entry.points,
-                  projectedPoints: entry.projectedPoints,
-                  ...(entry.minutesRemaining === undefined
-                    ? {}
-                    : { minutesRemaining: entry.minutesRemaining }),
-                })),
-              }
-            : {}),
+          ...(playerScores !== undefined && playerScores.length > 0 ? { playerScores } : {}),
           ...(currentMatchup.status === undefined ? {} : { statusLabel: currentMatchup.status }),
           ...(currentMatchup.isPlayoffs === undefined
             ? {}

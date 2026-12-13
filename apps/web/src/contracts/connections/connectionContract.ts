@@ -13,6 +13,7 @@ export type ConnectionView = {
   readonly provider: string;
   readonly status: ConnectionStatus;
   readonly teamCount: number;
+  readonly teamNames?: ReadonlyArray<string>;
   readonly linkingExpiresAt?: string;
   readonly approvedAt?: string;
   readonly credentialGeneration?: number;

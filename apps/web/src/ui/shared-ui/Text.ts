@@ -24,6 +24,8 @@ export type TextProps<C> = {
   readonly emphasis?: "strong" | undefined;
   readonly selectable?: boolean | undefined;
   readonly wrap?: "words" | "preserve" | undefined;
+  readonly truncate?: boolean | undefined;
+  readonly nowrap?: boolean | undefined;
   readonly reserve?: "two-lines" | undefined;
   readonly srOnly?: boolean | undefined;
   readonly as?: "p" | "span" | undefined;
@@ -53,6 +55,8 @@ export function Text<M, C extends View.Input<M, unknown>>(
         options.selectable === true && "select-text",
         options.wrap === "words" && "break-words",
         options.wrap === "preserve" && "break-words whitespace-pre-wrap",
+        options.truncate === true && "truncate",
+        options.nowrap === true && "whitespace-nowrap",
         options.reserve === "two-lines" && "min-h-[2lh]",
         options.srOnly === true && "sr-only",
       ),
