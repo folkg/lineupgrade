@@ -3782,6 +3782,19 @@ export const FantasyQueriesLive = Layer.effect(
                 ),
               }
             : {}),
+          ...(own.playerScores !== undefined && own.playerScores.length > 0
+            ? {
+                playerScores: EffectArray.map(own.playerScores, (entry) => ({
+                  providerPlayerId: entry.providerPlayerKey,
+                  rosterPosition: entry.rosterPosition,
+                  points: entry.points,
+                  projectedPoints: entry.projectedPoints,
+                  ...(entry.minutesRemaining === undefined
+                    ? {}
+                    : { minutesRemaining: entry.minutesRemaining }),
+                })),
+              }
+            : {}),
           ...(currentMatchup.status === undefined ? {} : { statusLabel: currentMatchup.status }),
           ...(currentMatchup.isPlayoffs === undefined
             ? {}

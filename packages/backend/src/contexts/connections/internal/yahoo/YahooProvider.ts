@@ -40,6 +40,7 @@ import type {
   ProviderStatOmission,
   ProviderStatPeriod,
   ProviderMatchup,
+  ProviderMatchupPlayerScore,
   ProviderNativeTarget,
   ProviderOperation,
   ProviderScoringWeek,
@@ -1080,7 +1081,7 @@ export const yahooProvider = Effect.gen(function* () {
     const enriched = Option.isSome(statcloud)
       ? withLiveProjectedPoints(decodedMatchups, statcloud.value, week)
       : decodedMatchups;
-    const matchups = providerMatchupsOf(enriched, input.period);
+    const matchups = providerMatchupsOf(enriched, input.period, Option.getOrUndefined(statcloud));
     yield* Effect.annotateCurrentSpan("provider.matchup_count", matchups.length);
     return matchups;
   });
@@ -2382,11 +2383,12 @@ function withLiveProjectedPoints(
 function providerMatchupsOf(
   matchups: ReadonlyArray<YahooMatchup>,
   period: ProviderScoringWeek,
+  statcloud?: YahooStatcloudMatchupScores,
 ): ReadonlyArray<ProviderMatchup> {
   return EffectArray.map(matchups, (matchup) => ({
     period,
-    home: providerTeamScoreOf(matchup.home),
-    away: providerTeamScoreOf(matchup.away),
+    home: providerTeamScoreOf(matchup.home, statcloud),
+    away: providerTeamScoreOf(matchup.away, statcloud),
     status: matchup.status,
     isPlayoffs: matchup.isPlayoffs,
     isConsolation: matchup.isConsolation,
@@ -2401,7 +2403,24 @@ function providerMatchupsOf(
   }));
 }
 
-function providerTeamScoreOf(team: YahooMatchup["home"]): ProviderTeamScore {
+function providerTeamScoreOf(
+  team: YahooMatchup["home"],
+  statcloud?: YahooStatcloudMatchupScores,
+): ProviderTeamScore {
+  const rawPlayerScores = statcloud?.playerScores[team.teamKey];
+  const playerScores =
+    rawPlayerScores === undefined || rawPlayerScores.length === 0
+      ? undefined
+      : EffectArray.map(rawPlayerScores, (entry): ProviderMatchupPlayerScore => ({
+          providerPlayerKey: entry.playerKey,
+          rosterPosition: entry.rosterPosition,
+          points: parseProjectedScore(entry.score) ?? null,
+          projectedPoints:
+            parseProjectedScore(entry.liveProjectedScore) ??
+            parseProjectedScore(entry.initialProjectedScore) ??
+            null,
+          minutesRemaining: entry.minutesRemaining,
+        }));
   return {
     providerTeamKey: team.teamKey,
     name: team.name,
@@ -2410,6 +2429,7 @@ function providerTeamScoreOf(team: YahooMatchup["home"]): ProviderTeamScore {
     winProbability: team.winProbability,
     remainingGames: team.remainingGames,
     categoryTotals: team.stats,
+    ...(playerScores === undefined ? {} : { playerScores }),
   };
 }
 

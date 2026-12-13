@@ -558,10 +558,20 @@ export function readTeamOverview({
         const input = yield* Effect.fromResult(decoded).pipe(
           Effect.mapError(() => TeamInputInvalid.make({})),
         );
+        const teams = yield* Teams.use((service) => service.list(userId));
+        const matchedTeam = teams.find((entry) => entry.team.id === input.team);
+        const scoringFormat = matchedTeam?.team.scoringFormat;
+        const needsRoster =
+          scoringFormat === undefined ||
+          scoringFormat === "unknown" ||
+          scoringFormat === "head_to_head_points" ||
+          scoringFormat === "points";
         return yield* FantasyQueries.use((queries) =>
           queries.getTeamSummary(userId, {
             team: input.team,
-            groups: ["league", "standings", "categories", "matchup"],
+            groups: needsRoster
+              ? ["league", "standings", "categories", "matchup", "roster"]
+              : ["league", "standings", "categories", "matchup"],
           }),
         ).pipe(
           Effect.map(toTeamOverviewView),

@@ -424,7 +424,7 @@ export function optimisticAutomation(
 
 export function toTeamOverviewFromCard(
   card: TeamCardView,
-  overview?: Pick<TeamOverviewView, "categoryPoints" | "gamesUsage">,
+  overview?: Pick<TeamOverviewView, "categoryPoints" | "gamesUsage" | "matchupPlayers">,
 ): TeamOverviewView {
   const season = card.season;
   if (season === undefined) {
@@ -494,6 +494,7 @@ export function toTeamOverviewFromCard(
       : season.categoryPoints === undefined
         ? { categoryReason: "Season category points were not published." }
         : { categoryPoints: season.categoryPoints }),
+    ...(overview?.matchupPlayers === undefined ? {} : { matchupPlayers: overview.matchupPlayers }),
     ...(overview?.gamesUsage === undefined ? {} : { gamesUsage: overview.gamesUsage }),
   };
 }

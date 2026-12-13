@@ -5,6 +5,7 @@ import { Effect, Layer, Schema } from "effect";
 
 import type {
   LineupRunView,
+  TeamMatchupPlayerView,
   TeamNoteSaveResult,
   TeamOverviewView,
   TeamSummaryView,
@@ -24,6 +25,7 @@ import {
   pauseResumeLabel,
   runExplanation,
   runStatusLabel,
+  scoreText,
   seasonFacts,
   type SeasonFactsData,
   showsProvider,
@@ -43,7 +45,12 @@ import {
   TeamControlsView,
   TeamProviderLink,
 } from "#ui/pages/teams/teamParts.ts";
-import { readCachedTeamLayout } from "#ui/pages/teams/teamSkeletonCache.ts";
+import {
+  type CachedTeamDetailCounts,
+  readCachedTeamDetailCounts,
+  readCachedTeamLayout,
+  writeCachedTeamDetailCounts,
+} from "#ui/pages/teams/teamSkeletonCache.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
 import { TeamsTag } from "#ui/queries/tags.ts";
 import { TeamCardsQuery, TeamOverviewQuery, TeamsQuery } from "#ui/queries/TeamQueries.ts";
@@ -202,13 +209,202 @@ function renderRunActivity<M>(
   });
 }
 
+const pointsPlayerColumns = [
+  { label: "Slot", width: "w-14" },
+  { label: "Player" },
+  { label: "Proj", align: "end" as const, width: "w-16" },
+  { label: "Pts", align: "end" as const, width: "w-16" },
+];
+
+function renderPointsPlayersSkeleton<M>(
+  h: Html.H<M>,
+  counts: CachedTeamDetailCounts | undefined,
+): View.Content<M> {
+  const starterRows = counts?.starterCount ?? 9;
+  const benchRows = counts?.benchCount ?? 6;
+  const skeletonRows = (count: number): ReadonlyArray<ReadonlyArray<View.Content<M>>> =>
+    Array.from({ length: count }, () => [
+      TextSkeleton(h, { type: "label", width: "w-8" }),
+      Stack(h, {
+        gap: "2xs",
+        children: [
+          TextSkeleton(h, { type: "body", width: "w-32" }),
+          TextSkeleton(h, { type: "meta", width: "w-20" }),
+        ],
+      }),
+      TextSkeleton(h, { type: "body", width: "w-full" }),
+      TextSkeleton(h, { type: "body", width: "w-full" }),
+    ]);
+
+  return Stack(h, {
+    gap: "md",
+    children: [
+      Table(h, {
+        label: "Loading starting lineup",
+        columns: pointsPlayerColumns,
+        rows: skeletonRows(starterRows),
+        footer: Inline(h, {
+          gap: "sm",
+          justify: "between",
+          fullWidth: true,
+          children: [
+            TextSkeleton(h, { type: "body-strong", width: "w-24" }),
+            TextSkeleton(h, { type: "body-strong", width: "w-14" }),
+          ],
+        }),
+      }),
+      benchRows > 0 &&
+        Stack(h, {
+          gap: "xs",
+          children: [
+            Text(h, { type: "label", tone: "muted", children: "Bench" }),
+            Table(h, {
+              label: "Loading bench",
+              columns: pointsPlayerColumns,
+              rows: skeletonRows(benchRows),
+            }),
+          ],
+        }),
+    ],
+  });
+}
+
+function playerMetaLine(player: TeamMatchupPlayerView): string {
+  const parts = [
+    ...(player.proTeam === undefined ? [] : [player.proTeam]),
+    ...(player.opponent === undefined ? [] : [player.opponent]),
+    ...(player.injuryCode === undefined ? [] : [player.injuryCode]),
+  ];
+  return parts.length === 0 ? "\u00A0" : parts.join(" · ");
+}
+
+function sumPlayerNumbers(
+  players: ReadonlyArray<TeamMatchupPlayerView>,
+  pick: (player: TeamMatchupPlayerView) => number | null,
+): number | undefined {
+  let total = 0;
+  let seen = false;
+  for (const player of players) {
+    const value = pick(player);
+    if (value !== null) {
+      total += value;
+      seen = true;
+    }
+  }
+  return seen ? total : undefined;
+}
+
+function renderPointsPlayersSection<M>(
+  h: Html.H<M>,
+  players: ReadonlyArray<TeamMatchupPlayerView>,
+): View.Content<M> {
+  const starters = players.filter((player) => !player.isBench);
+  const bench = players.filter((player) => player.isBench);
+  const starterPointsTotal = sumPlayerNumbers(starters, (player) => player.points);
+  const starterProjectedTotal = sumPlayerNumbers(starters, (player) => player.projectedPoints);
+
+  const playerRow = (
+    player: TeamMatchupPlayerView,
+    muted: boolean,
+  ): ReadonlyArray<View.Content<M>> => [
+    Text(h, { type: "label", tone: muted ? "faint" : "muted", children: player.slot }),
+    Stack(h, {
+      gap: "2xs",
+      children: [
+        Text(h, {
+          type: "body",
+          tone: muted ? "muted" : "default",
+          children: player.name,
+        }),
+        Text(h, {
+          type: "meta",
+          tone: muted ? "faint" : "muted",
+          children: playerMetaLine(player),
+        }),
+      ],
+    }),
+    Text(h, {
+      numeric: true,
+      type: "body",
+      tone: player.projectedPoints === null || muted ? "faint" : "muted",
+      children: scoreText(player.projectedPoints),
+    }),
+    Text(h, {
+      numeric: true,
+      type: !muted && player.points !== null && player.points > 0 ? "body-strong" : "body",
+      tone:
+        player.points === null
+          ? "faint"
+          : muted
+            ? "muted"
+            : player.points > 0
+              ? "default"
+              : "muted",
+      children: scoreText(player.points),
+    }),
+  ];
+
+  return Stack(h, {
+    gap: "md",
+    children: [
+      starters.length > 0 &&
+        Table(h, {
+          label: "Starting lineup",
+          columns: pointsPlayerColumns,
+          rows: starters.map((player) => playerRow(player, false)),
+          footer: Inline(h, {
+            gap: "sm",
+            justify: "between",
+            fullWidth: true,
+            children: [
+              Text(h, { type: "body-strong", children: "Starters total" }),
+              Inline(h, {
+                gap: "md",
+                align: "baseline",
+                nowrap: true,
+                children: [
+                  starterProjectedTotal !== undefined &&
+                    Text(h, {
+                      numeric: true,
+                      type: "meta",
+                      tone: "muted",
+                      children: `Proj ${scoreText(starterProjectedTotal)}`,
+                    }),
+                  Text(h, {
+                    numeric: true,
+                    type: "body-strong",
+                    children: scoreText(starterPointsTotal ?? null),
+                  }),
+                ],
+              }),
+            ],
+          }),
+        }),
+      bench.length > 0 &&
+        Stack(h, {
+          gap: "xs",
+          children: [
+            Text(h, { type: "label", tone: "muted", children: "Bench" }),
+            Table(h, {
+              label: "Bench players",
+              columns: pointsPlayerColumns,
+              rows: bench.map((player) => playerRow(player, true)),
+            }),
+          ],
+        }),
+    ],
+  });
+}
+
 function renderSeasonOverviewSkeleton<M>(
   h: Html.H<M>,
   format: TeamScoringFormat | undefined,
+  counts: CachedTeamDetailCounts | undefined,
 ): View.Content<M> {
   const formatLabel = cardFormatLabel(format);
   const title = format === "rotisserie" ? "My categories" : "This week";
   const points = format === "head_to_head_points" || format === "points" || format === "rotisserie";
+  const pointsLineup = format === "head_to_head_points" || format === "points";
   const period = format !== "rotisserie";
   const remainingGames = format === "head_to_head_categories";
 
@@ -253,7 +449,7 @@ function renderSeasonOverviewSkeleton<M>(
                 { label: "Place", align: "end", width: "w-14" },
                 { label: "Pts", align: "end", width: "w-12" },
               ],
-              rows: 10,
+              rows: counts?.categoryCount ?? 10,
               footerLabel: "Total points",
             })
           : Stack(h, {
@@ -276,8 +472,9 @@ function renderSeasonOverviewSkeleton<M>(
                       { label: "You", align: "end", width: "w-16" },
                       { label: "Them", align: "end", width: "w-16" },
                     ],
-                    rows: 10,
+                    rows: counts?.categoryCount ?? 10,
                   }),
+                pointsLineup && renderPointsPlayersSkeleton(h, counts),
               ],
             }),
       ],
@@ -293,11 +490,13 @@ function renderSeasonOverview<M>(
     readonly failed: boolean;
     readonly scoringFormat: TeamScoringFormat | undefined;
     readonly categoryValuesLoading: boolean;
+    readonly playersLoading: boolean;
+    readonly cachedCounts: CachedTeamDetailCounts | undefined;
   },
 ): View.Content<M> {
   if (overview === undefined) {
     if (options.loading) {
-      return renderSeasonOverviewSkeleton(h, options.scoringFormat);
+      return renderSeasonOverviewSkeleton(h, options.scoringFormat, options.cachedCounts);
     }
     return Stack(h, {
       as: "section",
@@ -518,6 +717,12 @@ function renderSeasonOverview<M>(
                       }),
                     ]),
                   }),
+                (effectiveFormat === "head_to_head_points" || effectiveFormat === "points") &&
+                  (overview.matchupPlayers !== undefined && overview.matchupPlayers.length > 0
+                    ? renderPointsPlayersSection(h, overview.matchupPlayers)
+                    : options.playersLoading
+                      ? renderPointsPlayersSkeleton(h, options.cachedCounts)
+                      : null),
               ],
             })
           : categoryRows.length > 0
@@ -724,6 +929,31 @@ const TeamDetailContentBase = Html.component({
       cachedTeams.some((item) => item.provider !== cachedTeams[0]?.provider);
     const showProvider = showsProvider(teams);
     const fetchedOverview = overviewQuery._tag === "Success" ? overviewQuery.value : undefined;
+    if (fetchedOverview !== undefined) {
+      const players = fetchedOverview.matchupPlayers;
+      const matchupCats = (fetchedOverview.matchup?.categories ?? []).filter(
+        (row) => row.scoring !== "informational",
+      );
+      const rotoCats = (fetchedOverview.categoryPoints ?? []).filter(
+        (row) => row.scoring !== "informational",
+      );
+      const categoryCount =
+        matchupCats.length > 0
+          ? matchupCats.length
+          : rotoCats.length > 0
+            ? rotoCats.length
+            : undefined;
+      writeCachedTeamDetailCounts(h.props.teamId, {
+        ...(players === undefined
+          ? {}
+          : {
+              starterCount: players.filter((player) => !player.isBench).length,
+              benchCount: players.filter((player) => player.isBench).length,
+            }),
+        ...(categoryCount === undefined ? {} : { categoryCount }),
+      });
+    }
+    const cachedCounts = readCachedTeamDetailCounts(h.props.teamId);
     const overview =
       cachedCard !== undefined
         ? toTeamOverviewFromCard(cachedCard, fetchedOverview)
@@ -734,6 +964,12 @@ const TeamDetailContentBase = Html.component({
     const categoryValuesLoading =
       overviewQuery._tag === "Initial" &&
       (overview?.format === "rotisserie" || team?.team.scoringFormat === "rotisserie");
+    const playersLoading =
+      overviewQuery._tag === "Initial" &&
+      (overview?.format === "head_to_head_points" ||
+        overview?.format === "points" ||
+        team?.team.scoringFormat === "head_to_head_points" ||
+        team?.team.scoringFormat === "points");
 
     const settlingAction =
       team !== undefined &&
@@ -824,6 +1060,8 @@ const TeamDetailContentBase = Html.component({
                       failed: false,
                       scoringFormat: cachedTeam.scoringFormat,
                       categoryValuesLoading: false,
+                      playersLoading: true,
+                      cachedCounts,
                     }),
                   ],
                 })
@@ -878,6 +1116,8 @@ const TeamDetailContentBase = Html.component({
                       failed: overviewFailed,
                       scoringFormat: team.team.scoringFormat,
                       categoryValuesLoading,
+                      playersLoading,
+                      cachedCounts,
                     }),
                     Stack(h, {
                       as: "section",

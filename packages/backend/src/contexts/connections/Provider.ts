@@ -929,6 +929,14 @@ export type ProviderRemainingGames = {
   readonly remaining: number;
 };
 
+export type ProviderMatchupPlayerScore = {
+  readonly providerPlayerKey: string;
+  readonly rosterPosition: string;
+  readonly points: number | null;
+  readonly projectedPoints: number | null;
+  readonly minutesRemaining: number | undefined;
+};
+
 export type ProviderTeamScore = {
   readonly providerTeamKey: string;
   readonly name: string;
@@ -937,6 +945,7 @@ export type ProviderTeamScore = {
   readonly winProbability: number | null;
   readonly remainingGames: ProviderRemainingGames | undefined;
   readonly categoryTotals: ReadonlyArray<ProviderStatValue>;
+  readonly playerScores?: ReadonlyArray<ProviderMatchupPlayerScore> | undefined;
 };
 
 export type ProviderCategoryWinner = {

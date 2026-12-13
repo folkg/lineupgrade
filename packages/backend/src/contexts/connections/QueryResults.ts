@@ -2025,6 +2025,14 @@ export const SummaryMatchupCategory = Schema.Struct({
 );
 export type SummaryMatchupCategory = typeof SummaryMatchupCategory.Type;
 
+const SummaryMatchupPlayerScore = Schema.Struct({
+  providerPlayerId: Schema.NonEmptyString,
+  rosterPosition: Schema.NonEmptyString,
+  points: Schema.NullOr(Schema.Finite),
+  projectedPoints: Schema.NullOr(Schema.Finite),
+  minutesRemaining: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+
 const SummaryMatchup = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("available"),
@@ -2041,6 +2049,7 @@ const SummaryMatchup = Schema.Union([
     remainingGames: Schema.optional(RemainingGames),
     opponentRemainingGames: Schema.optional(RemainingGames),
     categories: Schema.optional(Schema.Array(SummaryMatchupCategory)),
+    playerScores: Schema.optional(Schema.Array(SummaryMatchupPlayerScore)),
     statusLabel: Schema.optional(Schema.String),
     isPlayoffs: Schema.optional(Schema.Boolean),
   }),

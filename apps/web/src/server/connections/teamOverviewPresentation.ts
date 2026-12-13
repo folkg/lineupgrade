@@ -1,6 +1,78 @@
 import type { TeamSummaryResult } from "@lineupgrade/backend/connections/QueryResults";
 
-import type { TeamOverviewView } from "#contracts/connections/teamContract.ts";
+import type {
+  TeamMatchupPlayerView,
+  TeamOverviewView,
+} from "#contracts/connections/teamContract.ts";
+
+const RESERVE_OR_BENCH_SLOTS = new Set(["BN", "IR", "IR+", "IL", "IL+", "NA"]);
+
+function formatPlayerOpponent(
+  week:
+    | {
+        readonly playsThisWeek: boolean;
+        readonly opponent: string | null;
+        readonly home: boolean | null;
+      }
+    | undefined,
+): string | undefined {
+  if (week === undefined) {
+    return undefined;
+  }
+  if (!week.playsThisWeek) {
+    return "Bye";
+  }
+  if (week.opponent === null) {
+    return undefined;
+  }
+  return `${week.home === false ? "@" : "vs"} ${week.opponent}`;
+}
+
+function matchupPlayersOf(
+  summary: Exclude<TeamSummaryResult, { readonly status: "narrowing_required" }>,
+): ReadonlyArray<TeamMatchupPlayerView> | undefined {
+  const roster = summary.roster;
+  if (roster === undefined || roster.length === 0) {
+    return undefined;
+  }
+  const scoresByPlayer = new Map(
+    (summary.matchup?.status === "available" ? (summary.matchup.playerScores ?? []) : []).map(
+      (entry) => [entry.providerPlayerId, entry] as const,
+    ),
+  );
+  const starters: Array<TeamMatchupPlayerView> = [];
+  const bench: Array<TeamMatchupPlayerView> = [];
+  for (const player of roster) {
+    const score = scoresByPlayer.get(player.providerPlayerId);
+    const slot =
+      player.slot.status === "verified"
+        ? player.slot.slot
+        : (score?.rosterPosition ?? player.primaryPosition);
+    const isBench = RESERVE_OR_BENCH_SLOTS.has(slot);
+    const opponent = formatPlayerOpponent(player.week);
+    const view: TeamMatchupPlayerView = {
+      slot,
+      isBench,
+      name: player.name,
+      ...(player.proTeam === null ? {} : { proTeam: player.proTeam }),
+      ...(player.injury.reported && player.injury.code !== undefined
+        ? { injuryCode: player.injury.code }
+        : {}),
+      ...(opponent === undefined ? {} : { opponent }),
+      points: score?.points ?? null,
+      projectedPoints: score?.projectedPoints ?? null,
+      ...(score?.minutesRemaining === undefined
+        ? {}
+        : { minutesRemaining: score.minutesRemaining }),
+    };
+    if (isBench) {
+      bench.push(view);
+    } else {
+      starters.push(view);
+    }
+  }
+  return [...starters, ...bench];
+}
 
 export function seasonFactsUnavailableReason(
   status: "linking" | "ready" | "reconnect-required" | "disconnected" | "missing",
@@ -30,6 +102,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
   const categories = summary.categoryPoints;
   const totals = summary.categoryTotals;
   const usage = summary.acquisitionUsage;
+  const matchupPlayers = matchupPlayersOf(summary);
   const totalsByStat = new Map(
     (totals?.status === "available" ? totals.values : []).map(
       (entry) => [entry.stat, entry.value] as const,
@@ -133,6 +206,7 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
           },
         }
       : { matchupReason: matchup?.detail ?? "No current matchup was published." }),
+    ...(matchupPlayers === undefined ? {} : { matchupPlayers }),
     ...(categories?.status === "available"
       ? {
           categoryPoints: categories.values.map((row) => ({

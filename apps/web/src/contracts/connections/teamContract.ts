@@ -171,6 +171,18 @@ export type TeamCardView = {
   readonly reason?: string;
 };
 
+export type TeamMatchupPlayerView = {
+  readonly slot: string;
+  readonly isBench: boolean;
+  readonly name: string;
+  readonly proTeam?: string;
+  readonly injuryCode?: string;
+  readonly opponent?: string;
+  readonly points: number | null;
+  readonly projectedPoints: number | null;
+  readonly minutesRemaining?: number;
+};
+
 export type TeamOverviewView = {
   readonly reason?: string;
   readonly seasonOver?: boolean;
@@ -231,6 +243,7 @@ export type TeamOverviewView = {
     }>;
   };
   readonly matchupReason?: string;
+  readonly matchupPlayers?: ReadonlyArray<TeamMatchupPlayerView>;
   readonly categoryPoints?: ReadonlyArray<{
     readonly name: string;
     readonly scoring: "informational" | undefined;

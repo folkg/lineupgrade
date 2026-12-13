@@ -193,3 +193,94 @@ it.effect("keeps head-to-head points and the current matchup without category gu
     assert.deepStrictEqual(view.matchup?.categories, []);
   }),
 );
+
+it.effect("joins roster players with live matchup player scores for points leagues", () =>
+  Effect.gen(function* () {
+    const summary = yield* Schema.decodeUnknownEffect(TeamSummaryData)({
+      ...base,
+      league: { ...league, scoringLabel: "Head to head, points" },
+      standings: { status: "available", format: "head_to_head_points", teams: [] },
+      matchup: {
+        status: "available",
+        period: { week: 14 },
+        opponent: { team: "opp-token", name: "Jerry World" },
+        points: 24.5,
+        opponentPoints: 18.2,
+        projectedPoints: 98.54,
+        opponentProjectedPoints: 120.9,
+        winProbability: 0.32,
+        playerScores: [
+          {
+            providerPlayerId: "461.p.101",
+            rosterPosition: "QB",
+            points: 24.5,
+            projectedPoints: 26.8,
+            minutesRemaining: 12,
+          },
+          {
+            providerPlayerId: "461.p.202",
+            rosterPosition: "BN",
+            points: 8.4,
+            projectedPoints: 10.1,
+            minutesRemaining: 0,
+          },
+        ],
+      },
+      roster: [
+        {
+          player: "tok-bench",
+          providerPlayerId: "461.p.202",
+          name: "Bench Guy",
+          draft: { status: "not_published" },
+          slot: { status: "verified", slot: "BN" },
+          primaryPosition: "WR",
+          eligiblePositions: ["WR", "BN"],
+          proTeam: "KC",
+          week: { period: { week: 14 }, playsThisWeek: false, opponent: null, home: null },
+          injury: { reported: false },
+          startingStatus: "unconfirmed",
+        },
+        {
+          player: "tok-qb",
+          providerPlayerId: "461.p.101",
+          name: "Josh Allen",
+          draft: { status: "not_published" },
+          slot: { status: "verified", slot: "QB" },
+          primaryPosition: "QB",
+          eligiblePositions: ["QB"],
+          proTeam: "BUF",
+          week: { period: { week: 14 }, playsThisWeek: true, opponent: "NE", home: false },
+          injury: { reported: true, code: "Q" },
+          startingStatus: "unconfirmed",
+        },
+      ],
+    });
+
+    const view = toTeamOverviewView(summary);
+
+    assert.strictEqual(view.matchup?.winProbability, 0.32);
+    assert.deepStrictEqual(view.matchupPlayers, [
+      {
+        slot: "QB",
+        isBench: false,
+        name: "Josh Allen",
+        proTeam: "BUF",
+        injuryCode: "Q",
+        opponent: "@ NE",
+        points: 24.5,
+        projectedPoints: 26.8,
+        minutesRemaining: 12,
+      },
+      {
+        slot: "BN",
+        isBench: true,
+        name: "Bench Guy",
+        proTeam: "KC",
+        opponent: "Bye",
+        points: 8.4,
+        projectedPoints: 10.1,
+        minutesRemaining: 0,
+      },
+    ]);
+  }),
+);

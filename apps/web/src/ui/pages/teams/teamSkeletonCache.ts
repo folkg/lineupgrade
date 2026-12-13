@@ -4,6 +4,17 @@ import type { TeamSummaryView } from "#contracts/connections/teamContract.ts";
 import { teamsBySportThenName } from "#ui/pages/teams/teamHelpers.ts";
 
 const storageKey = "lineupgrade:teams-layout:v1";
+const detailCountsStorageKey = "lineupgrade:team-detail-counts:v1";
+
+const CachedTeamDetailCountsSchema = Schema.Struct({
+  starterCount: Schema.optional(Schema.Number),
+  benchCount: Schema.optional(Schema.Number),
+  categoryCount: Schema.optional(Schema.Number),
+});
+
+const CachedTeamDetailCountsMapSchema = Schema.Record(Schema.String, CachedTeamDetailCountsSchema);
+
+export type CachedTeamDetailCounts = typeof CachedTeamDetailCountsSchema.Type;
 
 const CachedTeamLayoutSchema = Schema.Struct({
   id: Schema.String,
@@ -30,6 +41,7 @@ const CachedTeamLayoutListSchema = Schema.Array(CachedTeamLayoutSchema);
 export type CachedTeamLayout = typeof CachedTeamLayoutSchema.Type;
 
 let lastSerialized: string | undefined;
+let lastCountsSerialized: string | undefined;
 
 function getStorage(): Storage | undefined {
   if (typeof window === "undefined" || typeof localStorage === "undefined") {
@@ -97,12 +109,66 @@ export function writeCachedTeamLayout(teams: ReadonlyArray<TeamSummaryView>): vo
 
 export function clearCachedTeamLayout(): void {
   lastSerialized = undefined;
+  lastCountsSerialized = undefined;
   const storage = getStorage();
   if (storage === undefined) {
     return;
   }
   try {
     storage.removeItem(storageKey);
+    storage.removeItem(detailCountsStorageKey);
+  } catch {
+    return;
+  }
+}
+
+function readCachedTeamDetailCountsMap(): Readonly<Record<string, CachedTeamDetailCounts>> {
+  const storage = getStorage();
+  if (storage === undefined) {
+    return {};
+  }
+  try {
+    const raw = storage.getItem(detailCountsStorageKey);
+    if (raw === null) {
+      return {};
+    }
+    const parsed: unknown = JSON.parse(raw);
+    return Effect.runSync(
+      Schema.decodeUnknownEffect(CachedTeamDetailCountsMapSchema)(parsed).pipe(
+        Effect.catch(() => Effect.succeed({})),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+export function readCachedTeamDetailCounts(teamId: string): CachedTeamDetailCounts | undefined {
+  return readCachedTeamDetailCountsMap()[teamId];
+}
+
+export function writeCachedTeamDetailCounts(teamId: string, counts: CachedTeamDetailCounts): void {
+  const storage = getStorage();
+  if (storage === undefined) {
+    return;
+  }
+  const existing = readCachedTeamDetailCountsMap();
+  const prev = existing[teamId];
+  if (
+    prev?.starterCount === counts.starterCount &&
+    prev?.benchCount === counts.benchCount &&
+    prev?.categoryCount === counts.categoryCount
+  ) {
+    return;
+  }
+  const next = { ...existing, [teamId]: counts };
+  const serialized = JSON.stringify(next);
+  if (serialized === lastCountsSerialized) {
+    return;
+  }
+  try {
+    storage.setItem(detailCountsStorageKey, serialized);
+    lastCountsSerialized = serialized;
   } catch {
     return;
   }
