@@ -15,6 +15,7 @@ import type { ExpectedFailure } from "#server/backendEntry.ts";
 export const StartHostedLinkingRequest = Schema.Struct({
   ...StartHostedLinkingInput.fields,
   viewport: Schema.Literals(["desktop", "phone"]),
+  entry: Schema.optional(Schema.NonEmptyString),
 });
 
 export function toHostedLinkingSessionView(

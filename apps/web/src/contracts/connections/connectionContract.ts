@@ -56,6 +56,7 @@ export type StartHostedLinkingData = {
   readonly provider: string;
   readonly connectionId?: string;
   readonly viewport: HostedBrowserViewportProfile;
+  readonly entry?: string;
 };
 
 export type StartHostedLinkingView = {

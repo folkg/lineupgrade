@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html";
 import { Cause, Effect, Layer, Schema } from "effect";
 
 import { defaultProviderKey, defaultProviderName } from "#contracts/connections/providerLabels.ts";
+import { WarmHostedBrowserCommand } from "#ui/pages/hostedBrowserWarmup.ts";
 import {
   allTeamsIdle,
   cardFormatLabel,
@@ -41,6 +42,7 @@ import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { IconButton } from "#ui/shared-ui/IconButton.ts";
 import { RefreshIcon } from "#ui/shared-ui/icons.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
+import { MountTrigger } from "#ui/shared-ui/MountTrigger.ts";
 import { Notice } from "#ui/shared-ui/Notice.ts";
 import { Page, PageSections } from "#ui/shared-ui/Page.ts";
 import { RuleList } from "#ui/shared-ui/RuleList.ts";
@@ -104,6 +106,7 @@ const TeamsPageMessage = UiSchema.TaggedEnum({
     needsSignIn: Schema.Boolean,
   },
   GoToSignIn: {},
+  WarmHostedBrowser: {},
 });
 
 const TeamsPageBase = Html.component({
@@ -200,6 +203,7 @@ const TeamsPageBase = Html.component({
             Command.asNoop,
           ),
         ),
+      WarmHostedBrowser: () => $.run(WarmHostedBrowserCommand.make({}).pipe(Command.asNoop)),
     }),
   view: (h, model) => {
     const teamsQuery = h.queries.teams;
@@ -405,6 +409,9 @@ const TeamsPageBase = Html.component({
                           gap: "md",
                           align: "start",
                           children: [
+                            MountTrigger(h, {
+                              onMount: TeamsPageMessage.WarmHostedBrowser(),
+                            }),
                             Text(h, {
                               type: "meta",
                               tone: "muted",
@@ -601,6 +608,7 @@ export const TeamsPage = TeamsPageBase.pipe(
       ControlTeamCommand.layer,
       RefreshTeamsCommand.layer,
       InvalidateTeamsCommand.layer,
+      WarmHostedBrowserCommand.layer,
     ),
   ),
 );

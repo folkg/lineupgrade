@@ -4,6 +4,7 @@ import { Effect, Layer, Schema, Stream } from "effect";
 
 import type { StartHostedLinkingView } from "#contracts/connections/connectionContract.ts";
 import {
+  hostedBrowserProvider,
   type HostedBrowserInput,
   type HostedBrowserMessage,
   type HostedBrowserRefusalReason,
@@ -12,7 +13,7 @@ import {
   viewportProfileForClientWidth,
   viewportSize,
 } from "#contracts/connections/hostedBrowserProtocol.ts";
-import { defaultProviderName, providerDisplayName } from "#contracts/connections/providerLabels.ts";
+import { providerDisplayName } from "#contracts/connections/providerLabels.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
 import { HostedBrowserClient } from "#ui/pages/hostedBrowserClient.ts";
 import { AppQueryError, jsonView, unwrapUseCase } from "#ui/queries/schema.ts";
@@ -36,19 +37,21 @@ class StartHostedLinkingCommand extends Command.Service<StartHostedLinkingComman
     args: {
       provider: Schema.String,
       connectionId: Schema.optional(Schema.String),
+      entry: Schema.optional(Schema.String),
     },
     success: jsonView<StartHostedLinkingView>(),
     error: AppQueryError,
   },
 ) {
   static readonly layer = this.toLayer(
-    Effect.map(AppApi, (api) => ({ provider, connectionId }) => {
+    Effect.map(AppApi, (api) => ({ provider, connectionId, entry }) => {
       const width = typeof window === "undefined" ? 1280 : window.innerWidth;
       return unwrapUseCase(
         api.startHostedLinking({
           provider,
           viewport: viewportProfileForClientWidth(width),
           ...(connectionId === undefined ? {} : { connectionId }),
+          ...(entry === undefined ? {} : { entry }),
         }),
       );
     }),
@@ -132,13 +135,17 @@ const ConnectionsPageModel = Schema.Struct({
   frameUrl: Schema.optional(Schema.String),
   status: HostedStatusSchema,
   viewportProfile: HostedViewportSchema,
+  selectedEntry: Schema.optional(Schema.String),
+  codeEntryOpen: Schema.Boolean,
+  codeValue: Schema.String,
   starting: Schema.Boolean,
   ready: Schema.Boolean,
   failureMessage: Schema.optional(Schema.String),
 });
 
 const ConnectionsPageMessage = UiSchema.TaggedEnum({
-  Start: {},
+  Start: { entry: Schema.optional(Schema.String) },
+  SwitchEntry: { entry: Schema.optional(Schema.String) },
   StartSucceeded: {
     sessionId: Schema.String,
     streamPath: Schema.String,
@@ -157,15 +164,18 @@ const ConnectionsPageMessage = UiSchema.TaggedEnum({
   StreamError: {},
   Cancel: {},
   CancelFailed: { message: Schema.String },
+  ToggleCodeEntry: {},
+  CodeChanged: { value: Schema.String },
+  SubmitCode: {},
   BrowserInput: { input: jsonView<HostedBrowserInput>() },
   BackToAccount: {},
 });
 
 const AutoStartHostedLinking = Command.make("AutoStartHostedLinking", {}, () =>
-  Effect.succeed(ConnectionsPageMessage.Start()),
+  Effect.succeed(ConnectionsPageMessage.Start({})),
 );
 
-function describeStartOrCancelError(error: AppQueryError): string {
+function describeStartOrCancelError(error: AppQueryError, provider: string): string {
   if (error._tag === "AuthenticationRequired") {
     return "Your session has ended. Sign in again to continue.";
   }
@@ -186,7 +196,7 @@ function describeStartOrCancelError(error: AppQueryError): string {
       case "hosted_linking.persistence_failed":
         return "We could not start the private browser. Try again.";
       case "connection.provider_rejected":
-        return `${defaultProviderName()} rejected this sign-in. Try connecting again.`;
+        return `${provider} rejected this sign-in. Try connecting again.`;
       default:
         break;
     }
@@ -207,39 +217,40 @@ function refusalMessage(host: string, reason: HostedBrowserRefusalReason): strin
 
 function failureMessage(
   reason: Extract<HostedBrowserMessage, { _tag: "Failed" }>["reason"],
+  provider: string,
 ): string {
   switch (reason) {
     case "session_rejected":
-      return `${defaultProviderName()} did not accept the sign-in. Try again, or use a different sign-in method in the browser.`;
+      return `${provider} did not accept the sign-in. Try again, or use a different sign-in method in the browser.`;
     case "provider_unavailable":
-      return `${defaultProviderName()} could not be reached. Try again in a moment.`;
+      return `${provider} could not be reached. Try again in a moment.`;
     case "browser_unavailable":
       return "The private browser could not open. Try again.";
     case "page_unavailable":
       return "The private browser closed before sign-in finished. Try again.";
     case "expired":
-      return `This sign-in session expired. Start again to reconnect ${defaultProviderName()}.`;
+      return `This sign-in session expired. Start again to reconnect ${provider}.`;
     case "completion_failed":
-      return `${defaultProviderName()} took the sign-in, but we could not confirm it. Try again.`;
+      return `${provider} took the sign-in, but we could not confirm it. Try again.`;
   }
 }
 
-function statusMessage(status: HostedBrowserStatus): string {
+function statusMessage(status: HostedBrowserStatus, provider: string): string {
   switch (status) {
     case "starting":
       return "Starting a private browser session…";
     case "loading":
-      return `Loading the ${defaultProviderName()} sign-in page…`;
+      return `Loading the ${provider} sign-in page…`;
     case "waiting":
       return "Sign in on the page above. This window updates on its own.";
     case "two-factor":
-      return `${defaultProviderName()} asked for an additional verification step. Complete it here.`;
+      return `${provider} asked for an additional verification step. Complete it here.`;
     case "blocked":
-      return `${defaultProviderName()} blocked this sign-in. Cancel and sign in again, or use a different sign-in method.`;
+      return `${provider} blocked this sign-in. Cancel and sign in again, or use a different sign-in method.`;
     case "identifier-refused":
-      return `${defaultProviderName()} refused this sign-in address.`;
+      return `${provider} refused this sign-in address.`;
     case "finishing":
-      return `You're signed in. Reading your ${defaultProviderName()} teams…`;
+      return `You're signed in. Reading your ${provider} teams…`;
   }
 }
 
@@ -259,6 +270,7 @@ function toHostedInput(event: BrowserFrameEvent): HostedBrowserInput {
 function makeHostedStreamSubscription(
   sessionId: string,
   streamPath: string,
+  providerLabel: string,
 ): Subscription.Subscription<typeof ConnectionsPageMessage.Type, HostedBrowserClient> {
   return Subscription.make("HostedBrowserStream", [sessionId, streamPath], ([id, path]) =>
     Stream.unwrap(
@@ -286,7 +298,7 @@ function makeHostedStreamSubscription(
                     return ConnectionsPageMessage.StreamReady();
                   case "Failed":
                     return ConnectionsPageMessage.StreamFailed({
-                      message: failureMessage(event.message.reason),
+                      message: failureMessage(event.message.reason, providerLabel),
                     });
                   case "Expired":
                     return ConnectionsPageMessage.StreamExpired();
@@ -314,27 +326,39 @@ const ConnectionsPageBase = Html.component({
     $.set({
       status: "starting",
       viewportProfile: "desktop",
+      codeEntryOpen: false,
+      codeValue: "",
       starting: false,
       ready: false,
     }).run(AutoStartHostedLinking.make({})),
-  subscriptions: ({ model }) =>
+  subscriptions: ({ model, props }) =>
     model.sessionId !== undefined && model.streamPath !== undefined
-      ? [makeHostedStreamSubscription(model.sessionId, model.streamPath)]
+      ? [
+          makeHostedStreamSubscription(
+            model.sessionId,
+            model.streamPath,
+            providerDisplayName(props.provider),
+          ),
+        ]
       : [],
-  update: ($, message) =>
-    ConnectionsPageMessage.match(message, {
-      Start: () => {
+  update: ($, message) => {
+    const displayProvider = providerDisplayName($.props.provider);
+    return ConnectionsPageMessage.match(message, {
+      Start: ({ entry }) => {
         if ($.model.starting || $.model.sessionId !== undefined) {
           return $.model;
         }
+        const resolvedEntry = entry ?? $.model.selectedEntry;
         return $.evolve({
           starting: true,
           ready: false,
+          selectedEntry: resolvedEntry,
           failureMessage: undefined,
         }).run(
           StartHostedLinkingCommand.make({
             provider: $.props.provider,
             ...($.props.connectionId === undefined ? {} : { connectionId: $.props.connectionId }),
+            ...(resolvedEntry === undefined ? {} : { entry: resolvedEntry }),
           }).pipe(
             Command.match({
               onSuccess: (view) =>
@@ -346,8 +370,39 @@ const ConnectionsPageBase = Html.component({
                 }),
               onFailure: (error) =>
                 ConnectionsPageMessage.StartFailed({
-                  message: describeStartOrCancelError(error),
+                  message: describeStartOrCancelError(error, displayProvider),
                 }),
+            }),
+          ),
+        );
+      },
+      SwitchEntry: ({ entry }) => {
+        const activeSessionId = $.model.sessionId;
+        const next = $.evolve({
+          sessionId: undefined,
+          streamPath: undefined,
+          expiresAt: undefined,
+          frameUrl: undefined,
+          status: "starting",
+          selectedEntry: entry,
+          codeEntryOpen: false,
+          codeValue: "",
+          starting: false,
+          ready: false,
+          failureMessage: undefined,
+        });
+        if (activeSessionId === undefined) {
+          return next.run(
+            Command.make("RestartWithEntry", {}, () =>
+              Effect.succeed(ConnectionsPageMessage.Start({ entry })),
+            ).make({}),
+          );
+        }
+        return next.run(
+          CancelHostedLinkingCommand.make({ id: activeSessionId }).pipe(
+            Command.match({
+              onSuccess: () => ConnectionsPageMessage.Start({ entry }),
+              onFailure: () => ConnectionsPageMessage.Start({ entry }),
             }),
           ),
         );
@@ -367,7 +422,11 @@ const ConnectionsPageBase = Html.component({
           starting: false,
           failureMessage: errorMessage,
         }),
-      StreamStatus: ({ status }) => $.evolve({ status }),
+      StreamStatus: ({ status }) =>
+        $.evolve({
+          status,
+          ...(status === "two-factor" ? { codeEntryOpen: true } : {}),
+        }),
       StreamFrame: ({ url }) => $.evolve({ frameUrl: url }),
       StreamRefused: ({ message: errorMessage }) => $.evolve({ failureMessage: errorMessage }),
       StreamReady: () =>
@@ -412,7 +471,7 @@ const ConnectionsPageBase = Html.component({
           expiresAt: undefined,
           frameUrl: undefined,
           ready: false,
-          failureMessage: `This sign-in session expired. Start again to reconnect ${defaultProviderName()}.`,
+          failureMessage: `This sign-in session expired. Start again to reconnect ${displayProvider}.`,
         });
         return activeSessionId === undefined
           ? next.run(RefreshAfterLinkingCommand.make({}).pipe(Command.asNoop))
@@ -486,13 +545,27 @@ const ConnectionsPageBase = Html.component({
                   onSuccess: () => Component.noop,
                   onFailure: (error) =>
                     ConnectionsPageMessage.CancelFailed({
-                      message: describeStartOrCancelError(error),
+                      message: describeStartOrCancelError(error, displayProvider),
                     }),
                 }),
               ),
             );
       },
       CancelFailed: ({ message: errorMessage }) => $.evolve({ failureMessage: errorMessage }),
+      ToggleCodeEntry: () => $.evolve({ codeEntryOpen: !$.model.codeEntryOpen }),
+      CodeChanged: ({ value }) => $.evolve({ codeValue: value }),
+      SubmitCode: () => {
+        const text = $.model.codeValue.trim();
+        if (text === "" || $.model.sessionId === undefined) {
+          return $.model;
+        }
+        return $.evolve({ codeValue: "" }).run(
+          SendHostedInputCommand.make({
+            sessionId: $.model.sessionId,
+            input: { _tag: "Text", text },
+          }).pipe(Command.asNoop),
+        );
+      },
       BrowserInput: ({ input }) =>
         $.model.sessionId === undefined
           ? $.model
@@ -503,10 +576,14 @@ const ConnectionsPageBase = Html.component({
               }).pipe(Command.asNoop),
             ),
       BackToAccount: () => $.run(Router.push(AppRoute, AppRoute.Account()).pipe(Command.asNoop)),
-    }),
+    });
+  },
   view: (h, model) => {
-    const provider = defaultProviderName();
     const displayProvider = providerDisplayName(h.props.provider);
+    const providerConfig = hostedBrowserProvider(h.props.provider);
+    const alternateEntry = providerConfig?.alternateEntry;
+    const signInHelp = providerConfig?.signInHelp;
+    const refusedIdentifier = providerConfig?.refusedIdentifier;
     const feedback: ActionFeedbackState<typeof ConnectionsPageMessage.Type> | undefined =
       model.failureMessage === undefined
         ? undefined
@@ -521,23 +598,40 @@ const ConnectionsPageBase = Html.component({
       children: Stack(h, {
         gap: "md",
         children: [
-          Disclosure(h, {
-            summary: "Signing in with Google?",
-            children: Stack(h, {
-              gap: "xs",
-              children: [
-                Text(h, {
-                  type: "body-strong",
-                  children: `${provider} refuses Gmail addresses in this browser.`,
-                }),
-                Text(h, {
-                  type: "meta",
-                  tone: "muted",
-                  children: `Choose "Forgot username", then "Use recovery phone number" (or the account's recovery email) and follow the code. If ${provider} only resets the password, sign in with the phone number and that password.`,
-                }),
-              ],
+          signInHelp !== undefined &&
+            Disclosure(h, {
+              summary: signInHelp.summary,
+              children: Stack(h, {
+                gap: "xs",
+                children: [
+                  Text(h, {
+                    type: "body-strong",
+                    children: signInHelp.heading,
+                  }),
+                  Text(h, {
+                    type: "meta",
+                    tone: "muted",
+                    children: signInHelp.guidance,
+                  }),
+                ],
+              }),
             }),
-          }),
+          alternateEntry !== undefined &&
+            Inline(h, {
+              gap: "sm",
+              children:
+                model.selectedEntry === alternateEntry.id
+                  ? Button(h, {
+                      variant: "quiet",
+                      onPress: ConnectionsPageMessage.SwitchEntry({ entry: undefined }),
+                      children: `Use standard ${displayProvider} sign-in`,
+                    })
+                  : Button(h, {
+                      variant: "secondary",
+                      onPress: ConnectionsPageMessage.SwitchEntry({ entry: alternateEntry.id }),
+                      children: alternateEntry.label,
+                    }),
+            }),
           Stack(h, {
             gap: "sm",
             children: [
@@ -546,26 +640,32 @@ const ConnectionsPageBase = Html.component({
                     gap: "sm",
                     children: [
                       BrowserFrame(h, {
+                        providerLabel: displayProvider,
                         frameUrl: model.frameUrl,
                         notice:
-                          model.status === "identifier-refused"
+                          model.status === "identifier-refused" && refusedIdentifier !== undefined
                             ? Stack(h, {
                                 gap: "xs",
                                 children: [
                                   Text(h, {
                                     type: "body-strong",
-                                    children: `${provider} refuses Gmail addresses in this browser.`,
+                                    children: refusedIdentifier.heading,
                                   }),
                                   Text(h, {
                                     type: "meta",
                                     tone: "muted",
-                                    children: `Choose "Forgot username", then "Use recovery phone number" (or the recovery email on the account), and follow the code. If ${provider} only resets the password, sign in with the phone number and that password. "Sign in with Google" does not work in this browser.`,
+                                    children: refusedIdentifier.guidance,
                                   }),
                                 ],
                               })
                             : undefined,
-                        statusLabel: statusMessage(model.status),
+                        statusLabel: statusMessage(model.status, displayProvider),
                         viewport: viewportSize(model.viewportProfile),
+                        showCodeEntry: model.codeEntryOpen,
+                        codeValue: model.codeValue,
+                        onToggleCodeEntry: ConnectionsPageMessage.ToggleCodeEntry(),
+                        onCodeChange: (value) => ConnectionsPageMessage.CodeChanged({ value }),
+                        onCodeSubmit: ConnectionsPageMessage.SubmitCode(),
                         onBack: ConnectionsPageMessage.BrowserInput({
                           input: { _tag: "Back" },
                         }),
@@ -582,13 +682,13 @@ const ConnectionsPageBase = Html.component({
                           tone: "muted",
                           children: model.ready
                             ? "Connected. Opening your teams…"
-                            : statusMessage(model.status),
+                            : statusMessage(model.status, displayProvider),
                         }),
                       model.frameUrl !== undefined &&
                         Text(h, {
                           type: "meta",
                           tone: "muted",
-                          children: `Type on the page as usual. Lineupgrade sends your keystrokes to ${provider} through the private browser and does not store them.`,
+                          children: `Type on the page as usual. Lineupgrade sends your keystrokes to ${displayProvider} through the private browser and does not store them.`,
                         }),
                       Text(h, {
                         type: "meta",
@@ -616,10 +716,10 @@ const ConnectionsPageBase = Html.component({
                         gap: "sm",
                         children: Button(h, {
                           state: model.starting ? "working" : "idle",
-                          onPress: ConnectionsPageMessage.Start(),
+                          onPress: ConnectionsPageMessage.Start({}),
                           children:
                             model.failureMessage === undefined
-                              ? `Connect ${provider}`
+                              ? `Connect ${displayProvider}`
                               : "Try again",
                         }),
                       }),

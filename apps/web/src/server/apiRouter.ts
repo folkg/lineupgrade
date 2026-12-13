@@ -38,6 +38,7 @@ import {
   startHostedLinking,
   submitFeedback,
   verifyConnection,
+  warmHostedBrowser,
   type HostedLinkingCookieInstruction,
   type UseCaseCallInput,
 } from "#server/appUseCases.ts";
@@ -69,6 +70,7 @@ export type ApiRouterHandlers = {
   readonly disconnectConnection: typeof disconnectConnection;
   readonly startHostedLinking: typeof startHostedLinking;
   readonly cancelHostedLinking: typeof cancelHostedLinking;
+  readonly warmHostedBrowser: typeof warmHostedBrowser;
   readonly listTeams: typeof listTeams;
   readonly listTeamCards: typeof listTeamCards;
   readonly readTeamOverview: typeof readTeamOverview;
@@ -117,6 +119,7 @@ const defaultHandlers: ApiRouterHandlers = {
   disconnectConnection,
   startHostedLinking,
   cancelHostedLinking,
+  warmHostedBrowser,
   listTeams,
   listTeamCards,
   readTeamOverview,
@@ -185,6 +188,7 @@ export function makeApiRouterLayer(
     disconnectConnection: overrides?.disconnectConnection ?? defaultHandlers.disconnectConnection,
     startHostedLinking: overrides?.startHostedLinking ?? defaultHandlers.startHostedLinking,
     cancelHostedLinking: overrides?.cancelHostedLinking ?? defaultHandlers.cancelHostedLinking,
+    warmHostedBrowser: overrides?.warmHostedBrowser ?? defaultHandlers.warmHostedBrowser,
     listTeams: overrides?.listTeams ?? defaultHandlers.listTeams,
     listTeamCards: overrides?.listTeamCards ?? defaultHandlers.listTeamCards,
     readTeamOverview: overrides?.readTeamOverview ?? defaultHandlers.readTeamOverview,
@@ -301,6 +305,11 @@ export function makeApiRouterLayer(
         "POST",
         "/api/app/connections/hosted-linking/cancel",
         fromPostCookieUseCase(handlers.cancelHostedLinking),
+      );
+      yield* router.add(
+        "POST",
+        "/api/app/connections/hosted-linking/warm",
+        fromGetUseCase(handlers.warmHostedBrowser),
       );
       yield* router.add("GET", "/api/app/teams", fromGetUseCase(handlers.listTeams));
       yield* router.add("GET", "/api/app/teams/cards", fromGetUseCase(handlers.listTeamCards));

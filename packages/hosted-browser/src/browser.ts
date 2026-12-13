@@ -333,8 +333,8 @@ async function openBrowser(
           }
         },
         size: viewport,
-        quality: 55,
-        fps: 5,
+        quality: 60,
+        fps: 15,
       });
       target.streaming = true;
     } catch {

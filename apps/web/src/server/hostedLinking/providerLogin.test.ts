@@ -36,3 +36,26 @@ it("uses fixtureOriginOverride in test when set", () => {
   expect(config.loginUrl.href).toBe("http://host.docker.internal:41234/api/dev/provider-login");
   expect(config.fixtureOrigin).toBe("http://host.docker.internal:41234");
 });
+
+it("resolves a declared provider alternate entry in production", () => {
+  const config = providerLoginConfig({
+    environment: "production",
+    requestUrl: "https://app.example.test/api/connections/hosted/session",
+    providerKey: "yahoo",
+    entry: "recovery",
+  });
+
+  expect(config.loginUrl.href).toBe("https://login.yahoo.com/forgot");
+  expect(config.fixtureOrigin).toBeUndefined();
+});
+
+it("rejects an undeclared alternate entry in production", () => {
+  expect(() =>
+    providerLoginConfig({
+      environment: "production",
+      requestUrl: "https://app.example.test/api/connections/hosted/session",
+      providerKey: "yahoo",
+      entry: "evil",
+    }),
+  ).toThrow('No hosted browser login is configured for provider "yahoo"');
+});

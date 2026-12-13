@@ -76,6 +76,20 @@ export function createRemoteHostedBrowser(
       socket.send(descriptor);
       return streamHandle(socket, callbacks, () => live.delete(socket));
     },
+    warm: async () => {
+      try {
+        const token =
+          options.identityToken === undefined ? undefined : await options.identityToken(audience);
+        const response = await fetch(`${audience}/healthz`, {
+          method: "GET",
+          ...(token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } }),
+          signal: AbortSignal.timeout(5_000),
+        });
+        await response.body?.cancel().catch(() => undefined);
+      } catch {
+        return;
+      }
+    },
     closeAll: async () => {
       await Promise.all(EffectArray.map([...live], (socket) => closeSocket(socket)));
       live.clear();

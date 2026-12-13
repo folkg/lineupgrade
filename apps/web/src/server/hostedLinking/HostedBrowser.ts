@@ -47,5 +47,7 @@ export type HostedBrowserFactory = {
     callbacks: HostedBrowserCallbacks,
   ) => Promise<HostedBrowserHandle>;
 
+  readonly warm?: () => Promise<void>;
+
   readonly closeAll: () => Promise<void>;
 };

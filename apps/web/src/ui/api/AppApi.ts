@@ -156,6 +156,7 @@ export interface AppApiShape {
     UseCaseResult<CancelHostedLinkingView, HostedLinkingMutationError["type"]>,
     AppApiError
   >;
+  readonly warmHostedBrowser: () => Effect.Effect<void, AppApiError>;
   readonly listTeams: () => Effect.Effect<
     UseCaseResult<ReadonlyArray<TeamSummaryView>, TeamMutationError["type"]>,
     AppApiError
@@ -413,6 +414,11 @@ const makeHttpAppApi = (client: HttpClient.HttpClient): AppApiShape => ({
         HttpClientRequest.bodyJsonUnsafe(input),
       ),
     ),
+  warmHostedBrowser: () =>
+    executeUseCase<{ readonly warmed: true }, never>(
+      client,
+      HttpClientRequest.post("/api/app/connections/hosted-linking/warm"),
+    ).pipe(Effect.asVoid),
   listTeams: () => executeUseCase(client, HttpClientRequest.get("/api/app/teams")),
   listTeamCards: () => executeUseCase(client, HttpClientRequest.get("/api/app/teams/cards")),
   readTeamOverview: (team) =>
@@ -551,6 +557,7 @@ const makeDefaultTestAppApi = (): AppApiShape => ({
     Effect.succeed({ type: "error", error: { type: "hosted_linking.not_found" } }),
   cancelHostedLinking: () =>
     Effect.succeed({ type: "error", error: { type: "hosted_linking.not_found" } }),
+  warmHostedBrowser: () => Effect.void,
   listTeams: () => Effect.succeed({ type: "success", data: [] }),
   listTeamCards: () => Effect.succeed({ type: "success", data: [] }),
   readTeamOverview: () => Effect.succeed({ type: "success", data: { reason: "none" } }),

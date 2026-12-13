@@ -9,6 +9,7 @@ import {
   providerDisplayName,
 } from "#contracts/connections/providerLabels.ts";
 import { AppApi } from "#ui/api/AppApi.ts";
+import { WarmHostedBrowserCommand } from "#ui/pages/hostedBrowserWarmup.ts";
 import { ConnectionsQuery } from "#ui/queries/ConnectionQueries.ts";
 import { AppQueryError, unwrapUseCase } from "#ui/queries/schema.ts";
 import { ConnectionsTag, TeamsTag } from "#ui/queries/tags.ts";
@@ -21,6 +22,7 @@ import { EmptyState, LoadingState } from "#ui/shared-ui/CollectionState.ts";
 import { formatReaderTime } from "#ui/shared-ui/formatTime.ts";
 import { Heading } from "#ui/shared-ui/Heading.ts";
 import { Inline } from "#ui/shared-ui/Inline.ts";
+import { MountTrigger } from "#ui/shared-ui/MountTrigger.ts";
 import { RuleList, RuleListFooter, RuleListItem } from "#ui/shared-ui/RuleList.ts";
 import { SectionTitle } from "#ui/shared-ui/SectionTitle.ts";
 import { Stack } from "#ui/shared-ui/Stack.ts";
@@ -220,6 +222,7 @@ const ConnectionsSectionMessage = UiSchema.TaggedEnum({
   Reconnect: { provider: Schema.String, id: Schema.String },
   Refresh: {},
   GoToSignIn: {},
+  WarmHostedBrowser: {},
 });
 
 const ConnectionsSectionBase = Html.component({
@@ -316,6 +319,7 @@ const ConnectionsSectionBase = Html.component({
             Command.asNoop,
           ),
         ),
+      WarmHostedBrowser: () => $.run(WarmHostedBrowserCommand.make({}).pipe(Command.asNoop)),
     }),
   view: (h, model) => {
     const query = h.queries.connections;
@@ -342,11 +346,21 @@ const ConnectionsSectionBase = Html.component({
               : {}),
           };
 
+    const shouldWarmHostedBrowser =
+      !isLoading &&
+      !loadFailed &&
+      (connections.length === 0 ||
+        connections.some((connection) => connection.status === "reconnect-required"));
+
     return Stack(h, {
       as: "section",
       gap: "md",
       labelledBy: "connections-title",
       children: [
+        shouldWarmHostedBrowser &&
+          MountTrigger(h, {
+            onMount: ConnectionsSectionMessage.WarmHostedBrowser(),
+          }),
         SectionTitle(h, { id: "connections-title", children: "Connections" }),
         isLoading
           ? LoadingState(h, {
@@ -541,6 +555,7 @@ export const ConnectionsSection = ConnectionsSectionBase.pipe(
       VerifyConnectionCommand.layer,
       DisconnectConnectionCommand.layer,
       RefreshConnectionsCommand.layer,
+      WarmHostedBrowserCommand.layer,
     ),
   ),
 );

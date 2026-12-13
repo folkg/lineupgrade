@@ -10,6 +10,7 @@ import { dual } from "effect/Function";
 
 import {
   encodeHostedBrowserMessage,
+  hostedBrowserLoginUrl,
   isHostedBrowserViewportProfile,
   parseHostedBrowserInput,
 } from "#contracts/connections/hostedBrowserProtocol.ts";
@@ -58,15 +59,18 @@ export const prepareHostedLinkingStream: {
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return Promise.resolve(rejectUpgrade(426, "WebSocket upgrade is required."));
   }
-  const viewport = new URL(request.url).searchParams.get("viewport");
+  const url = new URL(request.url);
+  const viewport = url.searchParams.get("viewport");
   if (!isHostedBrowserViewportProfile(viewport)) {
     return Promise.resolve(rejectUpgrade(400, "A browser viewport profile is required."));
   }
+  const rawEntry = url.searchParams.get("entry");
+  const entry = rawEntry === null || rawEntry === "" ? undefined : rawEntry;
   const ticket = hostedLinkingTicket(request.headers.get("cookie"));
   if (ticket === undefined) {
     return Promise.resolve(rejectUpgrade(401, "Unauthorized"));
   }
-  return authorizeStream(request, sessionId, ticket, viewport);
+  return authorizeStream(request, sessionId, ticket, viewport, entry);
 });
 
 function authorizeStream(
@@ -74,6 +78,7 @@ function authorizeStream(
   sessionId: string,
   ticket: string,
   viewport: HostedBrowserViewportProfile,
+  entry: string | undefined,
 ): Promise<PreparedHostedLinkingStream> {
   return runBackend(
     request,
@@ -109,11 +114,15 @@ function authorizeStream(
     if (factory === undefined) {
       return rejectUpgrade(501, "Hosted browser linking is unavailable");
     }
+    if (entry !== undefined && hostedBrowserLoginUrl(linking.provider, entry) === undefined) {
+      return rejectUpgrade(400, "Unknown sign-in entry for this provider");
+    }
     const fixtureOriginOverride = Option.getOrUndefined(fixtureOrigin);
     const providerLogin = providerLoginConfig({
       environment,
       requestUrl: request.url,
       providerKey: linking.provider,
+      ...(entry === undefined ? {} : { entry }),
       ...(fixtureOriginOverride === undefined ? {} : { fixtureOriginOverride }),
     });
     const browserSession: HostedBrowserSession = {

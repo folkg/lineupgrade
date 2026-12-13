@@ -63,6 +63,7 @@ import type {
   HostedLinkingMutationError,
   StartHostedLinkingView,
 } from "#contracts/connections/connectionContract.ts";
+import { hostedBrowserLoginUrl } from "#contracts/connections/hostedBrowserProtocol.ts";
 import type {
   LineupRunData,
   LineupRunRequestResult,
@@ -420,6 +421,12 @@ export function startHostedLinking({ request, data }: UseCaseCallInput): Promise
         if (deploymentTarget.hostedBrowser === undefined) {
           return yield* HostedBrowserUnsupported.make({});
         }
+        if (
+          input.entry !== undefined &&
+          hostedBrowserLoginUrl(input.provider, input.entry) === undefined
+        ) {
+          return yield* HostedLinkingInputInvalid.make({});
+        }
         const started = yield* HostedLinking.use((service) =>
           service.start(userId, {
             provider: input.provider,
@@ -444,14 +451,36 @@ export function startHostedLinking({ request, data }: UseCaseCallInput): Promise
           path: streamPath,
           secure,
         };
+        const query = new URLSearchParams({ viewport: input.viewport });
+        if (input.entry !== undefined) {
+          query.set("entry", input.entry);
+        }
         return {
           session,
-          streamPath: `${streamPath}?viewport=${input.viewport}`,
+          streamPath: `${streamPath}?${query.toString()}`,
           viewport: input.viewport,
         } satisfies StartHostedLinkingView;
       }),
     mapHostedLinkingError,
   ).then((result) => ({ result, ...(cookie === undefined ? {} : { cookie }) }));
+}
+
+export function warmHostedBrowser(
+  request: Request,
+): Promise<
+  | UseCaseResult<{ readonly warmed: true }, HostedLinkingMutationError["type"]>
+  | AuthenticationFailureResult
+> {
+  return runUseCase(
+    request,
+    "hosted_linking.start",
+    () =>
+      Effect.sync(() => {
+        void deploymentTarget.hostedBrowser?.warm?.().catch(() => undefined);
+        return { warmed: true as const };
+      }),
+    mapHostedLinkingError,
+  );
 }
 
 export function cancelHostedLinking({ request, data }: UseCaseCallInput): Promise<{

@@ -37,6 +37,7 @@ import {
   saveTransactionTimingPreference,
   startHostedLinking,
   submitFeedback,
+  warmHostedBrowser,
 } from "#server/appUseCases.ts";
 import {
   AppApi,
@@ -91,6 +92,7 @@ export function makeSsrAppApiLayer(request: Request): Layer.Layer<AppApi> {
       callUseCase(() => startHostedLinking({ request, data }).then((res) => res.result)),
     cancelHostedLinking: (data) =>
       callUseCase(() => cancelHostedLinking({ request, data }).then((res) => res.result)),
+    warmHostedBrowser: () => callUseCase(() => warmHostedBrowser(request)).pipe(Effect.asVoid),
     listTeams: () => callUseCase(() => listTeams(request)),
     listTeamCards: () => callUseCase(() => listTeamCards(request)),
     readTeamOverview: (data) => callUseCase(() => readTeamOverview({ request, data })),
