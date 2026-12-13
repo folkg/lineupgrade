@@ -1047,6 +1047,7 @@ export const yahooProvider = Effect.gen(function* () {
       readonly providerLeagueKey: string;
       readonly period: ProviderScoringWeek;
       readonly providerTeamKey?: string | undefined;
+      readonly providerPlayerKeys?: ReadonlyArray<string> | undefined;
     },
   ) {
     yield* Effect.annotateCurrentSpan("provider.operation", "read_matchups");
@@ -1070,7 +1071,7 @@ export const yahooProvider = Effect.gen(function* () {
             teamKey: targetTeamKey,
             includeOtherMatchups: true,
           }).pipe(
-            Effect.timeout(Duration.seconds(3)),
+            Effect.timeout(Duration.millis(1500)),
             Effect.tapError((error) =>
               Effect.logWarning("Yahoo statcloud live projection read failed", {
                 leagueKey,
@@ -1079,10 +1080,55 @@ export const yahooProvider = Effect.gen(function* () {
             ),
             Effect.option,
           );
-    const enriched = Option.isSome(statcloud)
-      ? withLiveProjectedPoints(decodedMatchups, statcloud.value, week)
-      : decodedMatchups;
-    const matchups = providerMatchupsOf(enriched, input.period, Option.getOrUndefined(statcloud));
+    const statcloudValue = Option.getOrUndefined(statcloud);
+    let fallbackPlayerScores: ReadonlyArray<ProviderMatchupPlayerScore> | undefined;
+    const hasStatcloudPlayerScores =
+      targetTeamKey !== undefined && (statcloudValue?.playerScores[targetTeamKey]?.length ?? 0) > 0;
+    if (
+      !hasStatcloudPlayerScores &&
+      targetTeamKey !== undefined &&
+      input.providerPlayerKeys !== undefined &&
+      input.providerPlayerKeys.length > 0
+    ) {
+      const requestedKeys = input.providerPlayerKeys.slice(0, maximumSelectedPlayers);
+      const detailsRead = yield* readPlayerDetailsThroughSdk(sdk, "read_matchups", cookie, {
+        leagueKey,
+        playerKeys: requestedKeys,
+        stats: { type: "week", week },
+      }).pipe(Effect.timeout(Duration.seconds(3)), Effect.option);
+      if (Option.isSome(detailsRead)) {
+        const mapped = EffectArray.flatMap(
+          detailsRead.value,
+          (detail): ReadonlyArray<ProviderMatchupPlayerScore> =>
+            detail.points === undefined && detail.projectedPoints === undefined
+              ? []
+              : [
+                  {
+                    providerPlayerKey: detail.providerPlayerKey,
+                    rosterPosition: detail.primaryPosition ?? "BN",
+                    points: detail.points ?? null,
+                    projectedPoints: detail.projectedPoints ?? null,
+                    minutesRemaining: undefined,
+                  },
+                ],
+        );
+        if (mapped.length > 0) {
+          fallbackPlayerScores = mapped;
+        }
+      }
+    }
+    const enriched =
+      statcloudValue !== undefined
+        ? withLiveProjectedPoints(decodedMatchups, statcloudValue, week)
+        : decodedMatchups;
+    const matchups = providerMatchupsOf(
+      enriched,
+      input.period,
+      statcloudValue,
+      targetTeamKey !== undefined && fallbackPlayerScores !== undefined
+        ? { teamKey: targetTeamKey, scores: fallbackPlayerScores }
+        : undefined,
+    );
     yield* Effect.annotateCurrentSpan("provider.matchup_count", matchups.length);
     return matchups;
   });
@@ -2385,11 +2431,15 @@ function providerMatchupsOf(
   matchups: ReadonlyArray<YahooMatchup>,
   period: ProviderScoringWeek,
   statcloud?: YahooStatcloudMatchupScores,
+  fallbackPlayerScores?: {
+    readonly teamKey: string;
+    readonly scores: ReadonlyArray<ProviderMatchupPlayerScore>;
+  },
 ): ReadonlyArray<ProviderMatchup> {
   return EffectArray.map(matchups, (matchup) => ({
     period,
-    home: providerTeamScoreOf(matchup.home, statcloud),
-    away: providerTeamScoreOf(matchup.away, statcloud),
+    home: providerTeamScoreOf(matchup.home, statcloud, fallbackPlayerScores),
+    away: providerTeamScoreOf(matchup.away, statcloud, fallbackPlayerScores),
     status: matchup.status,
     isPlayoffs: matchup.isPlayoffs,
     isConsolation: matchup.isConsolation,
@@ -2407,12 +2457,15 @@ function providerMatchupsOf(
 function providerTeamScoreOf(
   team: YahooMatchup["home"],
   statcloud?: YahooStatcloudMatchupScores,
+  fallbackPlayerScores?: {
+    readonly teamKey: string;
+    readonly scores: ReadonlyArray<ProviderMatchupPlayerScore>;
+  },
 ): ProviderTeamScore {
   const rawPlayerScores = statcloud?.playerScores[team.teamKey];
   const playerScores =
-    rawPlayerScores === undefined || rawPlayerScores.length === 0
-      ? undefined
-      : EffectArray.map(rawPlayerScores, (entry): ProviderMatchupPlayerScore => ({
+    rawPlayerScores !== undefined && rawPlayerScores.length > 0
+      ? EffectArray.map(rawPlayerScores, (entry): ProviderMatchupPlayerScore => ({
           providerPlayerKey: entry.playerKey,
           rosterPosition: entry.rosterPosition,
           points: parseProjectedScore(entry.score) ?? null,
@@ -2421,7 +2474,10 @@ function providerTeamScoreOf(
             parseProjectedScore(entry.initialProjectedScore) ??
             null,
           minutesRemaining: entry.minutesRemaining,
-        }));
+        }))
+      : fallbackPlayerScores !== undefined && fallbackPlayerScores.teamKey === team.teamKey
+        ? fallbackPlayerScores.scores
+        : undefined;
   return {
     providerTeamKey: team.teamKey,
     name: team.name,

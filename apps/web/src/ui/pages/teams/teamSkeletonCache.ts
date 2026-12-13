@@ -10,6 +10,7 @@ const CachedTeamDetailCountsSchema = Schema.Struct({
   starterCount: Schema.optional(Schema.Number),
   benchCount: Schema.optional(Schema.Number),
   categoryCount: Schema.optional(Schema.Number),
+  hasProjectedPlayers: Schema.optional(Schema.Boolean),
 });
 
 const CachedTeamDetailCountsMapSchema = Schema.Record(Schema.String, CachedTeamDetailCountsSchema);
@@ -157,7 +158,8 @@ export function writeCachedTeamDetailCounts(teamId: string, counts: CachedTeamDe
   if (
     prev?.starterCount === counts.starterCount &&
     prev?.benchCount === counts.benchCount &&
-    prev?.categoryCount === counts.categoryCount
+    prev?.categoryCount === counts.categoryCount &&
+    prev?.hasProjectedPlayers === counts.hasProjectedPlayers
   ) {
     return;
   }

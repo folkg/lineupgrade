@@ -388,6 +388,7 @@ export type ProviderQueryPort = {
       readonly providerLeagueKey: string;
       readonly period: ProviderScoringWeek;
       readonly providerTeamKey?: string | undefined;
+      readonly providerPlayerKeys?: ReadonlyArray<string> | undefined;
     },
   ) => Effect.Effect<ReadonlyArray<ProviderMatchup>, ProviderReadFailure>;
 

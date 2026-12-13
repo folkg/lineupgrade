@@ -209,10 +209,16 @@ function renderRunActivity<M>(
   });
 }
 
-const pointsPlayerColumns = [
+const pointsPlayerColumnsWithProj = [
   { label: "Slot", width: "w-20" },
   { label: "Player" },
   { label: "Proj", align: "end" as const, width: "w-16" },
+  { label: "Pts", align: "end" as const, width: "w-16" },
+];
+
+const pointsPlayerColumnsWithoutProj = [
+  { label: "Slot", width: "w-20" },
+  { label: "Player" },
   { label: "Pts", align: "end" as const, width: "w-16" },
 ];
 
@@ -222,6 +228,8 @@ function renderPointsPlayersSkeleton<M>(
 ): View.Content<M> {
   const starterRows = counts?.starterCount ?? 9;
   const benchRows = counts?.benchCount ?? 6;
+  const showProjected = counts?.hasProjectedPlayers === true;
+  const columns = showProjected ? pointsPlayerColumnsWithProj : pointsPlayerColumnsWithoutProj;
   const skeletonRows = (count: number): ReadonlyArray<ReadonlyArray<View.Content<M>>> =>
     Array.from({ length: count }, () => [
       TextSkeleton(h, { type: "label", width: "w-8" }),
@@ -232,7 +240,7 @@ function renderPointsPlayersSkeleton<M>(
           TextSkeleton(h, { type: "meta", width: "w-20" }),
         ],
       }),
-      TextSkeleton(h, { type: "body", width: "w-full" }),
+      ...(showProjected ? [TextSkeleton(h, { type: "body", width: "w-full" })] : []),
       TextSkeleton(h, { type: "body", width: "w-full" }),
     ]);
 
@@ -241,7 +249,7 @@ function renderPointsPlayersSkeleton<M>(
     children: [
       Table(h, {
         label: "Loading starting lineup",
-        columns: pointsPlayerColumns,
+        columns,
         rows: skeletonRows(starterRows),
         footer: Inline(h, {
           gap: "sm",
@@ -260,7 +268,7 @@ function renderPointsPlayersSkeleton<M>(
             Text(h, { type: "label", tone: "muted", children: "Bench" }),
             Table(h, {
               label: "Loading bench",
-              columns: pointsPlayerColumns,
+              columns,
               rows: skeletonRows(benchRows),
             }),
           ],
@@ -300,6 +308,8 @@ function renderPointsPlayersSection<M>(
 ): View.Content<M> {
   const starters = players.filter((player) => !player.isBench);
   const bench = players.filter((player) => player.isBench);
+  const showProjected = players.some((player) => player.projectedPoints !== null);
+  const columns = showProjected ? pointsPlayerColumnsWithProj : pointsPlayerColumnsWithoutProj;
   const starterPointsTotal = sumPlayerNumbers(starters, (player) => player.points);
   const starterProjectedTotal = sumPlayerNumbers(starters, (player) => player.projectedPoints);
 
@@ -330,13 +340,17 @@ function renderPointsPlayersSection<M>(
         }),
       ],
     }),
-    Text(h, {
-      numeric: true,
-      nowrap: true,
-      type: "body",
-      tone: player.projectedPoints === null || muted ? "faint" : "muted",
-      children: scoreText(player.projectedPoints),
-    }),
+    ...(showProjected
+      ? [
+          Text(h, {
+            numeric: true,
+            nowrap: true,
+            type: "body",
+            tone: player.projectedPoints === null || muted ? "faint" : "muted",
+            children: scoreText(player.projectedPoints),
+          }),
+        ]
+      : []),
     Text(h, {
       numeric: true,
       nowrap: true,
@@ -359,7 +373,7 @@ function renderPointsPlayersSection<M>(
       starters.length > 0 &&
         Table(h, {
           label: "Starting lineup",
-          columns: pointsPlayerColumns,
+          columns,
           rows: starters.map((player) => playerRow(player, false)),
           footer: Inline(h, {
             gap: "sm",
@@ -372,7 +386,8 @@ function renderPointsPlayersSection<M>(
                 align: "baseline",
                 nowrap: true,
                 children: [
-                  starterProjectedTotal !== undefined &&
+                  showProjected &&
+                    starterProjectedTotal !== undefined &&
                     Text(h, {
                       numeric: true,
                       type: "meta",
@@ -396,7 +411,7 @@ function renderPointsPlayersSection<M>(
             Text(h, { type: "label", tone: "muted", children: "Bench" }),
             Table(h, {
               label: "Bench players",
-              columns: pointsPlayerColumns,
+              columns,
               rows: bench.map((player) => playerRow(player, true)),
             }),
           ],
@@ -958,6 +973,7 @@ const TeamDetailContentBase = Html.component({
           : {
               starterCount: players.filter((player) => !player.isBench).length,
               benchCount: players.filter((player) => player.isBench).length,
+              hasProjectedPlayers: players.some((player) => player.projectedPoints !== null),
             }),
         ...(categoryCount === undefined ? {} : { categoryCount }),
       });

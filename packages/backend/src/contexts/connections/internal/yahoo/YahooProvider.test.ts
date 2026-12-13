@@ -4612,6 +4612,39 @@ it.effect("reads a league scoreboard for the requested week", () => {
   }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
+it.effect("falls back to fantasy/v2 weekly player_points when statcloud fails", () => {
+  const internet = recordingInternet((request) => {
+    if (request.url.href.includes("/scoreboard;week=6")) {
+      return jsonResponse(yahooNflMatchups);
+    }
+    if (request.url.href.includes("api-statcloud.sports.yahoo.com")) {
+      return jsonResponse({ error: { description: "unauthorized" } }, 401);
+    }
+    return jsonResponse(yahooNflWeekPlayerDetails);
+  });
+  return Effect.gen(function* () {
+    const provider = yield* testProvider;
+
+    const matchups = yield* provider.readMatchups({
+      ...sessionInput,
+      providerLeagueKey: "466.l.4000",
+      providerTeamKey: "466.l.4000.t.1",
+      providerPlayerKeys: ["466.p.20001"],
+      period: { week: 6 },
+    });
+
+    assert.deepStrictEqual(matchups[0]?.home.playerScores, [
+      {
+        providerPlayerKey: "466.p.20001",
+        rosterPosition: "QB",
+        points: 24.48,
+        projectedPoints: null,
+        minutesRemaining: undefined,
+      },
+    ]);
+  }).pipe(Effect.provide(yahooLayer(internet)));
+});
+
 it.effect("reads head-to-head point standings with record and season points", () => {
   const internet = recordingInternet(() => jsonResponse(yahooNflStandings));
   return Effect.gen(function* () {
