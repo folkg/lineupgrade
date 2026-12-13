@@ -13,7 +13,6 @@ import type {
 import { AppApi } from "#ui/api/AppApi.ts";
 import {
   matchupFacts,
-  matchupLine,
   type MatchupLead,
   optimisticAutomation,
   type ScoreView,
@@ -311,9 +310,15 @@ export function TeamSeasonFacts<M>(
               Text(h, {
                 type: "meta",
                 tone: "muted",
-                reserve: "two-lines",
-                children: matchupLine(matchup),
+                children: matchup.opponent,
               }),
+              matchup.remaining !== undefined &&
+                Text(h, {
+                  numeric: true,
+                  type: "meta",
+                  tone: "muted",
+                  children: matchup.remaining,
+                }),
             ],
           }),
         }),

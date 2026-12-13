@@ -97,6 +97,7 @@ import type {
   YahooPlayerRank,
   YahooTransaction,
   YahooTransactionPick,
+  YahooStatcloudMatchups,
   YahooTransactionPlayer,
   YahooTransactionTeam,
 } from "./YahooSdk.ts";
@@ -114,6 +115,7 @@ import {
   readLeagueThroughSdk,
   readLeagueRostersThroughSdk,
   readMatchupsThroughSdk,
+  readStatcloudMatchupsThroughSdk,
   readPendingTradesThroughSdk,
   readPlayerDetailsRawThroughSdk,
   readPlayerDetailsThroughSdk,
@@ -271,16 +273,34 @@ export const yahooProvider = Effect.gen(function* () {
         if (league.currentWeek === undefined || league.seasonOver === true) {
           return Effect.succeed(Option.none<ReadonlyArray<YahooMatchup>>());
         }
-        return readMatchupsThroughSdk(
+        const format = cardScoringFormat(
+          league.scoringType ?? "",
+          league.settings.settings.statModifiers.length,
+        );
+        const matchupsEffect = readMatchupsThroughSdk(
           sdk,
           "read_team_cards",
           cookie,
           league.leagueKey,
           league.currentWeek,
-        ).pipe(
-          Effect.timeout(Duration.seconds(3)),
-          Effect.option,
-          Effect.map((read) => Option.map(read, (matchups) => matchups)),
+        ).pipe(Effect.timeout(Duration.seconds(3)), Effect.option);
+        const liveEffect =
+          format === "head_to_head_points"
+            ? readStatcloudMatchupsThroughSdk(
+                sdk,
+                "read_team_cards",
+                cookie,
+                league.leagueKey,
+              ).pipe(Effect.timeout(Duration.seconds(2)), Effect.option)
+            : Effect.succeed(Option.none<YahooStatcloudMatchups>());
+        return Effect.all([matchupsEffect, liveEffect], { concurrency: 2 }).pipe(
+          Effect.map(([read, statcloud]) =>
+            Option.map(read, (matchups) =>
+              Option.isSome(statcloud)
+                ? withLiveProjectedPoints(matchups, statcloud.value, league.currentWeek)
+                : matchups,
+            ),
+          ),
         );
       },
       { concurrency: 4 },
@@ -1021,13 +1041,23 @@ export const yahooProvider = Effect.gen(function* () {
     const cookie = yield* sessionCookie(input, "read_matchups");
     const leagueKey = yield* ValidLeagueKey(input.providerLeagueKey, "read_matchups");
     const week = yield* ValidWeek(input.period.week);
-    const matchups = yield* readMatchupsThroughSdk(
+    const decodedMatchups = yield* readMatchupsThroughSdk(
       sdk,
       "read_matchups",
       cookie,
       leagueKey,
       week,
-    ).pipe(Effect.map((decoded) => providerMatchupsOf(decoded, input.period)));
+    );
+    const statcloud = yield* readStatcloudMatchupsThroughSdk(
+      sdk,
+      "read_matchups",
+      cookie,
+      leagueKey,
+    ).pipe(Effect.timeout(Duration.seconds(2)), Effect.option);
+    const enriched = Option.isSome(statcloud)
+      ? withLiveProjectedPoints(decodedMatchups, statcloud.value, week)
+      : decodedMatchups;
+    const matchups = providerMatchupsOf(enriched, input.period);
     yield* Effect.annotateCurrentSpan("provider.matchup_count", matchups.length);
     return matchups;
   });
@@ -2219,10 +2249,65 @@ function teamCardMatchupOf(
     opponentPoints: opponent.points,
     projectedPoints: own.projectedPoints,
     opponentProjectedPoints: opponent.projectedPoints,
+    ...(own.remainingGames === undefined
+      ? {}
+      : {
+          completedGames: own.remainingGames.completed,
+          liveGames: own.remainingGames.live,
+        }),
     remainingGames: own.remainingGames?.remaining,
+    ...(opponent.remainingGames === undefined
+      ? {}
+      : {
+          opponentCompletedGames: opponent.remainingGames.completed,
+          opponentLiveGames: opponent.remainingGames.live,
+        }),
     opponentRemainingGames: opponent.remainingGames?.remaining,
     categories: rows,
   };
+}
+
+function parseProjectedScore(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+function withLiveProjectedPoints(
+  matchups: ReadonlyArray<YahooMatchup>,
+  statcloud: YahooStatcloudMatchups,
+  requestedWeek: number | undefined,
+): ReadonlyArray<YahooMatchup> {
+  const relevant =
+    requestedWeek === undefined
+      ? statcloud.matchups
+      : EffectArray.filter(statcloud.matchups, (entry) => entry.week === requestedWeek);
+  if (relevant.length === 0) {
+    return matchups;
+  }
+  const liveByTeam = new Map<string, number>();
+  for (const entry of relevant) {
+    for (const side of entry.teams) {
+      const live = parseProjectedScore(side.liveProjectedScore);
+      if (live !== undefined) {
+        liveByTeam.set(side.teamKey, live);
+      }
+    }
+  }
+  if (liveByTeam.size === 0) {
+    return matchups;
+  }
+  const overrideTeam = (team: YahooMatchup["home"]): YahooMatchup["home"] => {
+    const live = liveByTeam.get(team.teamKey);
+    return live === undefined ? team : { ...team, projectedPoints: live };
+  };
+  return EffectArray.map(matchups, (matchup) => ({
+    ...matchup,
+    home: overrideTeam(matchup.home),
+    away: overrideTeam(matchup.away),
+  }));
 }
 
 function providerMatchupsOf(

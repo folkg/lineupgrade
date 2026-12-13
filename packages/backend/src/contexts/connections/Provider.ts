@@ -67,7 +67,11 @@ export type ProviderTeamCardMatchup = {
   readonly opponentPoints: number | null;
   readonly projectedPoints: number | null;
   readonly opponentProjectedPoints: number | null;
+  readonly completedGames?: number | undefined;
+  readonly liveGames?: number | undefined;
   readonly remainingGames: number | undefined;
+  readonly opponentCompletedGames?: number | undefined;
+  readonly opponentLiveGames?: number | undefined;
   readonly opponentRemainingGames: number | undefined;
   readonly categories: ReadonlyArray<{
     readonly statId: number;

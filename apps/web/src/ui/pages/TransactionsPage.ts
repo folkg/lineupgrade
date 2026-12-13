@@ -29,6 +29,7 @@ import {
   earlierTeamLine,
   formatRunWindow,
   moveCount,
+  moveGroupSummaries,
   moveSummary,
   nextCalendarDay,
   openTransactionCount,
@@ -878,10 +879,16 @@ const TransactionsPageBase = Html.component({
       .flatMap((entry) => entry.cards)
       .filter(cardIsOpenToday).length;
 
+    const retainedMoveIds = new Set(
+      [...model.completedKeys, ...model.busyKeys].flatMap((key) => {
+        const snapshot = completedCardSnapshots.get(key);
+        return snapshot === undefined ? [] : cardMembers(snapshot.card).map((m) => m.move);
+      }),
+    );
     const endedPages = endedQuery._tag === "Success" ? endedQuery.value.pages : [];
     const endedMoves: ReadonlyArray<TransactionMoveView> = endedPages
       .flatMap((page) => page.moves)
-      .filter((move) => move.status !== "discarded");
+      .filter((move) => move.status !== "discarded" && !retainedMoveIds.has(move.move));
     const hasMoreEarlier =
       endedPages.length > 0 && endedPages[endedPages.length - 1]?.page.next !== undefined;
     const endedLoading = endedQuery._tag === "Initial";
@@ -954,7 +961,9 @@ const TransactionsPageBase = Html.component({
                       }),
                     ],
                   })
-                : days.length === 0 && model.completedKeys.length === 0
+                : days.length === 0 &&
+                    model.completedKeys.length === 0 &&
+                    model.busyKeys.length === 0
                   ? Stack(h, {
                       gap: "xl",
                       children: [
@@ -978,8 +987,10 @@ const TransactionsPageBase = Html.component({
                     })
                   : (() => {
                       const completedSet = new Set(model.completedKeys);
+                      const busySet = new Set(model.busyKeys);
+                      const frozenKeys = [...new Set([...model.completedKeys, ...model.busyKeys])];
                       const completedByDay = new Map<string, Array<CompletedCardSnapshot>>();
-                      for (const key of model.completedKeys) {
+                      for (const key of frozenKeys) {
                         const snapshot = completedCardSnapshots.get(key);
                         if (snapshot === undefined) {
                           continue;
@@ -999,17 +1010,21 @@ const TransactionsPageBase = Html.component({
                         const dKey = dayBucketKey(day);
                         seenDayKeys.add(dKey);
                         const teamCards = dayTeamCards(day, groups);
-                        const liveCards = teamCards.flatMap((entry) =>
+                        const rawLiveCards = teamCards.flatMap((entry) =>
                           entry.cards.filter((card) => cardMembers(card).length > 0),
                         );
-                        for (const card of liveCards) {
-                          liveCardSnapshots.set(card.key, {
-                            dayKey: dKey,
-                            day: day.day,
-                            today: day.today,
-                            card,
-                          });
-                        }
+                        const liveCards = rawLiveCards.map((card) => {
+                          if (!busySet.has(card.key) && !completedSet.has(card.key)) {
+                            liveCardSnapshots.set(card.key, {
+                              dayKey: dKey,
+                              day: day.day,
+                              today: day.today,
+                              card,
+                            });
+                            return card;
+                          }
+                          return completedCardSnapshots.get(card.key)?.card ?? card;
+                        });
                         stableCardOrder(dKey, liveCards);
                         const liveKeys = new Set(liveCards.map((card) => card.key));
                         const retained = (completedByDay.get(dKey) ?? [])
@@ -1179,17 +1194,15 @@ const TransactionsPageBase = Html.component({
                                               gap: "sm",
                                               children: [
                                                 RuleList(h, {
-                                                  children: members.map((move, index) =>
-                                                    RuleListItem(h, {
-                                                      dense: true,
-                                                      children: Text(h, {
-                                                        type: "body-strong",
-                                                        children:
-                                                          members.length > 1
-                                                            ? `${String(index + 1)}. ${moveSummary(move)}`
-                                                            : moveSummary(move),
+                                                  children: moveGroupSummaries(members).map(
+                                                    (summary) =>
+                                                      RuleListItem(h, {
+                                                        dense: true,
+                                                        children: Text(h, {
+                                                          type: "body-strong",
+                                                          children: summary,
+                                                        }),
                                                       }),
-                                                    }),
                                                   ),
                                                 }),
                                                 attentionDetails.length > 0 &&

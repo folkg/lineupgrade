@@ -227,4 +227,33 @@ describe("transactionHelpers stale validation state", () => {
       expect(earlierEntrySummaries(entry)).toEqual(["Add Owen Power and drop Bowen Byram"]);
     }
   });
+
+  it("renders a stash+add pair as a single sentence", () => {
+    const stashMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-stash",
+      group: "g-stash",
+      position: 0,
+      kind: "stash",
+      adds: [],
+      drops: [],
+      placement: { playerName: "Puka Nacua", fromSlot: "BN", toSlot: "IR", detail: "Stash to IR" },
+    };
+    const addMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-add",
+      group: "g-stash",
+      position: 1,
+      kind: "free_agent_add",
+      adds: [{ name: "Adonai Mitchell" }],
+      drops: [],
+    };
+    const entries = earlierEntries([stashMove, addMove]);
+    expect(entries).toHaveLength(1);
+    const entry = entries[0];
+    expect(entry).toBeDefined();
+    if (entry !== undefined) {
+      expect(earlierEntrySummaries(entry)).toEqual(["Add Adonai Mitchell and stash Puka Nacua"]);
+    }
+  });
 });

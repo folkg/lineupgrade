@@ -511,32 +511,60 @@ export function earlierEntries(
   return entries;
 }
 
-export function earlierEntrySummaries(entry: EarlierEntry): ReadonlyArray<string> {
-  if (entry.moves.length === 1) {
-    return [moveSummary(entry.lead)];
+function combinedPairSummary(
+  first: TransactionMoveView,
+  second: TransactionMoveView,
+): string | undefined {
+  if (first.status !== second.status) {
+    return undefined;
   }
-  if (entry.moves.length === 2) {
-    const [first, second] = entry.moves;
-    if (first !== undefined && second !== undefined && first.status === second.status) {
-      const dropMove =
-        first.kind === "drop" && first.drops.length > 0 && first.adds.length === 0
-          ? first
-          : second.kind === "drop" && second.drops.length > 0 && second.adds.length === 0
-            ? second
-            : undefined;
-      const addMove = dropMove === first ? second : dropMove === second ? first : undefined;
-      if (
-        dropMove !== undefined &&
-        addMove !== undefined &&
-        (addMove.kind === "free_agent_add" || addMove.kind === "waiver_claim") &&
-        addMove.adds.length > 0 &&
-        addMove.drops.length === 0
-      ) {
-        return [moveSummary({ ...addMove, drops: dropMove.drops })];
+  const addMove =
+    (first.kind === "free_agent_add" || first.kind === "waiver_claim") &&
+    first.adds.length > 0 &&
+    first.drops.length === 0
+      ? first
+      : (second.kind === "free_agent_add" || second.kind === "waiver_claim") &&
+          second.adds.length > 0 &&
+          second.drops.length === 0
+        ? second
+        : undefined;
+  const companion = addMove === first ? second : addMove === second ? first : undefined;
+  if (addMove === undefined || companion === undefined) {
+    return undefined;
+  }
+  if (companion.kind === "drop" && companion.drops.length > 0 && companion.adds.length === 0) {
+    return moveSummary({ ...addMove, drops: companion.drops });
+  }
+  if (companion.kind === "stash" && companion.drops.length === 0) {
+    const stashed = companion.placement?.playerName ?? companion.intent?.player?.name;
+    if (stashed !== undefined) {
+      return `${moveSummary(addMove)} and stash ${stashed}`;
+    }
+  }
+  return undefined;
+}
+
+export function moveGroupSummaries(
+  moves: ReadonlyArray<TransactionMoveView>,
+): ReadonlyArray<string> {
+  if (moves.length === 1) {
+    const only = moves[0];
+    return only === undefined ? [] : [moveSummary(only)];
+  }
+  if (moves.length === 2) {
+    const [first, second] = moves;
+    if (first !== undefined && second !== undefined) {
+      const combined = combinedPairSummary(first, second);
+      if (combined !== undefined) {
+        return [combined];
       }
     }
   }
-  return entry.moves.map((move, index) => `${String(index + 1)}. ${moveSummary(move)}`);
+  return moves.map((move, index) => `${String(index + 1)}. ${moveSummary(move)}`);
+}
+
+export function earlierEntrySummaries(entry: EarlierEntry): ReadonlyArray<string> {
+  return moveGroupSummaries(entry.moves);
 }
 
 export function earlierEntryOutcome(entry: EarlierEntry): ReturnType<typeof moveOutcome> {

@@ -214,7 +214,11 @@ export type TeamOverviewView = {
     readonly opponentPoints: number | null;
     readonly projectedPoints: number | null;
     readonly opponentProjectedPoints: number | null;
+    readonly completedGames?: number;
+    readonly liveGames?: number;
     readonly remainingGames?: number;
+    readonly opponentCompletedGames?: number;
+    readonly opponentLiveGames?: number;
     readonly opponentRemainingGames?: number;
     readonly statusLabel?: string;
     readonly categories: ReadonlyArray<{

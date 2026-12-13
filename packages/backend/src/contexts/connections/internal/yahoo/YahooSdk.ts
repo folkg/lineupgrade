@@ -175,6 +175,33 @@ export const readMatchupsThroughSdk: {
     runReadThroughSdk(context, operation, cookie, Yahoo.matchups.week({ leagueKey, week })),
 );
 
+export type YahooStatcloudMatchups = Yahoo.YahooStatcloudMatchups;
+
+export const readStatcloudMatchupsThroughSdk: {
+  (
+    operation: ProviderOperation,
+    cookie: string,
+    leagueKey: string,
+  ): (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+  ) => Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
+  (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+    operation: ProviderOperation,
+    cookie: string,
+    leagueKey: string,
+  ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
+} = dual(
+  4,
+  (
+    context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
+    operation: ProviderOperation,
+    cookie: string,
+    leagueKey: string,
+  ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure> =>
+    runReadThroughSdk(context, operation, cookie, Yahoo.statcloud.matchups({ leagueKey })),
+);
+
 export const readTransactionsThroughSdk: {
   (
     operation: ProviderOperation,

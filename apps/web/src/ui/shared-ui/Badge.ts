@@ -12,11 +12,14 @@ export function Badge<M, C extends View.Input<M, unknown>>(
   },
 ): View.Content<M, View.Requirements<C>> {
   const toneClass = options.tone === "accent" ? "text-action" : "text-ink-soft";
+  const settledClass =
+    "[[data-settled=true]_&]:border-rule [[data-settled=true]_&]:bg-canvas [[data-settled=true]_&]:text-ink-soft";
   const pill = h.span
     .class(
       "inline-flex items-center border-2 border-rule-strong bg-paper px-2 py-1 uppercase",
       typeClass.badge,
       toneClass,
+      settledClass,
       options.reserveLabel !== undefined && "col-start-1 row-start-1",
     )
     .children(options.children);
@@ -32,6 +35,7 @@ export function Badge<M, C extends View.Input<M, unknown>>(
           "col-start-1 row-start-1 invisible pointer-events-none inline-flex items-center border-2 border-rule-strong bg-paper px-2 py-1 uppercase",
           typeClass.badge,
           toneClass,
+          settledClass,
         )
         .children(options.reserveLabel),
       pill,

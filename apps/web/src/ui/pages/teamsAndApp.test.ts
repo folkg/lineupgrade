@@ -260,13 +260,22 @@ describe("Effect UI Teams, Runs, Transactions, and App (Change 12)", () => {
                 data: {
                   status: "ok",
                   nextCheckAt: "2026-11-27T13:00:00.000Z",
-                  moves: [{ ...sampleMove, status: "ran_immediately", decision: "now" }],
+                  moves: [
+                    { ...sampleMove, status: "ran_immediately", decision: "now" },
+                    {
+                      ...sampleMove,
+                      move: "move-0",
+                      drops: [{ name: "Earlier Player" }],
+                      status: "ran_immediately",
+                      decision: "now",
+                    },
+                  ],
                   days: [],
                   teamFacts: [],
-                  counts: { open: 0, today: 0, saved: 0, ended: 1 },
+                  counts: { open: 0, today: 0, saved: 0, ended: 2 },
                   teamCount: 1,
                   groups: [],
-                  page: { returned: 1, complete: true },
+                  page: { returned: 2, complete: true },
                 },
               }),
             confirmTransactionMoves: ({ moves }) =>

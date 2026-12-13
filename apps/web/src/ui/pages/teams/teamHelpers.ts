@@ -648,6 +648,52 @@ export function seasonFacts(data: SeasonFactsData): SeasonFactsView {
   return { place, record, period, pointsLine };
 }
 
+function formatSideGames(
+  completed: number | undefined,
+  live: number | undefined,
+  remaining: number | undefined,
+): string | undefined {
+  const parts: Array<string> = [];
+  if (completed !== undefined) {
+    parts.push(`${formatNumber(completed)} played`);
+  }
+  if (live !== undefined && live > 0) {
+    parts.push(`${formatNumber(live)} live`);
+  }
+  if (remaining !== undefined) {
+    parts.push(`${formatNumber(remaining)} left`);
+  }
+  return parts.length === 0 ? undefined : parts.join(", ");
+}
+
+function matchupGamesSummary(matchup: NonNullable<SeasonFactsData["matchup"]>): string | undefined {
+  if (matchup.completedGames !== undefined || matchup.opponentCompletedGames !== undefined) {
+    const own = formatSideGames(matchup.completedGames, matchup.liveGames, matchup.remainingGames);
+    const opp = formatSideGames(
+      matchup.opponentCompletedGames,
+      matchup.opponentLiveGames,
+      matchup.opponentRemainingGames,
+    );
+    if (own !== undefined && opp !== undefined) {
+      return `You: ${own} · Them: ${opp}`;
+    }
+    if (own !== undefined) {
+      return `Games: ${own}`;
+    }
+    if (opp !== undefined) {
+      return `Them: ${opp}`;
+    }
+    return undefined;
+  }
+  return matchup.remainingGames === undefined
+    ? undefined
+    : `${formatNumber(matchup.remainingGames)} games left${
+        matchup.opponentRemainingGames === undefined
+          ? ""
+          : ` · ${formatNumber(matchup.opponentRemainingGames)} for them`
+      }`;
+}
+
 export function matchupFacts(data: SeasonFactsData): MatchupFactsView | undefined {
   const matchup = data.matchup;
   if (matchup === undefined) {
@@ -674,19 +720,8 @@ export function matchupFacts(data: SeasonFactsData): MatchupFactsView | undefine
         ? undefined
         : { points: matchup.projectedPoints, opponentPoints: matchup.opponentProjectedPoints },
     opponent: `Week ${String(matchup.week)} vs ${matchup.opponent}`,
-    remaining:
-      matchup.remainingGames === undefined
-        ? undefined
-        : `${formatNumber(matchup.remainingGames)} games left${
-            matchup.opponentRemainingGames === undefined
-              ? ""
-              : ` · ${formatNumber(matchup.opponentRemainingGames)} for them`
-          }`,
+    remaining: matchupGamesSummary(matchup),
   };
-}
-
-export function matchupLine(facts: MatchupFactsView): string {
-  return facts.remaining === undefined ? facts.opponent : `${facts.opponent} · ${facts.remaining}`;
 }
 
 export function describeTeamQueryError(

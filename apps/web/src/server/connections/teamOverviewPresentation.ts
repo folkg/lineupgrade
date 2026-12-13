@@ -108,10 +108,18 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
             opponentProjectedPoints: matchup.opponentProjectedPoints,
             ...(matchup.remainingGames === undefined
               ? {}
-              : { remainingGames: matchup.remainingGames.remaining }),
+              : {
+                  completedGames: matchup.remainingGames.completed,
+                  liveGames: matchup.remainingGames.live,
+                  remainingGames: matchup.remainingGames.remaining,
+                }),
             ...(matchup.opponentRemainingGames === undefined
               ? {}
-              : { opponentRemainingGames: matchup.opponentRemainingGames.remaining }),
+              : {
+                  opponentCompletedGames: matchup.opponentRemainingGames.completed,
+                  opponentLiveGames: matchup.opponentRemainingGames.live,
+                  opponentRemainingGames: matchup.opponentRemainingGames.remaining,
+                }),
             ...(matchup.statusLabel === undefined ? {} : { statusLabel: matchup.statusLabel }),
             categories: (matchup.categories ?? []).map((row) => ({
               name: row.name,

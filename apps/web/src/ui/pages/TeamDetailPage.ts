@@ -19,7 +19,6 @@ import {
   formatNumber,
   groupRuns,
   matchupFacts,
-  matchupLine,
   optimisticAutomation,
   ordinal,
   pauseResumeLabel,
@@ -456,7 +455,14 @@ function renderSeasonOverview<M>(
                           ScorePair(h, { score: matchup.projected, type: "meta" }),
                         ],
                       }),
-                    Text(h, { type: "meta", tone: "muted", children: matchupLine(matchup) }),
+                    Text(h, { type: "meta", tone: "muted", children: matchup.opponent }),
+                    matchup.remaining !== undefined &&
+                      Text(h, {
+                        numeric: true,
+                        type: "meta",
+                        tone: "muted",
+                        children: matchup.remaining,
+                      }),
                   ],
                 }),
                 effectiveFormat === "head_to_head_categories" &&

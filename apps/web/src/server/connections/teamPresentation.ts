@@ -111,9 +111,21 @@ export const toTeamCardViews =
                         opponentPoints: card.matchup.opponentPoints,
                         projectedPoints: card.matchup.projectedPoints,
                         opponentProjectedPoints: card.matchup.opponentProjectedPoints,
+                        ...(card.matchup.completedGames === undefined
+                          ? {}
+                          : { completedGames: card.matchup.completedGames }),
+                        ...(card.matchup.liveGames === undefined
+                          ? {}
+                          : { liveGames: card.matchup.liveGames }),
                         ...(card.matchup.remainingGames === undefined
                           ? {}
                           : { remainingGames: card.matchup.remainingGames }),
+                        ...(card.matchup.opponentCompletedGames === undefined
+                          ? {}
+                          : { opponentCompletedGames: card.matchup.opponentCompletedGames }),
+                        ...(card.matchup.opponentLiveGames === undefined
+                          ? {}
+                          : { opponentLiveGames: card.matchup.opponentLiveGames }),
                         ...(card.matchup.opponentRemainingGames === undefined
                           ? {}
                           : { opponentRemainingGames: card.matchup.opponentRemainingGames }),
