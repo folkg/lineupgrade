@@ -2037,6 +2037,7 @@ const SummaryMatchup = Schema.Union([
     opponentPoints: Schema.NullOr(Schema.Finite),
     projectedPoints: Schema.NullOr(Schema.Finite),
     opponentProjectedPoints: Schema.NullOr(Schema.Finite),
+    winProbability: Schema.optional(Schema.NullOr(Schema.Finite)),
     remainingGames: Schema.optional(RemainingGames),
     opponentRemainingGames: Schema.optional(RemainingGames),
     categories: Schema.optional(Schema.Array(SummaryMatchupCategory)),

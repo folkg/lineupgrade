@@ -559,6 +559,7 @@ export type MatchupLead =
 export type MatchupFactsView = {
   readonly lead: MatchupLead | undefined;
   readonly projected: ScoreView | undefined;
+  readonly winChance: string | undefined;
   readonly opponent: string;
   readonly remaining: string | undefined;
 };
@@ -699,6 +700,17 @@ function matchupGamesSummary(matchup: NonNullable<SeasonFactsData["matchup"]>): 
       }`;
 }
 
+function formatWinChance(probability: number | null | undefined): string | undefined {
+  if (probability === null || probability === undefined || !Number.isFinite(probability)) {
+    return undefined;
+  }
+  const percent = probability <= 1 && probability >= 0 ? probability * 100 : probability;
+  if (percent < 0 || percent > 100) {
+    return undefined;
+  }
+  return `${String(Math.round(percent))}% win`;
+}
+
 export function matchupFacts(data: SeasonFactsData): MatchupFactsView | undefined {
   const matchup = data.matchup;
   if (matchup === undefined) {
@@ -724,6 +736,7 @@ export function matchupFacts(data: SeasonFactsData): MatchupFactsView | undefine
       !showsPoints || (matchup.projectedPoints === null && matchup.opponentProjectedPoints === null)
         ? undefined
         : { points: matchup.projectedPoints, opponentPoints: matchup.opponentProjectedPoints },
+    winChance: formatWinChance(matchup.winProbability),
     opponent: `Week ${String(matchup.week)} vs ${matchup.opponent}`,
     remaining: matchupGamesSummary(matchup),
   };

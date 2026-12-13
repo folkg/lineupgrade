@@ -175,40 +175,56 @@ export const readMatchupsThroughSdk: {
     runReadThroughSdk(context, operation, cookie, Yahoo.matchups.week({ leagueKey, week })),
 );
 
-export type YahooStatcloudMatchups = Yahoo.YahooStatcloudMatchups;
+export type YahooStatcloudMatchupScores = Yahoo.YahooStatcloudMatchupScores;
 
-export const readStatcloudMatchupsThroughSdk: {
+export const readStatcloudMatchupScoresThroughSdk: {
   (
     operation: ProviderOperation,
     cookie: string,
-    leagueKey: string,
-    rosterKey?: string,
+    input: {
+      readonly leagueKey: string;
+      readonly week: number;
+      readonly teamKey: string;
+      readonly includeOtherMatchups?: boolean;
+    },
   ): (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
-  ) => Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
+  ) => Effect.Effect<Yahoo.YahooStatcloudMatchupScores, ProviderReadFailure>;
   (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
     operation: ProviderOperation,
     cookie: string,
-    leagueKey: string,
-    rosterKey?: string,
-  ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
+    input: {
+      readonly leagueKey: string;
+      readonly week: number;
+      readonly teamKey: string;
+      readonly includeOtherMatchups?: boolean;
+    },
+  ): Effect.Effect<Yahoo.YahooStatcloudMatchupScores, ProviderReadFailure>;
 } = dual(
-  (args) => Context.isContext(args[0]),
+  4,
   (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
     operation: ProviderOperation,
     cookie: string,
-    leagueKey: string,
-    rosterKey?: string,
-  ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure> =>
+    input: {
+      readonly leagueKey: string;
+      readonly week: number;
+      readonly teamKey: string;
+      readonly includeOtherMatchups?: boolean;
+    },
+  ): Effect.Effect<Yahoo.YahooStatcloudMatchupScores, ProviderReadFailure> =>
     runReadThroughSdk(
       context,
       operation,
       cookie,
-      Yahoo.statcloud.matchups({
-        leagueKey,
-        ...(rosterKey === undefined ? {} : { rosterKey }),
+      Yahoo.statcloud.matchupScores({
+        leagueKey: input.leagueKey,
+        week: input.week,
+        teamKey: input.teamKey,
+        ...(input.includeOtherMatchups === undefined
+          ? {}
+          : { includeOtherMatchups: input.includeOtherMatchups }),
       }),
     ),
 );

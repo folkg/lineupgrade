@@ -97,7 +97,7 @@ import type {
   YahooPlayerRank,
   YahooTransaction,
   YahooTransactionPick,
-  YahooStatcloudMatchups,
+  YahooStatcloudMatchupScores,
   YahooTransactionPlayer,
   YahooTransactionTeam,
 } from "./YahooSdk.ts";
@@ -115,7 +115,7 @@ import {
   readLeagueThroughSdk,
   readLeagueRostersThroughSdk,
   readMatchupsThroughSdk,
-  readStatcloudMatchupsThroughSdk,
+  readStatcloudMatchupScoresThroughSdk,
   readPendingTradesThroughSdk,
   readPlayerDetailsRawThroughSdk,
   readPlayerDetailsThroughSdk,
@@ -284,15 +284,15 @@ export const yahooProvider = Effect.gen(function* () {
           league.leagueKey,
           league.currentWeek,
         ).pipe(Effect.timeout(Duration.seconds(3)), Effect.option);
+        const teamKey = league.teams[0]?.teamKey;
         const liveEffect =
-          format === "head_to_head_points"
-            ? readStatcloudMatchupsThroughSdk(
-                sdk,
-                "read_team_cards",
-                cookie,
-                league.leagueKey,
-                league.teams[0]?.teamKey,
-              ).pipe(
+          format === "head_to_head_points" && teamKey !== undefined
+            ? readStatcloudMatchupScoresThroughSdk(sdk, "read_team_cards", cookie, {
+                leagueKey: league.leagueKey,
+                week: league.currentWeek,
+                teamKey,
+                includeOtherMatchups: true,
+              }).pipe(
                 Effect.timeout(Duration.seconds(3)),
                 Effect.tapError((error) =>
                   Effect.logWarning("Yahoo statcloud live projection read failed", {
@@ -302,7 +302,7 @@ export const yahooProvider = Effect.gen(function* () {
                 ),
                 Effect.option,
               )
-            : Effect.succeed(Option.none<YahooStatcloudMatchups>());
+            : Effect.succeed(Option.none<YahooStatcloudMatchupScores>());
         return Effect.all([matchupsEffect, liveEffect], { concurrency: 2 }).pipe(
           Effect.map(([read, statcloud]) =>
             Option.map(read, (matchups) =>
@@ -1058,22 +1058,25 @@ export const yahooProvider = Effect.gen(function* () {
       leagueKey,
       week,
     );
-    const statcloud = yield* readStatcloudMatchupsThroughSdk(
-      sdk,
-      "read_matchups",
-      cookie,
-      leagueKey,
-      decodedMatchups[0]?.home.teamKey,
-    ).pipe(
-      Effect.timeout(Duration.seconds(3)),
-      Effect.tapError((error) =>
-        Effect.logWarning("Yahoo statcloud live projection read failed", {
-          leagueKey,
-          error: String(error),
-        }),
-      ),
-      Effect.option,
-    );
+    const firstTeamKey = decodedMatchups[0]?.home.teamKey;
+    const statcloud =
+      firstTeamKey === undefined
+        ? Option.none<YahooStatcloudMatchupScores>()
+        : yield* readStatcloudMatchupScoresThroughSdk(sdk, "read_matchups", cookie, {
+            leagueKey,
+            week,
+            teamKey: firstTeamKey,
+            includeOtherMatchups: true,
+          }).pipe(
+            Effect.timeout(Duration.seconds(3)),
+            Effect.tapError((error) =>
+              Effect.logWarning("Yahoo statcloud live projection read failed", {
+                leagueKey,
+                error: String(error),
+              }),
+            ),
+            Effect.option,
+          );
     const enriched = Option.isSome(statcloud)
       ? withLiveProjectedPoints(decodedMatchups, statcloud.value, week)
       : decodedMatchups;
@@ -2269,6 +2272,7 @@ function teamCardMatchupOf(
     opponentPoints: opponent.points,
     projectedPoints: own.projectedPoints,
     opponentProjectedPoints: opponent.projectedPoints,
+    ...(own.winProbability === null ? {} : { winProbability: own.winProbability }),
     ...(own.remainingGames === undefined
       ? {}
       : {
@@ -2295,33 +2299,78 @@ function parseProjectedScore(value: string | undefined): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function parseWinProbability(value: string | undefined): number | undefined {
+  const parsed = parseProjectedScore(value);
+  if (parsed === undefined || parsed < 0) {
+    return undefined;
+  }
+  if (parsed <= 1) {
+    return parsed;
+  }
+  if (parsed <= 100) {
+    return parsed / 100;
+  }
+  return undefined;
+}
+
+const nonStarterRosterPositions = new Set(["BN", "IR", "IR+", "IL", "IL+", "NA"]);
+
 function withLiveProjectedPoints(
   matchups: ReadonlyArray<YahooMatchup>,
-  statcloud: YahooStatcloudMatchups,
+  statcloud: YahooStatcloudMatchupScores,
   requestedWeek: number | undefined,
 ): ReadonlyArray<YahooMatchup> {
   const relevant =
     requestedWeek === undefined
       ? statcloud.matchups
       : EffectArray.filter(statcloud.matchups, (entry) => entry.week === requestedWeek);
-  if (relevant.length === 0) {
-    return matchups;
-  }
   const liveByTeam = new Map<string, number>();
+  const winProbByTeam = new Map<string, number>();
   for (const entry of relevant) {
     for (const side of entry.teams) {
       const live = parseProjectedScore(side.liveProjectedScore);
       if (live !== undefined) {
         liveByTeam.set(side.teamKey, live);
       }
+      const prob = parseWinProbability(side.currentWinPct ?? side.winProbability);
+      if (prob !== undefined) {
+        winProbByTeam.set(side.teamKey, prob);
+      }
     }
   }
   if (liveByTeam.size === 0) {
+    for (const [teamKey, scores] of Object.entries(statcloud.playerScores)) {
+      let total = 0;
+      let count = 0;
+      for (const player of scores) {
+        if (nonStarterRosterPositions.has(player.rosterPosition)) {
+          continue;
+        }
+        const live = parseProjectedScore(player.liveProjectedScore);
+        if (live !== undefined) {
+          total += live;
+          count += 1;
+        }
+      }
+      if (count > 0) {
+        liveByTeam.set(teamKey, Math.round(total * 100) / 100);
+      }
+    }
+  }
+  if (liveByTeam.size === 0 && winProbByTeam.size === 0) {
     return matchups;
   }
   const overrideTeam = (team: YahooMatchup["home"]): YahooMatchup["home"] => {
     const live = liveByTeam.get(team.teamKey);
-    return live === undefined ? team : { ...team, projectedPoints: live };
+    const prob = winProbByTeam.get(team.teamKey);
+    if (live === undefined && prob === undefined) {
+      return team;
+    }
+    return {
+      ...team,
+      ...(live === undefined ? {} : { projectedPoints: live }),
+      ...(prob === undefined ? {} : { winProbability: prob }),
+    };
   };
   return EffectArray.map(matchups, (matchup) => ({
     ...matchup,

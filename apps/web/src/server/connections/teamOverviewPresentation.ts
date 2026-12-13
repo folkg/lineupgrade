@@ -106,6 +106,9 @@ export function toTeamOverviewView(summary: TeamSummaryResult): TeamOverviewView
             opponentPoints: matchup.opponentPoints,
             projectedPoints: matchup.projectedPoints,
             opponentProjectedPoints: matchup.opponentProjectedPoints,
+            ...(matchup.winProbability === undefined || matchup.winProbability === null
+              ? {}
+              : { winProbability: matchup.winProbability }),
             ...(matchup.remainingGames === undefined
               ? {}
               : {

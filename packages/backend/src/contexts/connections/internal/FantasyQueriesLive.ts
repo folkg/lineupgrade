@@ -3763,6 +3763,7 @@ export const FantasyQueriesLive = Layer.effect(
           opponentPoints: opponent.points,
           projectedPoints: own.projectedPoints,
           opponentProjectedPoints: opponent.projectedPoints,
+          ...(own.winProbability === null ? {} : { winProbability: own.winProbability }),
           ...(own.remainingGames === undefined ? {} : { remainingGames: own.remainingGames }),
           ...(opponent.remainingGames === undefined
             ? {}

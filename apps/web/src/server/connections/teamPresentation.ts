@@ -111,6 +111,10 @@ export const toTeamCardViews =
                         opponentPoints: card.matchup.opponentPoints,
                         projectedPoints: card.matchup.projectedPoints,
                         opponentProjectedPoints: card.matchup.opponentProjectedPoints,
+                        ...(card.matchup.winProbability === undefined ||
+                        card.matchup.winProbability === null
+                          ? {}
+                          : { winProbability: card.matchup.winProbability }),
                         ...(card.matchup.completedGames === undefined
                           ? {}
                           : { completedGames: card.matchup.completedGames }),

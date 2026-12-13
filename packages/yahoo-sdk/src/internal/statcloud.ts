@@ -98,21 +98,27 @@ export function decodeMatchupScores(
     return {
       matchups: EffectArray.map(decoded.matchups, matchupOf),
       playerScores: Object.fromEntries(
-        EffectArray.map(Object.entries(decoded.player_scores), ([teamKey, scores]) => [
+        EffectArray.map(Object.entries(decoded.player_scores ?? {}), ([teamKey, scores]) => [
           teamKey,
           EffectArray.map(scores, (score) => ({
             playerKey: score.player_key,
             teamKey: score.team_key,
             rosterPosition: score.roster_position,
-            score: score.score,
-            initialProjectedScore: score.initial_projected_score,
-            liveProjectedScore: score.live_projected_score,
-            minutesRemaining: score.minutes_remaining,
+            score: score.score === undefined || score.score === null ? "" : String(score.score),
+            initialProjectedScore:
+              score.initial_projected_score === undefined || score.initial_projected_score === null
+                ? ""
+                : String(score.initial_projected_score),
+            liveProjectedScore:
+              score.live_projected_score === undefined || score.live_projected_score === null
+                ? ""
+                : String(score.live_projected_score),
+            minutesRemaining: score.minutes_remaining ?? 0,
           })),
         ]),
       ),
       teams: Object.fromEntries(
-        EffectArray.map(Object.entries(decoded.teams), ([key, team]) => [
+        EffectArray.map(Object.entries(decoded.teams ?? {}), ([key, team]) => [
           key,
           statcloudTeamOf(team),
         ]),
@@ -442,14 +448,16 @@ const PlayerScorePayload = Schema.Struct({
   player_key: Schema.String,
   team_key: Schema.String,
   roster_position: Schema.String,
-  score: Schema.String,
-  initial_projected_score: Schema.String,
-  live_projected_score: Schema.String,
-  minutes_remaining: IntFromStringOrNumber,
+  score: NullableStringOrNumber,
+  initial_projected_score: NullableStringOrNumber,
+  live_projected_score: NullableStringOrNumber,
+  minutes_remaining: NullableInt,
 });
 
 const MatchupScoresPayload = Schema.Struct({
   matchups: Schema.Array(MatchupPayload),
-  player_scores: Schema.Record(Schema.String, Schema.Array(PlayerScorePayload)),
-  teams: Schema.Record(Schema.String, StatcloudTeamPayload),
+  player_scores: Schema.optional(
+    Schema.NullOr(Schema.Record(Schema.String, Schema.Array(PlayerScorePayload))),
+  ),
+  teams: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, StatcloudTeamPayload))),
 });

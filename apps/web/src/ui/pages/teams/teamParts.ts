@@ -212,8 +212,8 @@ function CardSeasonFactsSkeleton<M>(
             children: [
               TextSkeleton(h, { type: "label", width: "w-28" }),
               TextSkeleton(h, { type: "body-strong", width: "w-24" }),
-              projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
               TextSkeleton(h, { type: "meta", width: "w-44" }),
+              projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
               remainingGames && TextSkeleton(h, { type: "meta", width: "w-40" }),
             ],
           }),
@@ -299,6 +299,11 @@ export function TeamSeasonFacts<M>(
             children: [
               Text(h, { type: "label", tone: "muted", children: "Current matchup" }),
               matchup.lead !== undefined && MatchupLeadLine(h, { lead: matchup.lead }),
+              Text(h, {
+                type: "meta",
+                tone: "muted",
+                children: matchup.opponent,
+              }),
               matchup.projected !== undefined &&
                 Text(h, {
                   numeric: true,
@@ -307,19 +312,27 @@ export function TeamSeasonFacts<M>(
                   children: [
                     "Projected ",
                     ScorePair(h, { score: matchup.projected, type: "meta" }),
+                    matchup.winChance !== undefined && ` · ${matchup.winChance}`,
                   ],
                 }),
-              Text(h, {
-                type: "meta",
-                tone: "muted",
-                children: matchup.opponent,
-              }),
               matchup.remaining !== undefined &&
                 Text(h, {
                   numeric: true,
                   type: "meta",
                   tone: "muted",
-                  children: matchup.remaining,
+                  children:
+                    matchup.projected === undefined && matchup.winChance !== undefined
+                      ? `${matchup.remaining} · ${matchup.winChance}`
+                      : matchup.remaining,
+                }),
+              matchup.projected === undefined &&
+                matchup.remaining === undefined &&
+                matchup.winChance !== undefined &&
+                Text(h, {
+                  numeric: true,
+                  type: "meta",
+                  tone: "muted",
+                  children: matchup.winChance,
                 }),
             ],
           }),

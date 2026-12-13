@@ -214,6 +214,7 @@ export type TeamOverviewView = {
     readonly opponentPoints: number | null;
     readonly projectedPoints: number | null;
     readonly opponentProjectedPoints: number | null;
+    readonly winProbability?: number | null;
     readonly completedGames?: number;
     readonly liveGames?: number;
     readonly remainingGames?: number;
