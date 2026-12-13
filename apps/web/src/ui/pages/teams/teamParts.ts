@@ -190,6 +190,7 @@ function CardSeasonFactsSkeleton<M>(
   const matchup =
     format === "head_to_head_categories" || format === "head_to_head_points" || format === "points";
   const projected = format === "head_to_head_points" || format === "points";
+  const remainingGames = format === "head_to_head_categories";
 
   return Stack(h, {
     gap: "sm",
@@ -212,7 +213,8 @@ function CardSeasonFactsSkeleton<M>(
               TextSkeleton(h, { type: "label", width: "w-28" }),
               TextSkeleton(h, { type: "body-strong", width: "w-24" }),
               projected && TextSkeleton(h, { type: "meta", width: "w-36" }),
-              TextSkeleton(h, { type: "meta", width: "w-48", reserve: "two-lines" }),
+              TextSkeleton(h, { type: "meta", width: "w-44" }),
+              remainingGames && TextSkeleton(h, { type: "meta", width: "w-40" }),
             ],
           }),
         }),

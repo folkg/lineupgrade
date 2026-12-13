@@ -18,26 +18,15 @@ export function TextSkeleton<M>(
   options: {
     readonly type: SkeletonTextType;
     readonly width?: string | undefined;
-    readonly reserve?: "two-lines" | undefined;
   },
 ): View.Content<M> {
   return h.span
     .attr("aria-hidden", "true")
-    .class(
-      cx(
-        "relative block max-w-full",
-        typeClass[options.type],
-        options.width ?? "w-24",
-        options.reserve === "two-lines" && "min-h-[2lh]",
-      ),
-    )
+    .class(cx("relative block max-w-full", typeClass[options.type], options.width ?? "w-24"))
     .children(
       h.span.class("invisible whitespace-nowrap").children("Aa"),
       h.span.class(
-        cx(
-          "absolute inset-x-0 h-[0.62em] animate-pulse bg-rule motion-reduce:animate-none",
-          options.reserve === "two-lines" ? "top-[0.19em]" : "top-1/2 -translate-y-1/2",
-        ),
+        "absolute inset-x-0 top-1/2 h-[0.62em] -translate-y-1/2 animate-pulse bg-rule motion-reduce:animate-none",
       ),
     );
 }

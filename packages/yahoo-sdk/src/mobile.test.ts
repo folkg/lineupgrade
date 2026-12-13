@@ -563,3 +563,52 @@ it.effect("keeps the provider's draft-pick trade refusal wording", () => {
     assert.strictEqual(error.message, refusal);
   }).pipe(Effect.provide(testLayer(recording.client)));
 });
+
+it.effect("reads statcloud matchups with roster_key and tolerates numeric and null fields", () => {
+  const recording = recordingClient(() =>
+    jsonResponse({
+      matchups: [
+        {
+          week: 14,
+          status: "midevent",
+          teams: [
+            {
+              team_key: teamKey,
+              score: 6.54,
+              initial_projected_score: 108.59,
+              live_projected_score: 114.23,
+              win_probability: 0.48,
+              current_win_pct: null,
+              players_game_state: null,
+            },
+            {
+              team_key: otherTeamKey,
+              score: "11.00",
+              initial_projected_score: "117.60",
+              live_projected_score: "112.10",
+            },
+          ],
+        },
+      ],
+      teams: {
+        [teamKey]: {
+          team_key: teamKey,
+          team_name: "$G-Money$",
+          managers: null,
+          waiver_info: { priority: 4, faab_balance: null },
+          activity: { number_of_moves: 12, number_of_trades: null },
+        },
+      },
+    }),
+  );
+
+  return Effect.gen(function* () {
+    const result = yield* Yahoo.statcloud.matchups({ leagueKey, rosterKey: teamKey });
+    assert.strictEqual(
+      recording.calls[0]?.url,
+      `https://api-statcloud.sports.yahoo.com/mobile/fantasy/matchups_by_league_key-2?league_key=${leagueKey}&roster_key=${teamKey}`,
+    );
+    assert.strictEqual(result.matchups[0]?.teams[0]?.liveProjectedScore, "114.23");
+    assert.strictEqual(result.matchups[0]?.teams[1]?.liveProjectedScore, "112.10");
+  }).pipe(Effect.provide(testLayer(recording.client)));
+});

@@ -41,6 +41,7 @@ export const dashboard: API.OperationMethod<
     host: "statcloud",
     method: "GET",
     path: "/mobile/fantasy/dashboard",
+    format: "none",
     query: {
       ...(input.gameCode === undefined ? {} : { game_code: input.gameCode }),
       ...(input.includeBestBallLeagues === undefined
@@ -71,6 +72,7 @@ export const league: API.OperationMethod<
     host: "statcloud",
     method: "GET",
     path: "/mobile/fantasy/league_and_teams",
+    format: "none",
     query: { league_key: input.leagueKey },
   }),
   decode: (payload) => decodeLeagueAndTeams(payload),
@@ -97,6 +99,7 @@ export const matchups: API.OperationMethod<
     host: "statcloud",
     method: "GET",
     path: "/mobile/fantasy/matchups_by_league_key-2",
+    format: "none",
     query: {
       league_key: input.leagueKey,
       ...(input.rosterKey === undefined ? {} : { roster_key: input.rosterKey }),
@@ -125,6 +128,7 @@ export const playoffs: API.OperationMethod<
     host: "statcloud",
     method: "GET",
     path: "/mobile/fantasy/playoffs_by_league_key",
+    format: "none",
     query: { league_key: input.leagueKey },
   }),
   decode: (payload) => decodePlayoffs(payload),
@@ -154,6 +158,7 @@ export const matchupScores: API.OperationMethod<
     host: "statcloud",
     method: "GET",
     path: `/mobile/fantasy/matchup_player_scores-${input.sportSuffix ?? "6"}`,
+    format: "none",
     query: {
       league_key: input.leagueKey,
       matchup_week: String(input.week),

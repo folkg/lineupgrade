@@ -291,7 +291,17 @@ export const yahooProvider = Effect.gen(function* () {
                 "read_team_cards",
                 cookie,
                 league.leagueKey,
-              ).pipe(Effect.timeout(Duration.seconds(2)), Effect.option)
+                league.teams[0]?.teamKey,
+              ).pipe(
+                Effect.timeout(Duration.seconds(3)),
+                Effect.tapError((error) =>
+                  Effect.logWarning("Yahoo statcloud live projection read failed", {
+                    leagueKey: league.leagueKey,
+                    error: String(error),
+                  }),
+                ),
+                Effect.option,
+              )
             : Effect.succeed(Option.none<YahooStatcloudMatchups>());
         return Effect.all([matchupsEffect, liveEffect], { concurrency: 2 }).pipe(
           Effect.map(([read, statcloud]) =>
@@ -1053,7 +1063,17 @@ export const yahooProvider = Effect.gen(function* () {
       "read_matchups",
       cookie,
       leagueKey,
-    ).pipe(Effect.timeout(Duration.seconds(2)), Effect.option);
+      decodedMatchups[0]?.home.teamKey,
+    ).pipe(
+      Effect.timeout(Duration.seconds(3)),
+      Effect.tapError((error) =>
+        Effect.logWarning("Yahoo statcloud live projection read failed", {
+          leagueKey,
+          error: String(error),
+        }),
+      ),
+      Effect.option,
+    );
     const enriched = Option.isSome(statcloud)
       ? withLiveProjectedPoints(decodedMatchups, statcloud.value, week)
       : decodedMatchups;

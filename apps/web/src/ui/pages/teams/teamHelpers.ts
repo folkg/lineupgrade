@@ -653,6 +653,11 @@ function formatSideGames(
   live: number | undefined,
   remaining: number | undefined,
 ): string | undefined {
+  if (completed !== undefined && remaining !== undefined) {
+    const total = completed + (live ?? 0) + remaining;
+    const base = `${formatNumber(completed)}/${formatNumber(total)}`;
+    return live !== undefined && live > 0 ? `${base} (${formatNumber(live)} live)` : base;
+  }
   const parts: Array<string> = [];
   if (completed !== undefined) {
     parts.push(`${formatNumber(completed)} played`);
@@ -675,13 +680,13 @@ function matchupGamesSummary(matchup: NonNullable<SeasonFactsData["matchup"]>): 
       matchup.opponentRemainingGames,
     );
     if (own !== undefined && opp !== undefined) {
-      return `You: ${own} · Them: ${opp}`;
+      return `Games ${own} vs ${opp}`;
     }
     if (own !== undefined) {
-      return `Games: ${own}`;
+      return `Games ${own}`;
     }
     if (opp !== undefined) {
-      return `Them: ${opp}`;
+      return `Them ${opp}`;
     }
     return undefined;
   }

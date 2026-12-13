@@ -256,4 +256,40 @@ describe("transactionHelpers stale validation state", () => {
       expect(earlierEntrySummaries(entry)).toEqual(["Add Adonai Mitchell and stash Puka Nacua"]);
     }
   });
+
+  it("renders a drop+activate pair as a single sentence", () => {
+    const dropMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-drop",
+      group: "g-activate",
+      position: 0,
+      kind: "drop",
+      adds: [],
+      drops: [{ name: "Travis Konecny" }],
+    };
+    const activateMove: TransactionMoveView = {
+      ...makeMove({ status: "ran_immediately", decision: "now" }),
+      move: "m-activate",
+      group: "g-activate",
+      position: 1,
+      kind: "activate",
+      adds: [],
+      drops: [],
+      placement: {
+        playerName: "Elias Pettersson",
+        fromSlot: "IR",
+        toSlot: "BN",
+        detail: "Activate from IR",
+      },
+    };
+    const entries = earlierEntries([dropMove, activateMove]);
+    expect(entries).toHaveLength(1);
+    const entry = entries[0];
+    expect(entry).toBeDefined();
+    if (entry !== undefined) {
+      expect(earlierEntrySummaries(entry)).toEqual([
+        "Activate Elias Pettersson and drop Travis Konecny",
+      ]);
+    }
+  });
 });

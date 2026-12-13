@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect";
 import { Array as EffectArray } from "effect";
 import { Order as EffectOrder } from "effect";
 
-import { IntFromStringOrNumber, decodePayload } from "#yahoo/decode.ts";
+import { Flag, IntFromStringOrNumber, decodePayload } from "#yahoo/decode.ts";
 import { YahooParseError } from "#yahoo/errors.ts";
 function sortWithComparator<A>(
   self: ReadonlyArray<A>,
@@ -155,13 +155,13 @@ function statcloudTeamOf(team: typeof StatcloudTeamPayload.Type): YahooStatcloud
     imageUrl: team.image_url ?? undefined,
     managers: EffectArray.map(team.managers ?? [], (manager) => ({
       guid: manager.guid ?? undefined,
-      isCommissioner: manager.is_commissioner,
+      isCommissioner: manager.is_commissioner ?? false,
     })),
-    waiverPriority: team.waiver_info?.priority,
-    faabBalance: team.waiver_info?.faab_balance,
+    waiverPriority: team.waiver_info?.priority ?? undefined,
+    faabBalance: team.waiver_info?.faab_balance ?? undefined,
     streak: team.streak ?? undefined,
-    moves: team.activity?.number_of_moves,
-    trades: team.activity?.number_of_trades,
+    moves: team.activity?.number_of_moves ?? undefined,
+    trades: team.activity?.number_of_trades ?? undefined,
     divisionId: team.division_id ?? undefined,
     previousSeasonRank: team.previous_season_team_rank ?? undefined,
   };
@@ -177,13 +177,25 @@ function matchupOf(matchup: typeof MatchupPayload.Type): YahooStatcloudMatchup {
     isMatchupOfTheWeek: matchup.is_matchup_of_the_week ?? undefined,
     teams: EffectArray.map(matchup.teams, (team) => ({
       teamKey: team.team_key,
-      score: team.score ?? undefined,
-      initialProjectedScore: team.initial_projected_score ?? undefined,
-      liveProjectedScore: team.live_projected_score ?? undefined,
-      winProbability: team.win_probability ?? undefined,
-      currentWinPct: team.current_win_pct ?? undefined,
+      score: team.score === undefined || team.score === null ? undefined : String(team.score),
+      initialProjectedScore:
+        team.initial_projected_score === undefined || team.initial_projected_score === null
+          ? undefined
+          : String(team.initial_projected_score),
+      liveProjectedScore:
+        team.live_projected_score === undefined || team.live_projected_score === null
+          ? undefined
+          : String(team.live_projected_score),
+      winProbability:
+        team.win_probability === undefined || team.win_probability === null
+          ? undefined
+          : String(team.win_probability),
+      currentWinPct:
+        team.current_win_pct === undefined || team.current_win_pct === null
+          ? undefined
+          : String(team.current_win_pct),
       playersGameState:
-        team.players_game_state === undefined
+        team.players_game_state === undefined || team.players_game_state === null
           ? undefined
           : {
               pregame: team.players_game_state.pregame,
@@ -302,6 +314,9 @@ export type YahooStatcloudMatchupScores = YahooStatcloudMatchups & {
 };
 
 const NullableString = Schema.optional(Schema.NullOr(Schema.String));
+const NullableStringOrNumber = Schema.optional(
+  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+);
 const NullableInt = Schema.optional(Schema.NullOr(IntFromStringOrNumber));
 const NullableBool = Schema.optional(Schema.NullOr(Schema.Boolean));
 
@@ -341,20 +356,31 @@ const StatcloudTeamPayload = Schema.Struct({
   team_url: NullableString,
   image_url: NullableString,
   managers: Schema.optional(
-    Schema.Array(Schema.Struct({ guid: NullableString, is_commissioner: Schema.Boolean })),
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          guid: NullableString,
+          is_commissioner: Schema.optional(Schema.NullOr(Flag)),
+        }),
+      ),
+    ),
   ),
   waiver_info: Schema.optional(
-    Schema.Struct({
-      priority: Schema.optional(IntFromStringOrNumber),
-      faab_balance: Schema.optional(IntFromStringOrNumber),
-    }),
+    Schema.NullOr(
+      Schema.Struct({
+        priority: NullableInt,
+        faab_balance: NullableInt,
+      }),
+    ),
   ),
   streak: NullableString,
   activity: Schema.optional(
-    Schema.Struct({
-      number_of_moves: Schema.optional(IntFromStringOrNumber),
-      number_of_trades: Schema.optional(IntFromStringOrNumber),
-    }),
+    Schema.NullOr(
+      Schema.Struct({
+        number_of_moves: NullableInt,
+        number_of_trades: NullableInt,
+      }),
+    ),
   ),
   division_id: NullableInt,
   previous_season_team_rank: NullableInt,
@@ -367,17 +393,19 @@ const LeagueAndTeamsPayload = Schema.Struct({
 
 const MatchupTeamPayload = Schema.Struct({
   team_key: Schema.String,
-  score: NullableString,
-  initial_projected_score: NullableString,
-  live_projected_score: NullableString,
-  win_probability: NullableString,
-  current_win_pct: NullableString,
+  score: NullableStringOrNumber,
+  initial_projected_score: NullableStringOrNumber,
+  live_projected_score: NullableStringOrNumber,
+  win_probability: NullableStringOrNumber,
+  current_win_pct: NullableStringOrNumber,
   players_game_state: Schema.optional(
-    Schema.Struct({
-      pregame: IntFromStringOrNumber,
-      in_progress: IntFromStringOrNumber,
-      final: IntFromStringOrNumber,
-    }),
+    Schema.NullOr(
+      Schema.Struct({
+        pregame: IntFromStringOrNumber,
+        in_progress: IntFromStringOrNumber,
+        final: IntFromStringOrNumber,
+      }),
+    ),
   ),
 });
 
@@ -393,7 +421,7 @@ const MatchupPayload = Schema.Struct({
 
 const MatchupsPayload = Schema.Struct({
   matchups: Schema.Array(MatchupPayload),
-  teams: Schema.optional(Schema.Record(Schema.String, StatcloudTeamPayload)),
+  teams: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, StatcloudTeamPayload))),
 });
 
 const PlayoffSlotPayload = Schema.Struct({

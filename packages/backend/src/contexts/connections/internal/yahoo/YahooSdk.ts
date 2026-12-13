@@ -182,6 +182,7 @@ export const readStatcloudMatchupsThroughSdk: {
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
+    rosterKey?: string,
   ): (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
   ) => Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
@@ -190,16 +191,26 @@ export const readStatcloudMatchupsThroughSdk: {
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
+    rosterKey?: string,
   ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure>;
 } = dual(
-  4,
+  (args) => Context.isContext(args[0]),
   (
     context: Context.Context<HttpClient.HttpClient | Yahoo.Protocol>,
     operation: ProviderOperation,
     cookie: string,
     leagueKey: string,
+    rosterKey?: string,
   ): Effect.Effect<Yahoo.YahooStatcloudMatchups, ProviderReadFailure> =>
-    runReadThroughSdk(context, operation, cookie, Yahoo.statcloud.matchups({ leagueKey })),
+    runReadThroughSdk(
+      context,
+      operation,
+      cookie,
+      Yahoo.statcloud.matchups({
+        leagueKey,
+        ...(rosterKey === undefined ? {} : { rosterKey }),
+      }),
+    ),
 );
 
 export const readTransactionsThroughSdk: {

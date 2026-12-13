@@ -210,6 +210,7 @@ function renderSeasonOverviewSkeleton<M>(
   const title = format === "rotisserie" ? "My categories" : "This week";
   const points = format === "head_to_head_points" || format === "points" || format === "rotisserie";
   const period = format !== "rotisserie";
+  const remainingGames = format === "head_to_head_categories";
 
   return Split(h, {
     aside: Stack(h, {
@@ -224,6 +225,7 @@ function renderSeasonOverviewSkeleton<M>(
             TextSkeleton(h, { type: "body-strong", width: "w-24" }),
             TextSkeleton(h, { type: "meta", width: "w-28" }),
             period && TextSkeleton(h, { type: "meta", width: "w-32" }),
+            period && TextSkeleton(h, { type: "meta", width: "w-36" }),
             points && TextSkeleton(h, { type: "meta", width: "w-36" }),
           ],
         }),
@@ -263,6 +265,7 @@ function renderSeasonOverviewSkeleton<M>(
                     TextSkeleton(h, { type: "body-strong", width: "w-28" }),
                     points && TextSkeleton(h, { type: "meta", width: "w-40" }),
                     TextSkeleton(h, { type: "meta", width: "w-48" }),
+                    remainingGames && TextSkeleton(h, { type: "meta", width: "w-40" }),
                   ],
                 }),
                 format === "head_to_head_categories" &&

@@ -26,7 +26,7 @@ export function moveSummary(move: TransactionMoveView): string {
     const player = move.placement?.playerName ?? move.intent?.player?.name ?? "this player";
     const drops = playerNames(move.drops);
     const label = `${move.kind === "activate" ? "Activate" : "Stash"} ${player}`;
-    return drops === undefined ? label : `${label}, drop ${drops}`;
+    return drops === undefined ? label : `${label} and drop ${drops}`;
   }
   const adds = playerNames(move.adds);
   const drops = playerNames(move.drops);
@@ -511,6 +511,16 @@ export function earlierEntries(
   return entries;
 }
 
+function isPrimaryPairMove(move: TransactionMoveView): boolean {
+  if (move.drops.length > 0) {
+    return false;
+  }
+  if (move.kind === "free_agent_add" || move.kind === "waiver_claim") {
+    return move.adds.length > 0;
+  }
+  return move.kind === "activate";
+}
+
 function combinedPairSummary(
   first: TransactionMoveView,
   second: TransactionMoveView,
@@ -518,27 +528,18 @@ function combinedPairSummary(
   if (first.status !== second.status) {
     return undefined;
   }
-  const addMove =
-    (first.kind === "free_agent_add" || first.kind === "waiver_claim") &&
-    first.adds.length > 0 &&
-    first.drops.length === 0
-      ? first
-      : (second.kind === "free_agent_add" || second.kind === "waiver_claim") &&
-          second.adds.length > 0 &&
-          second.drops.length === 0
-        ? second
-        : undefined;
-  const companion = addMove === first ? second : addMove === second ? first : undefined;
-  if (addMove === undefined || companion === undefined) {
+  const primary = isPrimaryPairMove(first) ? first : isPrimaryPairMove(second) ? second : undefined;
+  const companion = primary === first ? second : primary === second ? first : undefined;
+  if (primary === undefined || companion === undefined) {
     return undefined;
   }
   if (companion.kind === "drop" && companion.drops.length > 0 && companion.adds.length === 0) {
-    return moveSummary({ ...addMove, drops: companion.drops });
+    return moveSummary({ ...primary, drops: companion.drops });
   }
   if (companion.kind === "stash" && companion.drops.length === 0) {
     const stashed = companion.placement?.playerName ?? companion.intent?.player?.name;
     if (stashed !== undefined) {
-      return `${moveSummary(addMove)} and stash ${stashed}`;
+      return `${moveSummary(primary)} and stash ${stashed}`;
     }
   }
   return undefined;
