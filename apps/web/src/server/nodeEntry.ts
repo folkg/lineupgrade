@@ -236,4 +236,7 @@ server.listen(port, host, () => {
   process.stdout.write(
     `Listening on http://${host}:${String(port)} (static: ${join(publicDir)})\n`,
   );
+  void ssr
+    .handler(new Request(`http://127.0.0.1:${String(port)}/api/auth/ok`))
+    .catch(() => undefined);
 });

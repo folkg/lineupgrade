@@ -201,6 +201,7 @@ export class ProviderRequestFailed extends Schema.TaggedError<
 >()("provider.request_failed", {
   operation: ProviderOperation,
   status: Schema.optional(Schema.Int),
+  detail: Schema.optional(Schema.String),
 }) {}
 
 export class ProviderResponseInvalid extends Schema.TaggedError<

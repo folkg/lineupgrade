@@ -624,18 +624,22 @@ export const readPlayerGameLogsThroughSdk: {
         });
 
       const byKey = new Map<string, ProviderPlayerGameLogEntry>();
-      const entries = yield* Effect.forEach(
+      const rawEntries = yield* Effect.forEach(
         uniqueKeys,
         (playerKey) =>
           Yahoo.mobile.playerGameLog({ leagueKey, playerKey }).pipe(
             mobileGameLogRetry,
             Effect.provideContext(Context.add(context, Yahoo.Credentials, Effect.succeed(session))),
             Effect.provideService(Tracer.DisablePropagation, true),
-            Effect.map((log): ProviderPlayerGameLogEntry => ({
-              providerPlayerKey: playerKey,
-              status: "ok",
-              gameLog: providerPlayerGameLogOf(log),
-            })),
+            Effect.map(
+              (log) =>
+                ({
+                  providerPlayerKey: playerKey,
+                  status: "ok" as const,
+                  gameLog: providerPlayerGameLogOf(log),
+                  liveSessionAuthRejected: false,
+                }) as const,
+            ),
             Effect.catch((error) =>
               Effect.gen(function* () {
                 if (error._tag === "Unauthorized" || error._tag === "Forbidden") {
@@ -650,6 +654,7 @@ export const readPlayerGameLogsThroughSdk: {
                   return {
                     providerPlayerKey: playerKey,
                     status: "failed" as const,
+                    liveSessionAuthRejected: outcome === "session_alive",
                     failure: ProviderRequestFailed.make({
                       operation,
                       ...(error.status === undefined ? {} : { status: error.status }),
@@ -659,13 +664,21 @@ export const readPlayerGameLogsThroughSdk: {
                 const failure =
                   error._tag === "YahooCoverageMismatch"
                     ? periodMismatchOf(operation, error)
-                    : providerFailureOf(operation, error);
+                    : error._tag === "TooManyRequests"
+                      ? ProviderRequestFailed.make({
+                          operation,
+                          status: error.status ?? 429,
+                          detail:
+                            "Yahoo rate-limited game-log requests. Request game_log only for shortlisted players and retry shortly.",
+                        })
+                      : providerFailureOf(operation, error);
                 if (failure._tag === "provider.session_rejected") {
                   return yield* failure;
                 }
                 return {
                   providerPlayerKey: playerKey,
                   status: "failed" as const,
+                  liveSessionAuthRejected: false,
                   failure,
                 };
               }),
@@ -673,8 +686,41 @@ export const readPlayerGameLogsThroughSdk: {
           ),
         { concurrency: mobileGameLogConcurrency },
       );
-      for (const entry of entries) {
-        byKey.set(entry.providerPlayerKey, entry);
+      const allLiveAuthRejected =
+        rawEntries.length > 0 &&
+        EffectArray.every(
+          rawEntries,
+          (entry) => entry.status === "failed" && entry.liveSessionAuthRejected,
+        );
+      for (const entry of rawEntries) {
+        if (entry.status === "ok") {
+          byKey.set(entry.providerPlayerKey, {
+            providerPlayerKey: entry.providerPlayerKey,
+            status: "ok",
+            gameLog: entry.gameLog,
+          });
+        } else if (
+          entry.liveSessionAuthRejected &&
+          entry.failure._tag === "provider.request_failed"
+        ) {
+          byKey.set(entry.providerPlayerKey, {
+            providerPlayerKey: entry.providerPlayerKey,
+            status: "failed",
+            failure: ProviderRequestFailed.make({
+              operation: entry.failure.operation,
+              ...(entry.failure.status === undefined ? {} : { status: entry.failure.status }),
+              detail: allLiveAuthRejected
+                ? "Yahoo rejected game-log access for this private league even though your main Yahoo session is active. Reconnect Yahoo in Lineupgrade to refresh game logs, or use actual_stats with a recent window."
+                : "Yahoo temporarily rejected some game-log requests. Request game_log only for shortlisted players and retry shortly.",
+            }),
+          });
+        } else {
+          byKey.set(entry.providerPlayerKey, {
+            providerPlayerKey: entry.providerPlayerKey,
+            status: "failed",
+            failure: entry.failure,
+          });
+        }
       }
       return EffectArray.flatMap(playerKeys, (playerKey) => {
         const entry = byKey.get(playerKey);

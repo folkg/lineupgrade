@@ -125,7 +125,7 @@ export const fantasyQueryTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
   Tool.make("get_players", {
     description:
-      "Hydrate up to 25 player references from `search_players` or `get_rosters`. Each returns in `players` or `failures`; `schedule` adds games, `game_log` per-game lines. Pages are byte-budgeted.",
+      "Hydrate up to 25 player refs from `search_players` or `get_rosters`. Screen broadly with `actual_stats`/`schedule`; reserve `game_log` for shortlisted players. Pages are byte-budgeted.",
     parameters: GetPlayersInput,
     success: Schema.toCodecJson(PlayersResult),
     failure: ToolFailure,

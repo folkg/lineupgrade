@@ -6699,6 +6699,128 @@ it.effect(
 );
 
 it.effect(
+  "attaches Yahoo private-league reconnect guidance when all game-log calls return 401 on a live session",
+  () => {
+    const internet = recordingInternet((request) =>
+      request.url.pathname === "/fantasy/v2/users;use_login=1"
+        ? jsonResponse(yahooSession)
+        : new Response("Unauthorized", { status: 401 }),
+    );
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const entries = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20001", "466.p.20002"],
+      });
+
+      assert.strictEqual(entries.length, 2);
+      for (const entry of entries) {
+        if (entry.status !== "failed" || entry.failure._tag !== "provider.request_failed") {
+          return assert.fail("expected provider.request_failed entry");
+        }
+        assert.include(entry.failure.detail ?? "", "Reconnect Yahoo in Lineupgrade");
+        assert.include(entry.failure.detail ?? "", "actual_stats");
+      }
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect("attaches shortlisted-players guidance on Yahoo game-log 429 rate limits", () => {
+  const internet = recordingInternet(() => new Response("Too Many Requests", { status: 429 }));
+  return Effect.gen(function* () {
+    const provider = yield* testProvider;
+    const readGameLogs = provider.readPlayerGameLogs;
+    if (readGameLogs === undefined) {
+      return assert.fail("expected readPlayerGameLogs to be defined");
+    }
+
+    const entries = yield* readGameLogs({
+      ...sessionInput,
+      providerLeagueKey: "466.l.4000",
+      providerPlayerKeys: ["466.p.20001"],
+    });
+
+    const first = entries[0];
+    if (first?.status !== "failed" || first.failure._tag !== "provider.request_failed") {
+      return assert.fail("expected provider.request_failed entry");
+    }
+    assert.strictEqual(first.failure.status, 429);
+    assert.include(first.failure.detail ?? "", "shortlisted players");
+  }).pipe(Effect.provide(yahooLayer(internet)));
+});
+
+it.effect(
+  "caches successful Yahoo player game logs across calls within the TTL without caching failures",
+  () => {
+    let attempts = 0;
+    const internet = recordingInternet((request) => {
+      if (request.url.pathname === "/v2/fantasy-android/getFantasyPlayerGameLog") {
+        attempts += 1;
+        if (request.url.searchParams.get("playerKey") === "466.p.20002" && attempts <= 3) {
+          return new Response("Service Unavailable", { status: 503 });
+        }
+        return jsonResponse({
+          data: {
+            fantasyPlayerGameLog: {
+              content: {
+                headers: [{ value: "Date", format: "HEADER" }],
+                games: [
+                  {
+                    id: "g1",
+                    date: "2026-10-15",
+                    opponentAbbr: "TOR",
+                    cells: [{ value: "OCT 15", format: "BODY" }],
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+      return new Response("Unexpected", { status: 500 });
+    });
+    return Effect.gen(function* () {
+      const provider = yield* testProvider;
+      const readGameLogs = provider.readPlayerGameLogs;
+      if (readGameLogs === undefined) {
+        return assert.fail("expected readPlayerGameLogs to be defined");
+      }
+
+      const first = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20001", "466.p.20002"],
+      });
+      assert.strictEqual(first[0]?.status, "ok");
+      assert.strictEqual(first[1]?.status, "failed");
+      const callsAfterFirst = internet.calls.length;
+
+      const second = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20001"],
+      });
+      assert.strictEqual(second[0]?.status, "ok");
+      assert.strictEqual(internet.calls.length, callsAfterFirst);
+
+      const third = yield* readGameLogs({
+        ...sessionInput,
+        providerLeagueKey: "466.l.4000",
+        providerPlayerKeys: ["466.p.20002"],
+      });
+      assert.strictEqual(third[0]?.status, "ok");
+      assert.isAbove(internet.calls.length, callsAfterFirst);
+    }).pipe(Effect.provide(yahooLayer(internet)));
+  },
+);
+
+it.effect(
   "does not reject the session when a league read returns 403 while the session oracle returns 200",
   () => {
     const internet = recordingInternet((request) =>

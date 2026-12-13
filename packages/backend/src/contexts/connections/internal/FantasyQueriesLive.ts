@@ -337,7 +337,7 @@ export const FantasyQueriesLive = Layer.effect(
             failure: {
               code: "provider_unavailable",
               resource,
-              message: "Your league could not be reached.",
+              message: error.detail ?? "Your league could not be reached.",
             },
           });
         case "provider.response_invalid":

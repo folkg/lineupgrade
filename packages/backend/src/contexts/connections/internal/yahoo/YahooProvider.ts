@@ -34,6 +34,8 @@ import type {
   ProviderLeagueSettings,
   ProviderLineupAssignment,
   ProviderPeriodSupport,
+  ProviderPlayerGameLog,
+  ProviderPlayerGameLogEntry,
   ProviderStatBasis,
   ProviderStatOmission,
   ProviderStatPeriod,
@@ -186,10 +188,16 @@ const playerRankTypes = [
 ] as const;
 const maximumHistoryPlayers = 200;
 const maximumUpstreamLimit = 50;
+const gameLogCacheTtlMillis = Duration.toMillis(Duration.minutes(30));
+const maximumCachedGameLogs = 500;
 
 export const yahooProvider = Effect.gen(function* () {
   const internet = yield* PublicInternet;
   const sdk = yield* yahooSdkContext(internet);
+  const gameLogCache = new Map<
+    string,
+    { readonly expiresAtMillis: number; readonly gameLog: ProviderPlayerGameLog }
+  >();
 
   const validateSession = Effect.fn("YahooProvider.validateSession")(function* (
     input: ProviderSessionMaterial,
@@ -774,15 +782,63 @@ export const yahooProvider = Effect.gen(function* () {
       input.providerPlayerKeys,
       "read_player_game_log",
     );
-    const entries = yield* readPlayerGameLogsThroughSdk(
-      sdk,
-      "read_player_game_log",
-      cookie,
-      leagueKey,
+    const now = yield* DateTime.now;
+    const nowMillis = DateTime.toEpochMillis(now);
+    const cachedByKey = new Map<string, ProviderPlayerGameLog>();
+    const missingKeys: Array<string> = [];
+    for (const playerKey of new Set(playerKeys)) {
+      const cacheKey = `${leagueKey}:${playerKey}`;
+      const cached = gameLogCache.get(cacheKey);
+      if (cached !== undefined && cached.expiresAtMillis > nowMillis) {
+        cachedByKey.set(playerKey, cached.gameLog);
+      } else {
+        if (cached !== undefined) {
+          gameLogCache.delete(cacheKey);
+        }
+        missingKeys.push(playerKey);
+      }
+    }
+    const fetchedEntries =
+      missingKeys.length === 0
+        ? []
+        : yield* readPlayerGameLogsThroughSdk(
+            sdk,
+            "read_player_game_log",
+            cookie,
+            leagueKey,
+            missingKeys,
+          );
+    const fetchedByKey = new Map<string, ProviderPlayerGameLogEntry>();
+    for (const entry of fetchedEntries) {
+      fetchedByKey.set(entry.providerPlayerKey, entry);
+      if (entry.status === "ok") {
+        const cacheKey = `${leagueKey}:${entry.providerPlayerKey}`;
+        if (gameLogCache.size >= maximumCachedGameLogs && !gameLogCache.has(cacheKey)) {
+          const oldest = gameLogCache.keys().next().value;
+          if (oldest !== undefined) {
+            gameLogCache.delete(oldest);
+          }
+        }
+        gameLogCache.set(cacheKey, {
+          expiresAtMillis: nowMillis + gameLogCacheTtlMillis,
+          gameLog: entry.gameLog,
+        });
+      }
+    }
+    const entries = EffectArray.flatMap(
       playerKeys,
+      (playerKey): ReadonlyArray<ProviderPlayerGameLogEntry> => {
+        const cached = cachedByKey.get(playerKey);
+        if (cached !== undefined) {
+          return [{ providerPlayerKey: playerKey, status: "ok", gameLog: cached }];
+        }
+        const fetched = fetchedByKey.get(playerKey);
+        return fetched === undefined ? [] : [fetched];
+      },
     );
     yield* Effect.annotateCurrentSpan({
       "provider.player_count": playerKeys.length,
+      "provider.cache_hits": cachedByKey.size,
       "provider.failed_count": EffectArray.filter(entries, (entry) => entry.status === "failed")
         .length,
     });
