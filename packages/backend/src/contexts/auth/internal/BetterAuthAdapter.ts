@@ -79,6 +79,7 @@ export class BetterAuthAdapter extends Context.Service<BetterAuthAdapter>()(
         return target !== name && advertisedScopeNames.includes(target) ? target : name;
       };
       const oauthResource = new URL("/mcp", baseUrl).href;
+      const authorizePath = new URL("/api/auth/oauth2/authorize", baseUrl).pathname;
       const tokenPath = new URL("/api/auth/oauth2/token", baseUrl).pathname;
       const registrationPath = new URL("/api/auth/oauth2/register", baseUrl).pathname;
 
@@ -110,16 +111,16 @@ export class BetterAuthAdapter extends Context.Service<BetterAuthAdapter>()(
         runInBackground: background.extend,
         requestSignInCode: (request, code) => requestedCodes.set(request, code),
       };
-      const loadAuth = yield* Effect.cached(
-        Effect.gen(function* () {
-          const auth = yield* initializeAuth(authOptions);
-          yield* oauthClients.widenDynamicRegistrations(scopes);
-          return auth;
-        }),
+      const loadAuth = yield* Effect.cached(initializeAuth(authOptions));
+      const ensureDynamicRegistrationsWidened = yield* Effect.cached(
+        oauthClients.widenDynamicRegistrations(scopes),
       );
 
       const runAuthHandler = Effect.fnUntraced(function* (request: Request) {
         const auth = yield* loadAuth;
+        if (new URL(request.url).pathname === authorizePath) {
+          yield* ensureDynamicRegistrationsWidened;
+        }
         const yielded1 = yield* Effect.context<Scope.Scope>();
         const run = Effect.runPromiseWith(yielded1);
         metadataRequests.set(request, (metadata) => clientMetadataRequest(run, internet, metadata));
@@ -916,7 +917,7 @@ function toAuthenticationSession(session: BetterAuthSessionValue): Authenticatio
 
 const signInCodeLifetime = Duration.minutes(10);
 
-const accessTokenLifetime = Duration.hours(1);
+const accessTokenLifetime = Duration.days(7);
 
 const accessTokenExpiryGrace = Duration.seconds(60);
 

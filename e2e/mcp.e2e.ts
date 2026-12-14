@@ -125,7 +125,7 @@ test("answers the documented token-free discovery request with the same document
   expect(document.result["capabilities"]).toEqual({ tools: {} });
   const tokenFree = Effect.runSync(Schema.decodeUnknownEffect(DiscoveredGrant)(document));
   expect(tokenFree.result._meta["lineupgrade/grant"]).toEqual({
-    accessTokenLifetimeSeconds: 3600,
+    accessTokenLifetimeSeconds: 604_800,
     refreshTokenGrantSupported: true,
   });
 
@@ -141,7 +141,7 @@ test("answers the documented token-free discovery request with the same document
 
   expect(grant.accessToken?.status).toBe("active");
   expect(grant.accessToken?.expiresInSeconds).toBeGreaterThan(0);
-  expect(grant.accessToken?.expiresInSeconds).toBeLessThanOrEqual(3660);
+  expect(grant.accessToken?.expiresInSeconds).toBeLessThanOrEqual(604_860);
   expect(DateTime.makeUnsafe(grant.accessToken?.expiresAt ?? "").epochMilliseconds).toBeGreaterThan(
     DateTime.nowUnsafe().epochMilliseconds,
   );
@@ -980,7 +980,7 @@ test("rotates refresh credentials over HTTP and replays the previous token", asy
   );
   const initial = Effect.runSync(Schema.decodeUnknownEffect(IssuedCredentials)(credentials));
 
-  expect(initial.expires_in).toBe(3660);
+  expect(initial.expires_in).toBe(604_860);
   expect(await advertisedKeyIds(origin)).toContain(jwtHeader(initial.access_token).kid);
   const response = await exchangeRefreshToken(authorization, initial.refresh_token);
   expect(response.status).toBe(200);
