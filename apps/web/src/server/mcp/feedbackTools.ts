@@ -58,7 +58,8 @@ export const feedbackTools = Toolkit.make(
     .annotate(Tool.Idempotent, false)
     .annotate(Tool.OpenWorld, false),
   Tool.make("list_feedback", {
-    description: "Your reports, newest first, with status and body. `page.next` continues.",
+    description:
+      "Your reports, newest first, with status and body. Pass `page.next` as `before` to continue.",
     parameters: ListFeedbackInput,
     success: Schema.toCodecJson(ListFeedbackResult),
     failure: ToolFailure,
@@ -74,6 +75,34 @@ export const feedbackTools = Toolkit.make(
 );
 
 const feedbackSubmitter = { kind: "agent", reference: "mcp" } as const;
+const listFeedbackByteBudget = 24 * 1024;
+const utf8Encoder = new TextEncoder();
+
+function fitFeedbackPage(
+  reports: ReadonlyArray<FeedbackReport>,
+  limit: number,
+): ListFeedbackResult {
+  const kept: Array<FeedbackReport> = [];
+  let bytes = 0;
+  for (const report of reports) {
+    const reportBytes = utf8Encoder.encode(JSON.stringify(report)).byteLength;
+    if (kept.length > 0 && bytes + reportBytes > listFeedbackByteBudget) {
+      break;
+    }
+    kept.push(report);
+    bytes += reportBytes;
+  }
+  const truncated = kept.length < reports.length;
+  const last = kept.at(-1);
+  return {
+    feedback: kept,
+    page: {
+      returned: kept.length,
+      limit,
+      ...((truncated || reports.length === limit) && last !== undefined ? { next: last.id } : {}),
+    },
+  };
+}
 
 export const feedbackToolHandlers: Layer.Layer<
   Tool.HandlersFor<Toolkit.Tools<typeof feedbackTools>>
@@ -102,17 +131,7 @@ export const feedbackToolHandlers: Layer.Layer<
       const feedback = yield* Feedback;
       const limit = filter.limit ?? 20;
       return yield* feedback.list(agent.userId, { ...filter, limit }).pipe(
-        Effect.map((reports): ListFeedbackResult => {
-          const last = reports.at(-1);
-          return {
-            feedback: reports,
-            page: {
-              returned: reports.length,
-              limit,
-              ...(reports.length === limit && last !== undefined ? { next: last.id } : {}),
-            },
-          };
-        }),
+        Effect.map((reports): ListFeedbackResult => fitFeedbackPage(reports, limit)),
         mapFailure,
       );
     }),

@@ -4937,6 +4937,92 @@ it.effect("reads category matchup values, winners, and remaining player-games", 
   }).pipe(Effect.provide(yahooLayer(internet)));
 });
 
+it.effect("normalizes sport-prefixed statcloud player keys to the league's numeric game id", () => {
+  const internet = recordingInternet((request) => {
+    if (request.url.href.includes("/scoreboard")) {
+      return jsonResponse(yahooNflMatchups);
+    }
+    if (request.url.href.includes("matchup_player_scores-6")) {
+      return jsonResponse({
+        matchups: [
+          {
+            week: 6,
+            teams: [
+              {
+                team_key: "466.l.4000.t.1",
+                score: "142.44",
+                live_projected_score: "144.80",
+                current_win_pct: 95,
+              },
+              {
+                team_key: "466.l.4000.t.2",
+                score: "124.30",
+                live_projected_score: "130.00",
+                current_win_pct: 5,
+              },
+            ],
+          },
+        ],
+        player_scores: {
+          "466.l.4000.t.1": [
+            {
+              player_key: "nfl.p.25812",
+              team_key: "466.l.4000.t.1",
+              roster_position: "TE",
+              score: "3.20",
+              initial_projected_score: "7.40",
+              live_projected_score: "7.60",
+              minutes_remaining: 24,
+            },
+          ],
+          "466.l.4000.t.2": [
+            {
+              player_key: "466.p.31000",
+              team_key: "466.l.4000.t.2",
+              roster_position: "WR",
+              score: "12.50",
+              initial_projected_score: "11.00",
+              live_projected_score: "12.50",
+              minutes_remaining: 0,
+            },
+          ],
+        },
+      });
+    }
+    return jsonResponse({ fantasy_content: {} });
+  });
+  return Effect.gen(function* () {
+    const provider = yield* testProvider;
+    const matchups = yield* provider.readMatchups({
+      ...sessionInput,
+      providerLeagueKey: "466.l.4000",
+      providerTeamKey: "466.l.4000.t.1",
+      period: { week: 6 },
+    });
+    const matchup = Array.getUnsafe(matchups, 0);
+    assert.strictEqual(matchup.home.projectedPoints, 144.8);
+    assert.strictEqual(matchup.home.winProbability, 0.95);
+    assert.deepStrictEqual(matchup.home.playerScores, [
+      {
+        providerPlayerKey: "466.p.25812",
+        rosterPosition: "TE",
+        points: 3.2,
+        projectedPoints: 7.6,
+        minutesRemaining: 24,
+      },
+    ]);
+    assert.deepStrictEqual(matchup.away.playerScores, [
+      {
+        providerPlayerKey: "466.p.31000",
+        rosterPosition: "WR",
+        points: 12.5,
+        projectedPoints: 12.5,
+        minutesRemaining: 0,
+      },
+    ]);
+  }).pipe(Effect.provide(yahooLayer(internet)));
+});
+
 it.effect("reports a scoreboard period mismatch", () => {
   const internet = recordingInternet(() => jsonResponse(yahooNflMatchups));
   return Effect.gen(function* () {

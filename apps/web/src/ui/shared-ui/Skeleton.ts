@@ -25,9 +25,7 @@ export function TextSkeleton<M>(
     .class(cx("relative block max-w-full", typeClass[options.type], options.width ?? "w-24"))
     .children(
       h.span.class("invisible whitespace-nowrap").children("Aa"),
-      h.span.class(
-        "absolute inset-x-0 top-1/2 h-[0.62em] -translate-y-1/2 animate-pulse bg-rule motion-reduce:animate-none",
-      ),
+      h.span.class("absolute inset-x-0 top-1/2 h-[0.62em] -translate-y-1/2 skeleton-shimmer"),
     );
 }
 
@@ -99,9 +97,7 @@ export function ListSkeleton<M>(
                   nowrap: true,
                   fullWidth: true,
                   children: [
-                    h.span.class(
-                      "size-5 shrink-0 animate-pulse bg-rule motion-reduce:animate-none",
-                    ),
+                    h.span.class("size-5 shrink-0 skeleton-shimmer"),
                     TextSkeleton(h, { type: "body-strong", width: "w-3/4" }),
                   ],
                 }),
@@ -122,9 +118,7 @@ export function ListSkeleton<M>(
 }
 
 export function BadgeSkeleton<M>(h: Html.H<M>): View.Content<M> {
-  return h.span
-    .attr("aria-hidden", "true")
-    .class("block h-6 w-20 animate-pulse bg-rule motion-reduce:animate-none");
+  return h.span.attr("aria-hidden", "true").class("block h-6 w-20 skeleton-shimmer");
 }
 
 export function SwitchSkeleton<M>(
@@ -136,7 +130,7 @@ export function SwitchSkeleton<M>(
     .class("inline-flex min-h-tap-target items-center gap-2.5")
     .children(
       options.compact !== true && TextSkeleton(h, { type: "meta", width: "w-24" }),
-      h.span.class("h-6 w-11 shrink-0 animate-pulse bg-rule motion-reduce:animate-none"),
+      h.span.class("h-6 w-11 shrink-0 skeleton-shimmer"),
     );
 }
 
@@ -144,5 +138,5 @@ export function IconButtonSkeleton<M>(h: Html.H<M>): View.Content<M> {
   return h.span
     .attr("aria-hidden", "true")
     .class("inline-flex -me-2 size-tap-target shrink-0 items-center justify-center")
-    .children(h.span.class("size-7 animate-pulse bg-rule motion-reduce:animate-none"));
+    .children(h.span.class("size-7 skeleton-shimmer"));
 }

@@ -309,6 +309,17 @@ export const proposalTools = Toolkit.make(
 
 const transactionProposer = { kind: "agent", reference: "mcp", surface: "mcp" } as const;
 
+function isOpenPlanMoveStatus(status: TransactionMoveRead["status"]): boolean {
+  return (
+    status === "open_undecided" ||
+    status === "open_saved" ||
+    status === "open_now" ||
+    status === "open_confirmed" ||
+    status === "claim_waiting" ||
+    status === "claim_lost_retrying"
+  );
+}
+
 export const proposalToolHandlers: Layer.Layer<
   Tool.HandlersFor<Toolkit.Tools<typeof proposalTools>>
 > = proposalTools.toLayer({
@@ -415,11 +426,33 @@ export const proposalToolHandlers: Layer.Layer<
           })),
         })
         .pipe(
-          Effect.zipWith(plans.plan(agent.userId, { team: input.team }), (result, plan) => ({
-            ...plan,
-            refused: result.refused,
-            confirmationCleared: result.confirmationCleared,
-          })),
+          Effect.zipWith(plans.plan(agent.userId, { team: input.team }), (result, plan) => {
+            const openMoves = EffectArray.filter(plan.moves, (move) =>
+              isOpenPlanMoveStatus(move.status),
+            );
+            const openGroupIds = new Set(
+              EffectArray.flatMap(openMoves, (move) =>
+                move.group === undefined ? [] : [move.group],
+              ),
+            );
+            const openGroups = EffectArray.filter(plan.groups, (group) =>
+              openGroupIds.has(group.group),
+            );
+            const openDays = EffectArray.flatMap(plan.days, (day) => {
+              const dayMoves = EffectArray.filter(day.moves, (move) =>
+                isOpenPlanMoveStatus(move.status),
+              );
+              return dayMoves.length === 0 ? [] : [{ ...day, moves: dayMoves }];
+            });
+            return {
+              ...plan,
+              moves: openMoves,
+              days: openDays,
+              groups: openGroups,
+              refused: result.refused,
+              confirmationCleared: result.confirmationCleared,
+            };
+          }),
           mapPlanFailure,
         );
     }),

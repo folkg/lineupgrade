@@ -1123,6 +1123,7 @@ export const yahooProvider = Effect.gen(function* () {
         : decodedMatchups;
     const matchups = providerMatchupsOf(
       enriched,
+      leagueKey,
       input.period,
       statcloudValue,
       targetTeamKey !== undefined && fallbackPlayerScores !== undefined
@@ -2427,8 +2428,17 @@ function withLiveProjectedPoints(
   }));
 }
 
+function normalizeStatcloudPlayerKey(playerKey: string, leagueKey: string): string {
+  const gameId = leagueKey.split(".")[0];
+  if (gameId === undefined || !/^[0-9]+$/u.test(gameId)) {
+    return playerKey;
+  }
+  return playerKey.replace(/^[a-z]+\.p\./u, `${gameId}.p.`);
+}
+
 function providerMatchupsOf(
   matchups: ReadonlyArray<YahooMatchup>,
+  leagueKey: string,
   period: ProviderScoringWeek,
   statcloud?: YahooStatcloudMatchupScores,
   fallbackPlayerScores?: {
@@ -2438,8 +2448,8 @@ function providerMatchupsOf(
 ): ReadonlyArray<ProviderMatchup> {
   return EffectArray.map(matchups, (matchup) => ({
     period,
-    home: providerTeamScoreOf(matchup.home, statcloud, fallbackPlayerScores),
-    away: providerTeamScoreOf(matchup.away, statcloud, fallbackPlayerScores),
+    home: providerTeamScoreOf(matchup.home, leagueKey, statcloud, fallbackPlayerScores),
+    away: providerTeamScoreOf(matchup.away, leagueKey, statcloud, fallbackPlayerScores),
     status: matchup.status,
     isPlayoffs: matchup.isPlayoffs,
     isConsolation: matchup.isConsolation,
@@ -2456,6 +2466,7 @@ function providerMatchupsOf(
 
 function providerTeamScoreOf(
   team: YahooMatchup["home"],
+  leagueKey: string,
   statcloud?: YahooStatcloudMatchupScores,
   fallbackPlayerScores?: {
     readonly teamKey: string;
@@ -2466,7 +2477,7 @@ function providerTeamScoreOf(
   const playerScores =
     rawPlayerScores !== undefined && rawPlayerScores.length > 0
       ? EffectArray.map(rawPlayerScores, (entry): ProviderMatchupPlayerScore => ({
-          providerPlayerKey: entry.playerKey,
+          providerPlayerKey: normalizeStatcloudPlayerKey(entry.playerKey, leagueKey),
           rosterPosition: entry.rosterPosition,
           points: parseProjectedScore(entry.score) ?? null,
           projectedPoints:

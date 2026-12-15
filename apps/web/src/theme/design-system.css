@@ -208,6 +208,12 @@
       opacity: 0.5;
     }
   }
+
+  @keyframes skeleton-shimmer {
+    to {
+      background-position-x: 100vw;
+    }
+  }
 }
 
 :root {
@@ -237,6 +243,17 @@
 
 @utility fade-to-canvas {
   background-image: linear-gradient(to bottom, transparent, var(--color-canvas));
+}
+
+@utility skeleton-shimmer {
+  background: linear-gradient(
+      100deg,
+      var(--theme-skeleton) 44%,
+      var(--theme-skeleton-highlight) 50%,
+      var(--theme-skeleton) 56%
+    )
+    0 0 / 100vw 100% fixed;
+  animation: skeleton-shimmer 1.6s linear infinite;
 }
 
 [data-action-track] {
@@ -316,6 +333,11 @@
   }
 
   .animate-pulse {
+    animation: none;
+  }
+
+  .skeleton-shimmer {
+    background: var(--theme-skeleton);
     animation: none;
   }
 }

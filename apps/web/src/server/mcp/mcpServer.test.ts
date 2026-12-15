@@ -2066,6 +2066,16 @@ it("reads every effect of an activate and the reason a failed move ended", async
     resultDetail: "The drop reached your league, but the activate failed.",
     resultAt: DateTime.makeUnsafe("2026-11-11T18:05:00.000Z"),
   };
+  const openMove = {
+    ...move,
+    move: Effect.runSync(
+      Schema.decodeEffect(TransactionMoveId)("018f79ea-7d86-7c18-9b4a-8b4d0c9164b2"),
+    ),
+    status: "open_now" as const,
+    result: undefined,
+    resultDetail: undefined,
+    resultAt: undefined,
+  };
   const planRead = {
     team: teamView,
     today: "2026-11-11",
@@ -2075,8 +2085,10 @@ it("reads every effect of an activate and the reason a failed move ended", async
       checkedAt: DateTime.makeUnsafe("2026-11-11T12:00:00.000Z"),
       source: "week 1",
     },
-    moves: [move],
-    days: [{ day: "2026-11-11", groupedBy: "runDay" as const, today: true, moves: [move] }],
+    moves: [move, openMove],
+    days: [
+      { day: "2026-11-11", groupedBy: "runDay" as const, today: true, moves: [move, openMove] },
+    ],
     groups: [],
   };
   const plans: TransactionPlanServiceShape = {
@@ -2139,6 +2151,9 @@ it("reads every effect of an activate and the reason a failed move ended", async
             drops: [{ name: "Anton Frondell" }],
             resultDetail: "The drop reached your league, but the activate failed.",
             resultAt: "2026-11-11T18:05:00.000Z",
+          },
+          {
+            status: "open_now",
           },
         ],
       },
@@ -2635,6 +2650,57 @@ it("returns an actionable failure for refused feedback instead of leaking persis
   expect(JSON.stringify(failedBody)).toContain("internal server error");
   expect(invalidLimit.status).toBe(400);
   expect(await json(invalidLimit)).toMatchObject({ error: { code: -32602 } });
+});
+
+it("byte-budgets list_feedback pages and returns page.next when truncated", async () => {
+  const longBody = "x".repeat(3_800);
+  const reports = Array.from({ length: 8 }, (_unused, index) => ({
+    id: Effect.runSync(
+      Schema.decodeEffect(FeedbackId)(`01M9VQB55Q4D1JD5QTYS4SK4K${String(index + 1)}`),
+    ),
+    submitter: { kind: "agent" as const, reference: "mcp" },
+    kind: "bug" as const,
+    title: `Report ${String(index + 1)}`,
+    body: longBody,
+    status: "open" as const,
+    context: {},
+    createdAt: DateTime.makeUnsafe(`2026-12-14T10:0${String(index)}:00.000Z`),
+    updatedAt: DateTime.makeUnsafe(`2026-12-14T10:0${String(index)}:00.000Z`),
+  }));
+  const service: FeedbackShape = {
+    submit: () => Effect.succeed([]),
+    list: () => Effect.succeed(reports),
+  };
+  const response = await handleMcpRequest(
+    request("tools/call", { name: "list_feedback", arguments: { limit: 25 } }, "read"),
+    (_request, _operation, program) =>
+      Effect.runPromise(
+        Effect.provide(program, [
+          authentication,
+          permissiveQuota,
+          Layer.succeed(Connections)(unavailableConnections),
+          Layer.succeed(FantasyQueries)(unavailableQueries),
+          Layer.succeed(TransactionOffers)(unavailableOffers),
+          Layer.succeed(TransactionPlanService)(unavailablePlans),
+          Layer.succeed(LineupRuns)(unavailableLineups),
+          Layer.succeed(Teams)(unavailableTeams),
+          Layer.succeed(Feedback)(service),
+        ]),
+      ),
+  );
+  expect(response.status).toBe(200);
+  expect(await json(response)).toMatchObject({
+    result: {
+      isError: false,
+      structuredContent: {
+        page: {
+          returned: 6,
+          limit: 25,
+          next: "01M9VQB55Q4D1JD5QTYS4SK4K6",
+        },
+      },
+    },
+  });
 });
 
 const rateLimitedToolkit = Toolkit.make(

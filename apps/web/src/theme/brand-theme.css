@@ -11,6 +11,8 @@
   --theme-ink-faint: #6f6875;
   --theme-rule: #cdc5b7;
   --theme-rule-strong: #141217;
+  --theme-skeleton: var(--theme-rule);
+  --theme-skeleton-highlight: #e3dcd0;
   --theme-rule-section: 3px;
   --theme-action: #5b21b6;
   --theme-action-hover: #4c1d95;
@@ -90,6 +92,8 @@
   --theme-ink-faint: #a89b89;
   --theme-rule: #3b332a;
   --theme-rule-strong: #b6a78f;
+  --theme-skeleton: var(--theme-rule);
+  --theme-skeleton-highlight: #50463b;
   --theme-action: #bda7ff;
   --theme-action-hover: #d3c2ff;
   --theme-action-soft: #2b2340;
