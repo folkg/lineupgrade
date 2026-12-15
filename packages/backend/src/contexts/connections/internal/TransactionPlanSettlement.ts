@@ -22,6 +22,7 @@ import type {
 import {
   claimTransactionPlanMoves,
   describeTransactionPlanMove,
+  effectiveDateOfMove,
   evaluateTransactionPlan,
   projectedLegs,
 } from "./TransactionPlanEvaluation.ts";
@@ -868,18 +869,28 @@ function planProjection(input: {
     ...projectionLegs({
       facts: input.facts,
       submitted: EffectArray.filter(input.stored, (move) => move.result === "executed"),
-      dates: effectiveDatesOf(input.open),
+      dates: effectiveDatesOf(input.open, input.facts),
     }),
   ];
 }
 
 function effectiveDatesOf(
-  moves: ReadonlyArray<Pick<TransactionPlanMove, "effectiveDate">>,
+  moves: ReadonlyArray<Pick<TransactionPlanMove, "kind" | "runDay" | "effectiveDate">>,
+  facts?: Pick<TransactionPlanTeamFacts, "today" | "timing">,
 ): ReadonlyArray<StoredMoveDate> {
   return [
     ...new Set(
       EffectArray.flatMap(moves, (move) => {
-        const flatMapped17 = move.effectiveDate === undefined ? [] : [move.effectiveDate];
+        const effective =
+          move.effectiveDate ??
+          (facts === undefined
+            ? undefined
+            : effectiveDateOfMove({
+                move,
+                runDay: move.runDay ?? facts.today,
+                timing: facts.timing,
+              }));
+        const flatMapped17 = effective === undefined ? [] : [effective];
         return arrayValueIsArray(flatMapped17) ? flatMapped17 : [flatMapped17];
       }),
     ),

@@ -1232,6 +1232,10 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
             if (!Array.isArrayNonEmpty(teams)) {
               return [];
             }
+            const maxDate = dates.reduce<StoredMoveDate | undefined>(
+              (latest, date) => (latest === undefined || date > latest ? date : latest),
+              undefined,
+            );
             const rows = yield* database
               .select()
               .from(transactionMoves)
@@ -1242,8 +1246,8 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
                   eq(transactionMoves.result, "executed"),
                   or(
                     isNull(transactionMoves.effectiveDate),
-                    Array.isArrayNonEmpty(dates)
-                      ? anyOf(transactionMoves.effectiveDate, dates)
+                    maxDate !== undefined
+                      ? lte(transactionMoves.effectiveDate, maxDate)
                       : undefined,
                   ),
                 ),

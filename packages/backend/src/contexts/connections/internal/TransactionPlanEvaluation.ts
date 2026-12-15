@@ -159,11 +159,15 @@ export function projectedLegs(input: {
   readonly dates: ReadonlyArray<StoredMoveDate>;
 }): ReadonlyArray<TransactionPlanMove> {
   const players = new Map(EffectArray.map(input.roster, (player) => [player.key, player] as const));
-  const dates = new Set(input.dates);
+  const maxDate = input.dates.reduce<StoredMoveDate | undefined>(
+    (latest, date) => (latest === undefined || date > latest ? date : latest),
+    undefined,
+  );
   return EffectArray.filter(
     input.submitted,
     (move) =>
-      (move.effectiveDate === undefined || dates.has(move.effectiveDate)) &&
+      (move.effectiveDate === undefined ||
+        (maxDate !== undefined && move.effectiveDate <= maxDate)) &&
       !shownOnRoster(move, players, input.rule),
   );
 }
@@ -1939,6 +1943,14 @@ function effectiveDateFor(
   return move.effectiveDate ?? derivedEffectiveDate(runDay, timing);
 }
 
+export function effectiveDateOfMove(input: {
+  readonly move: Pick<TransactionPlanMove, "kind" | "effectiveDate">;
+  readonly runDay: StoredMoveDate;
+  readonly timing: TransactionPlanTiming;
+}): StoredMoveDate | undefined {
+  return effectiveDateFor(input.move, input.runDay, input.timing);
+}
+
 function derivedEffectiveDate(
   runDay: StoredMoveDate,
   timing: TransactionPlanTiming,
@@ -2180,7 +2192,13 @@ function movesById(
 }
 
 function comparePlanMoves(left: TransactionPlanMove, right: TransactionPlanMove): number {
-  return left.position - right.position || left.id.localeCompare(right.id);
+  const leftExecuted = left.result === "executed" ? 0 : 1;
+  const rightExecuted = right.result === "executed" ? 0 : 1;
+  return (
+    leftExecuted - rightExecuted ||
+    left.position - right.position ||
+    left.id.localeCompare(right.id)
+  );
 }
 
 function isAddKind(kind: TransactionPlanMove["kind"]): boolean {

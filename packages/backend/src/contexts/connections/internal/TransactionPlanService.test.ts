@@ -6391,3 +6391,116 @@ it.effect("dispatches and auto-runs a future-dated move only after the owner con
     assert.strictEqual(writes.requests.length, 1);
   }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
 });
+
+it.effect(
+  "unblocks an earlier-queued move and future evaluations after a next-day illegal-roster cure executes",
+  () => {
+    const writes = writeLayer(() => ({ status: "executed" }));
+    const nextDayTiming = {
+      rule: "next_day" as const,
+      currentDate: today,
+      periodStart: undefined,
+      timeZone: "America/Los_Angeles",
+    };
+    const initialFacts = league(
+      [
+        rostered("g1", "Filip Gustavsson", "BN", ["G"]),
+        rostered("f1", "Drake Batherson", "BN", ["LW"]),
+        rostered("f3", "William Karlsson", "BN", ["C"]),
+        { ...rostered("ir1", "Jesper Bratt", "IR+", ["LW"]), injured: true },
+      ],
+      [freeAgent("g2", "Dylan Garand", ["G"])],
+      {
+        slots: [bench("BN", 3), reserve("IR+", ["LW"])],
+        constraints: constraints(3, { reserveEligibility: { kind: "injury_status" } }),
+      },
+    ).facts;
+    const facts = new Map([[team, { ...initialFacts, timing: nextDayTiming }]]);
+    return Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+
+      const earlierSwap = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [addWithDrop("g2", "Dylan Garand", "g1", "Filip Gustavsson")],
+      });
+      const swapId = requireMoveId(earlierSwap.plan.moves[0]);
+      assert.strictEqual(earlierSwap.plan.moves[0]?.effectiveDate, "2026-11-15");
+
+      const illegalFacts = league(
+        [
+          rostered("g1", "Filip Gustavsson", "BN", ["G"]),
+          rostered("f1", "Drake Batherson", "BN", ["LW"]),
+          rostered("f3", "William Karlsson", "BN", ["C"]),
+          rostered("ir1", "Jesper Bratt", "IR+", ["LW"]),
+        ],
+        [freeAgent("g2", "Dylan Garand", ["G"]), freeAgent("f2", "Anton Lundell", ["C"])],
+        {
+          slots: [bench("BN", 3), reserve("IR+", ["LW"])],
+          constraints: constraints(3, { reserveEligibility: { kind: "injury_status" } }),
+        },
+      ).facts;
+      facts.set(team, { ...illegalFacts, timing: nextDayTiming });
+
+      const blockedPlan = yield* service.plan(owner, { team });
+      assert.strictEqual(
+        blockedPlan.moves.find((move) => move.move === swapId)?.validation.status,
+        "illegal",
+      );
+
+      const cure = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [
+          { ...drop("f1", "Drake Batherson"), group: "cure-bratt" },
+          {
+            kind: "activate",
+            player: "ir1",
+            group: "cure-bratt",
+            reason: "Activate Jesper Bratt.",
+          },
+        ],
+      });
+      assert.strictEqual(cure.refused.length, 0);
+      const cureMoveId = requireMoveId(cure.plan.moves.find((move) => move.kind === "drop"));
+      const cureRun = yield* service.confirm(owner, {
+        team,
+        moves: [cureMoveId],
+        key: "run-cure-bratt",
+      });
+      assert.strictEqual(cureRun.counts.executed, 2);
+
+      const unblockedPlan = yield* service.plan(owner, { team });
+      assert.strictEqual(
+        unblockedPlan.moves.find((move) => move.move === swapId)?.validation.status,
+        "current",
+      );
+
+      const proposedFuture = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [
+          {
+            ...addWithDrop("f2", "Anton Lundell", "f3", "William Karlsson"),
+            runDay: "2026-11-16",
+          },
+        ],
+      });
+      assert.strictEqual(proposedFuture.refused.length, 0);
+      assert.strictEqual(
+        proposedFuture.plan.moves.find((move) => move.adds[0]?.key === "f2")?.validation.status,
+        "current",
+      );
+
+      const swapRun = yield* service.confirm(owner, {
+        team,
+        moves: [swapId],
+        key: "run-earlier-swap",
+      });
+      assert.strictEqual(swapRun.counts.executed, 1);
+    }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
+  },
+);

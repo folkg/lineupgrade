@@ -1475,9 +1475,21 @@ it("counts a submitted leg the roster does not show and drops the one it shows",
       rule,
       roster: scenario.roster,
       submitted: [drop, activate],
-      dates: ["2026-11-16"],
+      dates: ["2026-11-14"],
     }),
     [],
+  );
+  assert.deepStrictEqual(
+    EffectArray.map(
+      projectedLegs({
+        rule,
+        roster: scenario.roster,
+        submitted: [drop, activate],
+        dates: ["2026-11-16"],
+      }),
+      (leg) => leg.id,
+    ),
+    [moveId("drop-a1"), moveId("activate-n1")],
   );
   assert.deepStrictEqual(
     projectedLegs({

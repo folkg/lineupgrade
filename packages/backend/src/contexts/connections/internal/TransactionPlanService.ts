@@ -1787,7 +1787,7 @@ export const TransactionPlanServiceLive = Layer.effect(
         ...(yield* repository.readSubmittedMoves({
           userId: input.userId,
           teams: [input.team],
-          dates: effectiveDatesOf(input.open),
+          dates: effectiveDatesOf(input.open, input.facts),
         })),
       ];
       const project = (
@@ -1795,7 +1795,7 @@ export const TransactionPlanServiceLive = Layer.effect(
         moves: ReadonlyArray<TransactionMoveRowRecord>,
       ): ReadonlyArray<TransactionPlanMove> => [
         ...moves,
-        ...projectionLegs({ facts, submitted, dates: effectiveDatesOf(moves) }),
+        ...projectionLegs({ facts, submitted, dates: effectiveDatesOf(moves, facts) }),
       ];
       const evaluation = evaluateTransactionPlan({
         facts: input.facts,
@@ -2935,7 +2935,7 @@ export const TransactionPlanServiceLive = Layer.effect(
                 ...projectionLegs({
                   facts,
                   submitted: EffectArray.filter(submitted, (move) => move.team === team),
-                  dates: effectiveDatesOf(teamMoves),
+                  dates: effectiveDatesOf(teamMoves, facts),
                 }),
               ],
               checkedAt: input.at,
