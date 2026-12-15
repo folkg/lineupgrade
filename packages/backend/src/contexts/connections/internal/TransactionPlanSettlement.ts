@@ -907,6 +907,7 @@ function projectionLegs(input: {
     roster: input.facts.roster,
     submitted: input.submitted,
     dates: input.dates,
+    today: input.facts.today,
   });
 }
 

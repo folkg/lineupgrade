@@ -157,6 +157,7 @@ export function projectedLegs(input: {
   readonly roster: ReadonlyArray<TransactionPlanRosterPlayer>;
   readonly submitted: ReadonlyArray<TransactionPlanMove>;
   readonly dates: ReadonlyArray<StoredMoveDate>;
+  readonly today?: StoredMoveDate | undefined;
 }): ReadonlyArray<TransactionPlanMove> {
   const players = new Map(EffectArray.map(input.roster, (player) => [player.key, player] as const));
   const maxDate = input.dates.reduce<StoredMoveDate | undefined>(
@@ -167,7 +168,9 @@ export function projectedLegs(input: {
     input.submitted,
     (move) =>
       (move.effectiveDate === undefined ||
-        (maxDate !== undefined && move.effectiveDate <= maxDate)) &&
+        (maxDate !== undefined &&
+          move.effectiveDate <= maxDate &&
+          (input.today === undefined || move.effectiveDate >= input.today))) &&
       !shownOnRoster(move, players, input.rule),
   );
 }
@@ -1152,8 +1155,70 @@ function planDependencies(
   addDestinationDependencies(entries, facts, dependencies);
   addPlaceDependencies({ entries, facts, rule, effects, dependencies, fundedBy, blocked });
   addGroupOrderDependencies(entries, dependencies);
+  addCureDependencies(entries, facts, rule, dependencies);
 
   return { dependencies, fundedBy, blocked };
+}
+
+function addCureDependencies(
+  entries: ReadonlyArray<TransactionPlanOrderMove>,
+  facts: TransactionPlanTeamFacts,
+  rule: RosterRule,
+  dependencies: Map<TransactionMoveId, Set<TransactionMoveId>>,
+): void {
+  const illegalKeys = new Set(
+    EffectArray.map(
+      rosterOccupancy({ rule, players: facts.roster }).illegal,
+      (occupant) => occupant.key,
+    ),
+  );
+  if (illegalKeys.size === 0) {
+    return;
+  }
+  const curingMoves = EffectArray.filter(entries, (entry) => {
+    const move = entry.move;
+    const committed =
+      move.result === "executed" || move.decision === "confirmed" || move.decision === "now";
+    if (!committed) {
+      return false;
+    }
+    const dropsIllegal = EffectArray.some(move.drops, (drop) => illegalKeys.has(drop.key));
+    const mover = moverKeyOf(move);
+    const activatesIllegal =
+      move.kind === "activate" && mover !== undefined && illegalKeys.has(mover);
+    return dropsIllegal || activatesIllegal;
+  });
+  if (curingMoves.length === 0) {
+    return;
+  }
+  const curingGroups = new Set(
+    EffectArray.flatMap(curingMoves, (entry) =>
+      entry.move.group === undefined ? [] : [entry.move.group],
+    ),
+  );
+  const curingIds = new Set(EffectArray.map(curingMoves, (entry) => entry.move.id));
+  for (const consumer of entries) {
+    if (
+      curingIds.has(consumer.move.id) ||
+      (consumer.move.group !== undefined && curingGroups.has(consumer.move.group))
+    ) {
+      continue;
+    }
+    const consumerDeps = dependencies.get(consumer.move.id);
+    if (consumerDeps === undefined) {
+      continue;
+    }
+    const consumerDay = runDayOf(consumer.move, facts.today);
+    for (const cure of curingMoves) {
+      const cureDay = runDayOf(cure.move, facts.today);
+      if (
+        cureDay <= consumerDay &&
+        !dependsTransitively(cure.move.id, consumer.move.id, dependencies)
+      ) {
+        consumerDeps.add(cure.move.id);
+      }
+    }
+  }
 }
 
 function addGroupOrderDependencies(

@@ -6504,3 +6504,116 @@ it.effect(
     }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
   },
 );
+
+it.effect(
+  "orders an open future-day illegal-roster cure ahead of an earlier-queued open swap on the same day",
+  () => {
+    const writes = writeLayer(() => ({ status: "executed" }));
+    const nextDayTiming = {
+      rule: "next_day" as const,
+      currentDate: today,
+      periodStart: undefined,
+      timeZone: "America/Los_Angeles",
+    };
+    const initialFacts = league(
+      [
+        rostered("g1", "Filip Gustavsson", "BN", ["G"]),
+        rostered("f1", "Drake Batherson", "BN", ["LW"]),
+        { ...rostered("ir1", "Jesper Bratt", "IR+", ["LW"]), injured: true },
+      ],
+      [freeAgent("g2", "Dylan Garand", ["G"])],
+      {
+        slots: [bench("BN", 2), reserve("IR+", ["LW"])],
+        constraints: constraints(2, { reserveEligibility: { kind: "injury_status" } }),
+      },
+    ).facts;
+    const facts = new Map([[team, { ...initialFacts, timing: nextDayTiming }]]);
+    return Effect.gen(function* () {
+      const service = yield* TransactionPlanService;
+      const database = yield* ConnectionsDatabase;
+      yield* TestClock.setTime(DateTime.toEpochMillis(at));
+      yield* seedTeam(database, owner, team);
+
+      const earlierSwap = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [
+          {
+            ...addWithDrop("g2", "Dylan Garand", "g1", "Filip Gustavsson"),
+            runDay: "2026-11-16",
+          },
+        ],
+      });
+      const swapId = requireMoveId(earlierSwap.plan.moves[0]);
+
+      const illegalFacts = league(
+        [
+          rostered("g1", "Filip Gustavsson", "BN", ["G"]),
+          rostered("f1", "Drake Batherson", "BN", ["LW"]),
+          rostered("ir1", "Jesper Bratt", "IR+", ["LW"]),
+        ],
+        [freeAgent("g2", "Dylan Garand", ["G"])],
+        {
+          slots: [bench("BN", 2), reserve("IR+", ["LW"])],
+          constraints: constraints(2, { reserveEligibility: { kind: "injury_status" } }),
+        },
+      ).facts;
+      facts.set(team, { ...illegalFacts, timing: nextDayTiming });
+
+      const cure = yield* service.propose(owner, {
+        team,
+        proposedBy: proposer,
+        moves: [
+          { ...drop("f1", "Drake Batherson"), group: "cure-bratt", runDay: "2026-11-16" },
+          {
+            kind: "activate",
+            player: "ir1",
+            group: "cure-bratt",
+            runDay: "2026-11-16",
+            reason: "Activate Jesper Bratt.",
+          },
+        ],
+      });
+      assert.strictEqual(cure.refused.length, 0);
+
+      const beforeConfirmPlan = yield* service.plan(owner, { team });
+      assert.strictEqual(
+        beforeConfirmPlan.moves.find((move) => move.move === swapId)?.validation.status,
+        "illegal",
+      );
+
+      const cureDropId = requireMoveId(
+        beforeConfirmPlan.moves.find((move) => move.kind === "drop"),
+      );
+      yield* service.confirm(owner, {
+        team,
+        moves: [cureDropId],
+        key: "confirm-cure-tomorrow",
+      });
+
+      const afterCureConfirmPlan = yield* service.plan(owner, { team });
+      assert.strictEqual(
+        afterCureConfirmPlan.moves.find((move) => move.move === swapId)?.validation.status,
+        "current",
+      );
+
+      yield* service.confirm(owner, {
+        team,
+        moves: [swapId],
+        key: "confirm-swap-tomorrow",
+      });
+
+      facts.set(team, {
+        ...illegalFacts,
+        today: "2026-11-16",
+        timing: { ...nextDayTiming, currentDate: "2026-11-16" },
+      });
+      const dueRun = yield* service.runDue(10, DateTime.add(at, { days: 2 }));
+      assert.strictEqual(dueRun.counts.executed, 3);
+      assert.deepStrictEqual(
+        writes.requests.map((request) => request.kind),
+        ["drop", "activate", "free_agent_add"],
+      );
+    }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
+  },
+);
