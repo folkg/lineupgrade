@@ -296,6 +296,49 @@ describe("address-based egress proxy", () => {
     );
   });
 
+  it("survives an abrupt client TCP reset during CONNECT resolution without crashing", async () => {
+    let releaseResolve: (() => void) | undefined;
+    const resolveStarted = new Promise<void>((resolve) => {
+      releaseResolve = resolve;
+    });
+    let finishResolve: ((addresses: ReadonlyArray<string>) => void) | undefined;
+    const fixture = await trackedHttpServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/plain" });
+      response.end("alive");
+    });
+    const proxy = await trackedProxy({
+      fixtureOrigins: [fixture.url],
+      resolve: (host) => {
+        if (host === "slow-reset.example") {
+          releaseResolve?.();
+          return new Promise<ReadonlyArray<string>>((resolve) => {
+            finishResolve = resolve;
+          });
+        }
+        return Promise.resolve(["127.0.0.1"]);
+      },
+    });
+
+    const url = new URL(proxy.url);
+    const client = connect({ host: url.hostname, port: Number(url.port) });
+    await new Promise<void>((resolve, reject) => {
+      client.once("error", reject);
+      client.once("connect", () => {
+        client.write(
+          "CONNECT slow-reset.example:443 HTTP/1.1\r\nHost: slow-reset.example:443\r\n\r\n",
+        );
+        resolve();
+      });
+    });
+    await resolveStarted;
+    client.resetAndDestroy();
+    finishResolve?.(["93.184.216.34"]);
+
+    const health = await plainRequest(proxy.url, `${fixture.url}ok`);
+    expect(health.status).toBe(200);
+    expect(health.body).toBe("alive");
+  });
+
   it("refuses public non-HTTP/HTTPS ports while keeping fixture origins reachable", async () => {
     const refusals: EgressRefusal[] = [];
     const proxy = await trackedProxy({

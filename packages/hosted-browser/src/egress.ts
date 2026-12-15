@@ -142,6 +142,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
   server.on("connection", (socket) => {
     sockets.add(socket);
+    socket.on("error", () => socket.destroy());
     socket.setTimeout(socketIdleTimeoutMillis, () => socket.destroy());
     socket.once("close", () => sockets.delete(socket));
   });
@@ -152,6 +153,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
   server.on("connect", (request, clientSocket, head) => {
     sockets.add(clientSocket);
+    clientSocket.on("error", () => clientSocket.destroy());
     if (clientSocket instanceof Socket) {
       clientSocket.setTimeout(socketIdleTimeoutMillis, () => clientSocket.destroy());
     }
@@ -161,6 +163,7 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
 
   server.on("upgrade", (request, clientSocket, head) => {
     sockets.add(clientSocket);
+    clientSocket.on("error", () => clientSocket.destroy());
     if (clientSocket instanceof Socket) {
       clientSocket.setTimeout(socketIdleTimeoutMillis, () => clientSocket.destroy());
     }
@@ -299,6 +302,10 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
     upstream.end();
   }
 
+  function isSocketClosed(socket: Duplex): boolean {
+    return socket.destroyed;
+  }
+
   async function tunnel(
     request: IncomingMessage,
     clientSocket: Duplex,
@@ -310,6 +317,9 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
       return;
     }
     const allowed = await destination(target.host, target.port);
+    if (isSocketClosed(clientSocket)) {
+      return;
+    }
     if (allowed._tag === "Refused") {
       clientSocket.end(
         `HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(
@@ -326,10 +336,20 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
     try {
       upstream = await dial(allowed.address, target.port);
     } catch {
-      clientSocket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+      if (!isSocketClosed(clientSocket)) {
+        clientSocket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+      }
+      return;
+    }
+    if (isSocketClosed(clientSocket)) {
+      upstream.destroy();
       return;
     }
     sockets.add(upstream);
+    upstream.on("error", () => {
+      upstream.destroy();
+      clientSocket.destroy();
+    });
     upstream.setTimeout(socketIdleTimeoutMillis, () => upstream.destroy());
     upstream.once("close", () => sockets.delete(upstream));
     clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -338,7 +358,6 @@ export async function createEgressProxy(options: EgressProxyOptions = {}): Promi
     }
     upstream.pipe(clientSocket);
     clientSocket.pipe(upstream);
-    upstream.once("error", () => clientSocket.destroy());
     clientSocket.once("error", () => upstream.destroy());
     clientSocket.once("close", () => upstream.destroy());
     upstream.once("close", () => clientSocket.destroy());

@@ -91,6 +91,7 @@ export function createHostedBrowserService(
     respond(response, 404, { status: "not_found" });
   });
   server.on("upgrade", (request, socket, head) => {
+    socket.on("error", () => socket.destroy());
     let pathname: string;
     try {
       pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
