@@ -641,14 +641,6 @@ export const TransactionPlanServiceLive = Layer.effect(
           at,
           moves: [first, ...rest],
         });
-        yield* Effect.forEach(
-          [...scheduledByDay.entries()],
-          ([runDay, scheduledAt]) =>
-            Schema.is(StoredMoveDate)(runDay)
-              ? dispatchIfSoon({ team: input.team, runDay, scheduledAt, at })
-              : Effect.void,
-          { concurrency: 4 },
-        );
       }
 
       return {
@@ -1291,12 +1283,14 @@ export const TransactionPlanServiceLive = Layer.effect(
           surface: decision.surface,
         })),
       });
-      yield* dispatchIfSoon({
-        team: input.team,
-        runDay: input.runDay,
-        scheduledAt,
-        at,
-      });
+      if (!dayChanged && move.decision === "confirmed") {
+        yield* dispatchIfSoon({
+          team: input.team,
+          runDay: input.runDay,
+          scheduledAt,
+          at,
+        });
+      }
 
       return {
         plan: yield* readView({ userId, team: input.team, facts, at }),
@@ -2380,6 +2374,26 @@ export const TransactionPlanServiceLive = Layer.effect(
         at,
       });
       if (!EffectArray.some(decisions, (entry) => entry.decision === "now")) {
+        const toDispatch = new Map<
+          string,
+          { readonly runDay: StoredMoveDate; readonly scheduledAt: DateTime.Utc }
+        >();
+        for (const move of targets) {
+          if (move.runDay !== undefined && move.scheduledAt !== undefined) {
+            toDispatch.set(move.runDay, { runDay: move.runDay, scheduledAt: move.scheduledAt });
+          }
+        }
+        yield* Effect.forEach(
+          [...toDispatch.values()],
+          (entry) =>
+            dispatchIfSoon({
+              team: input.team,
+              runDay: entry.runDay,
+              scheduledAt: entry.scheduledAt,
+              at,
+            }),
+          { concurrency: 4 },
+        );
         return {
           status: "confirmed",
           confirmed: EffectArray.map(decisions, (entry) => entry.move),
@@ -3308,7 +3322,7 @@ export const TransactionPlanServiceLive = Layer.effect(
             scheduledByDay.set(runDay, scheduledAt);
           }
           updates.push({ move: move.id, scheduledAt });
-          if (scheduledAt !== undefined) {
+          if (scheduledAt !== undefined && move.decision === "confirmed") {
             toDispatch.set(`${move.team}:${runDay}`, { team: move.team, runDay, scheduledAt });
           }
         }

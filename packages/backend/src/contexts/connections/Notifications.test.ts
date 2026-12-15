@@ -271,3 +271,40 @@ const MissingEmailTestLayer = Layer.mergeAll(
   MissingEmailNotificationsLayer,
   RepositoryLayer,
 ).pipe(Layer.provideMerge(DatabaseLayer), Layer.provide(NodeCrypto.layer), Layer.orDie);
+
+const ImmediateRepositoryLayer = ConnectionRepository.layer.pipe(
+  Layer.provide(DatabaseLayer),
+  Layer.provide(NotificationsLayer),
+);
+const ImmediateConnectionsLayer = ConnectionsLive.pipe(
+  Layer.provide(ImmediateRepositoryLayer),
+  Layer.provideMerge(ProviderFakeTest),
+  Layer.provide(EncryptionTestLayer),
+  Layer.provide(NodeCrypto.layer),
+);
+const ImmediateTestLayer = Layer.mergeAll(
+  ImmediateConnectionsLayer,
+  NotificationsLayer,
+  ImmediateRepositoryLayer,
+  EmailDeliveryTest,
+).pipe(Layer.provideMerge(DatabaseLayer), Layer.provide(NodeCrypto.layer), Layer.orDie);
+
+it.effect(
+  "sends the reconnect email immediately when a connection flips to reconnect-required",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+      const repository = yield* ConnectionRepository;
+      const outbox = yield* EmailOutbox;
+
+      const ready = yield* connect(connections);
+
+      yield* repository.markReconnectRequired(owner, [
+        { id: ready.id, expectedGeneration: credentialGeneration(ready) },
+      ]);
+
+      const sent = yield* outbox.messages;
+      assert.strictEqual(sent.length, 1);
+      assert.strictEqual(sent[0]?.purpose, "connection-reconnect-required");
+    }).pipe(Effect.provide(ImmediateTestLayer)),
+);

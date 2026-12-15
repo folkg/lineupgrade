@@ -2967,8 +2967,9 @@ it("leaves confirmation to the owner and says a saved move waits", async () => {
   expect(EffectArray.map(listed.result.tools, (tool) => tool.name)).not.toContain(
     "confirm_transaction_move",
   );
-  expect(propose.description).toContain("A saved move waits in Today for the owner to confirm it");
+  expect(propose.description).toContain("Moves wait for the owner to confirm");
   expect(propose.description).toContain("no tool confirms a move");
+  expect(propose.description).toContain("Confirmed future moves auto-run on `window`");
 });
 
 it("asks an agent for adds, drops, reserves, and activations, in plain words", async () => {

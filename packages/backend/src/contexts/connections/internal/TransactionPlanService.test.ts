@@ -6321,3 +6321,73 @@ it.effect(
       ),
     ),
 );
+
+it.effect("dispatches and auto-runs a future-dated move only after the owner confirms it", () => {
+  const writes = writeLayer(() => ({ status: "executed" }));
+  const facts = new Map([
+    [
+      team,
+      league([rostered("a1", "Roster One", "BN", ["RB"])], [], {
+        slots: [bench("BN", 2)],
+        constraints: constraints(2),
+      }).facts,
+    ],
+  ]);
+  return Effect.gen(function* () {
+    const service = yield* TransactionPlanService;
+    const database = yield* ConnectionsDatabase;
+    yield* TestClock.setTime(DateTime.toEpochMillis(at));
+    yield* seedTeam(database, owner, team);
+
+    yield* service.saveTimingPreference(owner, {
+      enabled: true,
+      windowStartHour: 6,
+      timeZone: "America/Chicago",
+    });
+
+    const proposed = yield* service.propose(owner, {
+      team,
+      proposedBy: proposer,
+      moves: [{ ...drop("a1", "Roster One"), runDay: "2026-11-16" }],
+    });
+    const moveId = requireMoveId(proposed.plan.moves[0]);
+    const sendsAt = proposed.plan.moves[0]?.sendsAt;
+    assert.strictEqual(proposed.plan.moves[0]?.decision, "saved");
+    assert.isDefined(sendsAt);
+
+    const beforeConfirmDispatch = yield* service.dispatchUpcoming(
+      10,
+      DateTime.subtract(sendsAt, { minutes: 30 }),
+    );
+    assert.strictEqual(beforeConfirmDispatch.dispatched, 0);
+
+    const current = facts.get(team);
+    if (current === undefined) {
+      throw new Error("The league facts were not seeded");
+    }
+    facts.set(team, { ...current, today: "2026-11-16" });
+
+    const beforeConfirmRun = yield* service.runDueForTeam(team, sendsAt);
+    assert.strictEqual(beforeConfirmRun.counts.executed, 0);
+
+    facts.set(team, current);
+    const confirmed = yield* service.confirm(owner, {
+      team,
+      moves: [moveId],
+      key: "confirm-future-drop",
+    });
+    assert.strictEqual(confirmed.plan.moves[0]?.decision, "confirmed");
+    assert.strictEqual(confirmed.counts.executed, 0);
+
+    const afterConfirmDispatch = yield* service.dispatchUpcoming(
+      10,
+      DateTime.subtract(sendsAt, { minutes: 30 }),
+    );
+    assert.strictEqual(afterConfirmDispatch.dispatched, 1);
+
+    facts.set(team, { ...current, today: "2026-11-16" });
+    const afterConfirmRun = yield* service.runDueForTeam(team, sendsAt);
+    assert.strictEqual(afterConfirmRun.counts.executed, 1);
+    assert.strictEqual(writes.requests.length, 1);
+  }).pipe(Effect.provide(mutableFactsLayer(facts, writes.layer)));
+});

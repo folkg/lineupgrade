@@ -5,6 +5,7 @@ import {
   DateTime,
   Effect,
   Layer,
+  Option,
   Schema,
   Array as EffectArray,
   Order as EffectOrder,
@@ -39,6 +40,7 @@ import {
 } from "#contexts/connections/ConnectionLimits.ts";
 import type { FantasyTeam } from "#contexts/connections/FantasyTeam.ts";
 import { decodeTeamId } from "#contexts/connections/FantasyTeam.ts";
+import { Notifications } from "#contexts/connections/Notifications.ts";
 import type { ProviderTeam } from "#contexts/connections/Provider.ts";
 import { anyOf, excludedValues, maxInsertRows, mutateRows } from "#database/dbUtilities.ts";
 import { chunked } from "#utilities/collections.ts";
@@ -129,6 +131,7 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
   {
     make: Effect.gen(function* () {
       const database = yield* ConnectionsDatabase;
+      const notificationsService = yield* Effect.serviceOption(Notifications);
       const random = yield* SecureRandom.SecureRandom;
       const generateConnectionId = random.ulid.pipe(Effect.map(decodeConnectionId));
       const newNotificationId = random.ulid;
@@ -705,7 +708,8 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
             return [];
           }
           const at = yield* DateTime.now;
-          return yield* database
+          let insertedNotificationCount = 0;
+          const updated = yield* database
             .transaction((transaction) =>
               mutateRows(transaction, providerConnections, {
                 where: eq(providerConnections.userId, userId),
@@ -852,10 +856,12 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
                             ),
                           { concurrency: 1 },
                         );
-                        yield* transaction
+                        const inserted = yield* transaction
                           .insert(notifications)
                           .values(pending)
-                          .onConflictDoNothing({ target: notifications.incidentId });
+                          .onConflictDoNothing({ target: notifications.incidentId })
+                          .returning({ id: notifications.id });
+                        insertedNotificationCount += inserted.length;
                       }
                     }
                     return next;
@@ -871,6 +877,18 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
                 EffectArray.map(rows, (row) => recordToConnection(row, row.state)),
               ),
             );
+          if (insertedNotificationCount > 0 && Option.isSome(notificationsService)) {
+            yield* notificationsService.value.run(insertedNotificationCount, at).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning(
+                  "Immediate reconnect notification delivery deferred to scheduled tick",
+                  cause,
+                ),
+              ),
+              Effect.asVoid,
+            );
+          }
+          return updated;
         },
       );
 

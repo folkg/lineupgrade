@@ -16,6 +16,7 @@ import {
   cardIsOpenToday,
   cardIsScheduled,
   cardMembers,
+  cardNeedsScheduleConfirmation,
   cardNextActionLine,
   cardRetryDate,
   cardStatusLabel,
@@ -161,7 +162,9 @@ class SaveTransactionMoveCommand extends Command.Service<SaveTransactionMoveComm
     args: {
       team: Schema.String,
       move: Schema.String,
+      moves: Schema.Array(Schema.String),
       runDay: Schema.String,
+      confirmFuture: Schema.Boolean,
     },
     success: jsonView<TransactionMoveActionData>(),
     error: AppQueryError,
@@ -172,8 +175,24 @@ class SaveTransactionMoveCommand extends Command.Service<SaveTransactionMoveComm
     Effect.map(
       AppApi,
       (api) =>
-        ({ team, move, runDay }) =>
-          unwrapUseCase(api.saveTransactionMove({ team, move, runDay })),
+        ({ team, move, moves, runDay, confirmFuture }) =>
+          Effect.gen(function* () {
+            const saved = yield* unwrapUseCase(api.saveTransactionMove({ team, move, runDay }));
+            if (saved.status === "refused" || !confirmFuture) {
+              return saved;
+            }
+            const confirmed = yield* unwrapUseCase(
+              api.confirmTransactionMoves({
+                team,
+                moves,
+                key: `schedule:${move}:${runDay}`,
+              }),
+            );
+            if (confirmed.status === "refused") {
+              return { status: "refused" as const, refusals: confirmed.refusals };
+            }
+            return saved;
+          }),
     ),
   );
 }
@@ -414,6 +433,13 @@ const TransactionsPageModel = Schema.Struct({
 
 const TransactionsPageMessage = UiSchema.TaggedEnum({
   RunNow: { key: Schema.String, team: Schema.String, moves: Schema.Array(Schema.String) },
+  ConfirmSchedule: {
+    key: Schema.String,
+    team: Schema.String,
+    moves: Schema.Array(Schema.String),
+    runDay: Schema.optional(Schema.String),
+  },
+  ConfirmScheduleSucceeded: { key: Schema.String, runDay: Schema.optional(Schema.String) },
   RunScheduledNow: {
     key: Schema.String,
     team: Schema.String,
@@ -437,6 +463,7 @@ const TransactionsPageMessage = UiSchema.TaggedEnum({
     key: Schema.String,
     team: Schema.String,
     move: Schema.String,
+    moves: Schema.Array(Schema.String),
     runDay: Schema.String,
     todayDate: Schema.String,
   },
@@ -544,6 +571,52 @@ const TransactionsPageBase = Html.component({
           ),
         );
       },
+      ConfirmSchedule: ({ key, team, moves, runDay }) =>
+        $.evolve({
+          busyKeys: addKey($.model.busyKeys, key),
+          feedback: $.model.feedback?.cardKey === key ? undefined : $.model.feedback,
+        }).run(
+          ConfirmTransactionMovesCommand.make({
+            team,
+            moves,
+            key: `confirm-schedule:${key}:${runDay ?? "future"}`,
+          }).pipe(
+            Command.match({
+              onSuccess: (result) => {
+                if (result.status === "refused") {
+                  return TransactionsPageMessage.MutationFailed({
+                    message:
+                      result.refusals[0]?.detail ??
+                      "That scheduled move could not be confirmed right now.",
+                    needsSignIn: false,
+                    cardKey: key,
+                  });
+                }
+                return TransactionsPageMessage.ConfirmScheduleSucceeded({ key, runDay });
+              },
+              onFailure: (error) => {
+                const described = describeTransactionQueryError(error);
+                return TransactionsPageMessage.MutationFailed({
+                  message: described.message,
+                  needsSignIn: described.kind === "authentication",
+                  cardKey: key,
+                });
+              },
+            }),
+          ),
+        ),
+      ConfirmScheduleSucceeded: ({ key, runDay }) =>
+        $.evolve({
+          busyKeys: removeKey($.model.busyKeys, key),
+          feedback: {
+            type: "success",
+            message:
+              runDay !== undefined
+                ? `Confirmed for ${formatCalendarDate(runDay)}.`
+                : "Confirmed to run on schedule.",
+            needsSignIn: false,
+          },
+        }),
       RunScheduledNow: ({ key, team, leadMove, moves, runDay }) => {
         const snapshot = liveCardSnapshots.get(key);
         if (snapshot !== undefined) {
@@ -696,7 +769,7 @@ const TransactionsPageBase = Html.component({
           scheduleDate: value,
           scheduleError: undefined,
         }),
-      SaveMove: ({ key, team, move, runDay, todayDate }) => {
+      SaveMove: ({ key, team, move, moves, runDay, todayDate }) => {
         const trimmed = runDay.trim();
         if (!/^\d{4}-\d{2}-\d{2}$/u.test(trimmed)) {
           return $.evolve({
@@ -708,7 +781,13 @@ const TransactionsPageBase = Html.component({
           scheduleError: undefined,
           feedback: undefined,
         }).run(
-          SaveTransactionMoveCommand.make({ team, move, runDay: trimmed }).pipe(
+          SaveTransactionMoveCommand.make({
+            team,
+            move,
+            moves,
+            runDay: trimmed,
+            confirmFuture: trimmed > todayDate,
+          }).pipe(
             Command.match({
               onSuccess: (result) => {
                 if (result.status === "refused") {
@@ -1117,6 +1196,14 @@ const TransactionsPageBase = Html.component({
                                             (m) => m.status === "open_undecided",
                                           );
                                           const isScheduled = cardIsScheduled(card);
+                                          const needsScheduleConfirmation =
+                                            cardNeedsScheduleConfirmation(card);
+                                          const canRunSavedNow =
+                                            needsScheduleConfirmation &&
+                                            day.day !== undefined &&
+                                            day.day <= todayDate;
+                                          const canConfirmSchedule =
+                                            needsScheduleConfirmation && !canRunSavedNow;
                                           const canRetry =
                                             card.group?.status !== "partly_done" &&
                                             members.some(
@@ -1252,6 +1339,7 @@ const TransactionsPageBase = Html.component({
                                                               key: card.key,
                                                               team: card.lead.team.id,
                                                               move: card.lead.move,
+                                                              moves: moveIds,
                                                               runDay: selectedScheduleDate,
                                                               todayDate,
                                                             }),
@@ -1391,44 +1479,71 @@ const TransactionsPageBase = Html.component({
                                                                 : `Reschedule: ${leadSummary}`,
                                                             )
                                                           : undefined,
-                                                      primary: canRun
-                                                        ? Button(h, {
-                                                            state: isBusy ? "working" : "idle",
-                                                            completed:
-                                                              isCompleted &&
-                                                              completedOutcome === "ran",
-                                                            disabled:
-                                                              isBusy ||
-                                                              isCompleted ||
-                                                              isBlockedByValidation,
-                                                            onPress: TransactionsPageMessage.RunNow(
-                                                              {
-                                                                key: card.key,
-                                                                team: card.lead.team.id,
-                                                                moves: moveIds,
-                                                              },
-                                                            ),
-                                                            children: "Run now",
-                                                          }).attr(
-                                                            "aria-label",
-                                                            isCompleted &&
-                                                              completedOutcome === "ran"
-                                                              ? `Ran: ${leadSummary}`
-                                                              : `Run now: ${leadSummary}`,
-                                                          )
-                                                        : canRetry
+                                                      primary:
+                                                        canRun || canRunSavedNow
                                                           ? Button(h, {
                                                               state: isBusy ? "working" : "idle",
-                                                              disabled: isBusy || isCompleted,
+                                                              completed:
+                                                                isCompleted &&
+                                                                completedOutcome === "ran",
+                                                              disabled:
+                                                                isBusy ||
+                                                                isCompleted ||
+                                                                isBlockedByValidation,
                                                               onPress:
-                                                                TransactionsPageMessage.RetryMove({
+                                                                TransactionsPageMessage.RunNow({
                                                                   key: card.key,
                                                                   team: card.lead.team.id,
-                                                                  move: card.lead.move,
+                                                                  moves: moveIds,
                                                                 }),
-                                                              children: "Retry",
-                                                            })
-                                                          : undefined,
+                                                              children: "Run now",
+                                                            }).attr(
+                                                              "aria-label",
+                                                              isCompleted &&
+                                                                completedOutcome === "ran"
+                                                                ? `Ran: ${leadSummary}`
+                                                                : `Run now: ${leadSummary}`,
+                                                            )
+                                                          : canConfirmSchedule
+                                                            ? Button(h, {
+                                                                state: isBusy ? "working" : "idle",
+                                                                disabled:
+                                                                  isBusy ||
+                                                                  isCompleted ||
+                                                                  isBlockedByValidation,
+                                                                onPress:
+                                                                  TransactionsPageMessage.ConfirmSchedule(
+                                                                    {
+                                                                      key: card.key,
+                                                                      team: card.lead.team.id,
+                                                                      moves: moveIds,
+                                                                      ...(day.day === undefined
+                                                                        ? {}
+                                                                        : { runDay: day.day }),
+                                                                    },
+                                                                  ),
+                                                                children: "Confirm schedule",
+                                                              }).attr(
+                                                                "aria-label",
+                                                                `Confirm schedule: ${leadSummary}`,
+                                                              )
+                                                            : canRetry
+                                                              ? Button(h, {
+                                                                  state: isBusy
+                                                                    ? "working"
+                                                                    : "idle",
+                                                                  disabled: isBusy || isCompleted,
+                                                                  onPress:
+                                                                    TransactionsPageMessage.RetryMove(
+                                                                      {
+                                                                        key: card.key,
+                                                                        team: card.lead.team.id,
+                                                                        move: card.lead.move,
+                                                                      },
+                                                                    ),
+                                                                  children: "Retry",
+                                                                })
+                                                              : undefined,
                                                     }),
                                               ],
                                             }),

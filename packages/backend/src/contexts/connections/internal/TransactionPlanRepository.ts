@@ -1577,10 +1577,7 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
             .where(
               and(
                 openMovePredicate(transactionMoves),
-                or(
-                  eq(transactionMoves.decision, "saved"),
-                  eq(transactionMoves.decision, "confirmed"),
-                ),
+                eq(transactionMoves.decision, "confirmed"),
                 isNotNull(transactionMoves.scheduledAt),
                 gt(transactionMoves.scheduledAt, DateTime.toDateUtc(input.after)),
                 lte(transactionMoves.scheduledAt, DateTime.toDateUtc(input.before)),
@@ -1625,10 +1622,7 @@ export class TransactionPlanRepository extends Context.Service<TransactionPlanRe
                 and(
                   eq(transactionMoves.teamId, input.team),
                   openMovePredicate(transactionMoves),
-                  or(
-                    eq(transactionMoves.decision, "saved"),
-                    eq(transactionMoves.decision, "confirmed"),
-                  ),
+                  anyOf(transactionMoves.decision, ["now", "confirmed"]),
                   or(isNull(transactionMoves.runDay), lte(transactionMoves.runDay, input.before)),
                 ),
               )

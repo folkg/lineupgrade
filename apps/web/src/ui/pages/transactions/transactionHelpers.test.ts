@@ -81,7 +81,7 @@ describe("transactionHelpers stale validation state", () => {
   it("marks a stale scheduled card as Needs attention while preserving its schedule line", () => {
     const card = makeCard(
       makeMove({
-        status: "open_saved",
+        status: "open_confirmed",
         runDay: "2026-12-06",
         validation: {
           status: "stale",
@@ -100,6 +100,25 @@ describe("transactionHelpers stale validation state", () => {
     expect(cardStatusLabel(card)).toEqual({ tone: "accent", label: "Needs attention" });
     expect(cardNextActionLine(card)).toContain("Scheduled for");
     expect(cardSuggestedScheduleDate(card, "2026-12-06")).toBe("2026-12-07");
+  });
+
+  it("distinguishes unconfirmed future proposals from confirmed scheduled moves", () => {
+    const proposed = makeCard({
+      ...makeMove({ status: "open_saved", runDay: "2026-12-09" }),
+      sendsAt: "2026-12-09T12:18:00.000Z",
+    });
+    const confirmed = makeCard({
+      ...makeMove({ status: "open_confirmed", runDay: "2026-12-09" }),
+      sendsAt: "2026-12-09T12:18:00.000Z",
+    });
+
+    expect(cardStatusLabel(proposed)).toEqual({ tone: "accent", label: "Needs confirmation" });
+    expect(cardNextActionLine(proposed)).toContain("Proposed for December 9");
+    expect(cardNextActionLine(proposed)).toContain("confirm to run");
+
+    expect(cardStatusLabel(confirmed)).toEqual({ tone: "neutral", label: "Scheduled" });
+    expect(cardNextActionLine(confirmed)).toContain("Scheduled for December 9");
+    expect(cardNextActionLine(confirmed)).toContain("runs ");
   });
 
   it("keeps a current undecided card runnable with fallback schedule date", () => {

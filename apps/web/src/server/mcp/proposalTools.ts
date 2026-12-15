@@ -232,7 +232,7 @@ export const proposalTools = Toolkit.make(
     .annotate(Tool.OpenWorld, false),
   Tool.make("propose_transactions", {
     description:
-      "Add or amend a team's queue: add, claim, drop, stash, or activate. Put swap drops on the add/claim move. Stash/activate name `player`; the server chooses the place. Name no slot. `window` is the send day, not the effective date. A saved move waits in Today for the owner to confirm it; no tool confirms a move. `fallbacks` try if a claim loses. Cross-league refs: `reference_invalid`.",
+      "Add or amend a team's queue: add, claim, drop, stash, or activate. Put swap drops on the add/claim move. Stash/activate name `player`; the server chooses the place. Name no slot. `window` is send day, not effective date. Moves wait for the owner to confirm; no tool confirms a move. Confirmed future moves auto-run on `window`. `fallbacks` retry lost claims. Cross-league: `reference_invalid`.",
     parameters: ProposeAgentTransactionsInput,
     success: Schema.toCodecJson(ProposedTransactions),
     failure: ToolFailure,

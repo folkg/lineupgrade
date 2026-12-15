@@ -113,7 +113,16 @@ const CredentialCensusLayer = CredentialKeyCensusLive.pipe(
   ),
   Layer.provide(CredentialEncryptionLayer),
 );
-const RepositoryLayer = ConnectionRepository.layer.pipe(Layer.provide(ConnectionsDatabase.layer));
+const UserDirectoryLayer = UserDirectoryLive.pipe(Layer.provide(AuthDatabase.layer));
+const NotificationsLayer = NotificationsLive.pipe(
+  Layer.provide(ConnectionsDatabase.layer),
+  Layer.provide(UserDirectoryLayer),
+  Layer.provide(EmailDeliveryLayer),
+);
+const RepositoryLayer = ConnectionRepository.layer.pipe(
+  Layer.provide(ConnectionsDatabase.layer),
+  Layer.provide(NotificationsLayer),
+);
 const ConnectionsLayer = ConnectionsLive.pipe(
   Layer.provide(RepositoryLayer),
   Layer.provide(ProviderLayer),
@@ -263,12 +272,6 @@ const AutomationLayer = AutomationLive.pipe(
   Layer.provide(TransactionPlansLayer),
   Layer.provide(RetentionSweepLayer),
   Layer.provide(CredentialCensusLayer),
-);
-const UserDirectoryLayer = UserDirectoryLive.pipe(Layer.provide(AuthDatabase.layer));
-const NotificationsLayer = NotificationsLive.pipe(
-  Layer.provide(ConnectionsDatabase.layer),
-  Layer.provide(UserDirectoryLayer),
-  Layer.provide(EmailDeliveryLayer),
 );
 const FeedbackRepositoryLayer = FeedbackRepository.layer.pipe(
   Layer.provide(FeedbackDatabase.layer),

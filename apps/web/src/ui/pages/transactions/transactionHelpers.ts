@@ -221,6 +221,14 @@ export function cardIsScheduled(card: GroupCard): boolean {
   );
 }
 
+export function cardNeedsScheduleConfirmation(card: GroupCard): boolean {
+  const members = cardMembers(card);
+  return (
+    !members.some((move) => move.status === "open_undecided") &&
+    members.some((move) => move.status === "open_saved")
+  );
+}
+
 export function cardIsBlockedByValidation(card: GroupCard): boolean {
   return cardMembers(card).some(
     (move) => move.validation.status === "stale" || move.validation.status === "illegal",
@@ -315,9 +323,13 @@ export function cardStatusLabel(card: GroupCard): {
       : { tone: "accent", label: "Needs your decision" };
   }
   if (statuses.every((status) => status === "open_saved" || status === "open_confirmed")) {
-    return cardIsBlockedByValidation(card)
-      ? { tone: "accent", label: "Needs attention" }
-      : { tone: "neutral", label: "Scheduled" };
+    if (cardIsBlockedByValidation(card)) {
+      return { tone: "accent", label: "Needs attention" };
+    }
+    if (statuses.some((status) => status === "open_saved")) {
+      return { tone: "accent", label: "Needs confirmation" };
+    }
+    return { tone: "neutral", label: "Scheduled" };
   }
   if (
     statuses.some(
@@ -348,8 +360,16 @@ export function cardNextActionLine(card: GroupCard): string | undefined {
     const runDay = card.lead.runDay;
     const sendsAt = card.lead.sendsAt;
     const effectiveDate = card.lead.effectiveDate;
-    const schedulePart =
-      sendsAt !== undefined
+    const needsConfirmation = cardNeedsScheduleConfirmation(card);
+    const schedulePart = needsConfirmation
+      ? sendsAt !== undefined
+        ? runDay !== undefined
+          ? `Proposed for ${formatCalendarDate(runDay)} · confirm to run ${formatDateTime(sendsAt)}`
+          : `Confirm to run ${formatDateTime(sendsAt)}`
+        : runDay !== undefined
+          ? `Proposed for ${formatCalendarDate(runDay)} · confirm to run automatically`
+          : "Confirm to run automatically"
+      : sendsAt !== undefined
         ? runDay !== undefined
           ? `Scheduled for ${formatCalendarDate(runDay)} · runs ${formatDateTime(sendsAt)}`
           : `Runs ${formatDateTime(sendsAt)}`
