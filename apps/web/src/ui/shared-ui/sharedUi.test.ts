@@ -11,6 +11,14 @@ import { Card, CardNote } from "#ui/shared-ui/Card.ts";
 import { ConfirmPrompt, ConfirmPromptEvents } from "#ui/shared-ui/ConfirmDialog.ts";
 import { Form } from "#ui/shared-ui/Form.ts";
 import { SelectField } from "#ui/shared-ui/SelectField.ts";
+import {
+  BadgeSkeleton,
+  IconButtonSkeleton,
+  ListSkeleton,
+  SwitchSkeleton,
+  TableSkeleton,
+  TextSkeleton,
+} from "#ui/shared-ui/Skeleton.ts";
 import { Switch } from "#ui/shared-ui/Switch.ts";
 import { Table } from "#ui/shared-ui/Table.ts";
 import { TextArea } from "#ui/shared-ui/TextArea.ts";
@@ -251,6 +259,47 @@ describe("shared-ui", () => {
           expect(play.root.model()?.lastBrowserAction).toBe("back");
         }),
       ),
+    );
+  });
+
+  it("uses viewport-synced skeleton-shimmer without transforms on every skeleton variant", async () => {
+    const SkeletonFixtureMessage = UiSchema.TaggedEnum({
+      Noop: {},
+    });
+    const SkeletonFixture = Html.component({
+      name: "SkeletonFixture",
+      model: Schema.Struct({}),
+      message: SkeletonFixtureMessage,
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        h.div.children(
+          TextSkeleton(h, { type: "body", width: "w-24" }),
+          BadgeSkeleton(h),
+          SwitchSkeleton(h),
+          IconButtonSkeleton(h),
+          ListSkeleton(h, { count: 1, label: "Loading moves" }),
+          TableSkeleton(h, {
+            label: "Loading table",
+            columns: [{ label: "Player" }, { label: "Pts", align: "end" }],
+            rows: 1,
+          }),
+        ),
+    });
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const rendered = yield* HtmlServer.renderToHtml(SkeletonFixture, {});
+        const shimmerClasses = [
+          ...rendered.html.matchAll(/class="([^"]*skeleton-shimmer[^"]*)"/gu),
+        ].map((match) => match[1] ?? "");
+        expect(shimmerClasses.length).toBeGreaterThanOrEqual(10);
+        expect(rendered.html).not.toContain("animate-pulse");
+        for (const className of shimmerClasses) {
+          expect(className).not.toMatch(/translate|transform|scale|rotate/u);
+        }
+      }),
     );
   });
 });

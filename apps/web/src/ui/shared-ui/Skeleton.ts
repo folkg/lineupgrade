@@ -25,7 +25,7 @@ export function TextSkeleton<M>(
     .class(cx("relative block max-w-full", typeClass[options.type], options.width ?? "w-24"))
     .children(
       h.span.class("invisible whitespace-nowrap").children("Aa"),
-      h.span.class("absolute inset-x-0 top-1/2 h-[0.62em] -translate-y-1/2 skeleton-shimmer"),
+      h.span.class("absolute inset-x-0 inset-y-0 my-auto h-[0.62em] skeleton-shimmer"),
     );
 }
 
