@@ -70,6 +70,12 @@ const invariants = [
       "providerResponse" in snapshot.state.value === (snapshot.state.path === "Verifying"),
   ),
   define.state(
+    "Verifying provider response matches its write intent status",
+    ({ snapshot }) =>
+      snapshot.state.value._tag !== "Verifying" ||
+      snapshot.state.value.providerResponse === snapshot.state.value.writeIntent.status,
+  ),
+  define.state(
     "terminal runs own a verified outcome",
     ({ snapshot }) =>
       ["Completed", "Skipped", "Blocked", "Failed", "Uncertain", "Superseded"].includes(

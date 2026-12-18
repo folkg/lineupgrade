@@ -110,7 +110,18 @@ export const LineupWorkerLive = Layer.effect(
         const stopDetail = start === undefined ? undefined : stopped.get(start.connectionId);
         const status = start === undefined ? undefined : statuses.get(start.connectionId);
         if (stopDetail !== undefined || (start !== undefined && status !== "ready")) {
-          yield* refuseRun(runId, stopDetail ?? providerSessionRefusal(status ?? "missing"));
+          const refused = yield* Effect.result(
+            refuseRun(runId, stopDetail ?? providerSessionRefusal(status ?? "missing")),
+          );
+          if (refused._tag === "Failure") {
+            failure = refused.failure;
+            yield* Effect.annotateCurrentSpan({
+              "lineup.run": runId,
+              "app.outcome": "failure",
+              "error.type": refused.failure._tag,
+            });
+            yield* Effect.logWarning("A lineup delivery could not be refused");
+          }
           continue;
         }
         const result = yield* Effect.result(processRun(runId));
@@ -150,6 +161,17 @@ export const LineupWorkerLive = Layer.effect(
       const claimed = yield* repository.claim(runId, now);
       if (Option.isNone(claimed)) {
         return;
+      }
+      if (claimed.value.resumeVerification) {
+        const state = claimed.value.record.state;
+        if (state._tag === "Applying" || state._tag === "Verifying") {
+          return yield* uncertain(
+            claimed.value,
+            state.writeIntent.id,
+            "readback_unavailable",
+            `The response from your league could not be verified: ${detail}`,
+          );
+        }
       }
       yield* block(claimed.value, "connection_not_ready", `Not started: ${detail}`);
     });
@@ -504,8 +526,9 @@ export const LineupWorkerLive = Layer.effect(
     ) {
       const plan = intent.plan;
       if (plan === undefined || plan._tag !== "explicit_assignments") {
-        return yield* block(
+        return yield* fail(
           run,
+          intent,
           "write_intent_missing",
           "The run expected a durable explicit assignment plan but none was found.",
         );
@@ -645,8 +668,9 @@ export const LineupWorkerLive = Layer.effect(
       }
       const intent = yield* repository.loadWriteIntent(state.writeIntent.id);
       if (intent === undefined) {
-        return yield* block(
+        return yield* fail(
           run,
+          undefined,
           "write_intent_missing",
           "The run expected a durable write intent but none was found.",
         );
@@ -662,13 +686,19 @@ export const LineupWorkerLive = Layer.effect(
         );
       }
       const context = loaded.owned;
-      const provider = yield* providerOf(run, context);
-      if (provider === undefined) {
-        return;
+      const provider = yield* Effect.result(registry.requireProvider(context.connection.provider));
+      if (provider._tag === "Failure") {
+        return yield* uncertain(
+          run,
+          intent.id,
+          "readback_unavailable",
+          "The response from your league could not be verified because this team's league site is not configured for this deployment.",
+          planRecordOf(intent.plan),
+        );
       }
       return yield* verify(
         run,
-        provider,
+        provider.success,
         intent,
         state.writeIntent.status === "accepted" ? "accepted" : "unknown",
       );

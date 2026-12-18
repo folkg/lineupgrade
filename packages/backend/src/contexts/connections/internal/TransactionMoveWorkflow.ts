@@ -139,7 +139,8 @@ const claimLostOn = {
     },
     {
       target: "claim_lost_retrying",
-      guard: ({ event }) => event._tag === "ClaimLost" && event.result === "pending",
+      guard: ({ event }) =>
+        event._tag === "ClaimLost" && event.result === "pending" && event.attemptedFallback,
       data: () => ({}),
     },
     {

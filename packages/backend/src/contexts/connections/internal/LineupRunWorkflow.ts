@@ -491,17 +491,20 @@ export const LineupRunWorkflow = defineMachine<LineupRunState, LineupRunEvent>({
         ReconciliationStarted: {
           guard: ({ state }) => state.writeIntent !== undefined,
           target: "Verifying",
-          data: ({ state, event }) => ({
-            ...content(state),
-            lease: event.lease,
-            attempt: event.attempt,
-            writeIntent: {
-              ...uncertainWriteIntent(state),
-              status: state.writeIntent?.status === "accepted" ? "accepted" : "unknown",
-            },
-            providerResponse: "unknown",
-            updatedAt: event.at,
-          }),
+          data: ({ state, event }) => {
+            const response = state.writeIntent?.status === "accepted" ? "accepted" : "unknown";
+            return {
+              ...content(state),
+              lease: event.lease,
+              attempt: event.attempt,
+              writeIntent: {
+                ...uncertainWriteIntent(state),
+                status: response,
+              },
+              providerResponse: response,
+              updatedAt: event.at,
+            };
+          },
         },
         Superseded: terminal("Superseded"),
       },

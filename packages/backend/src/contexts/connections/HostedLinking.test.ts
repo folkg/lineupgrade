@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node-shared/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { decodeUserId } from "@lineupgrade/backend/auth/User";
-import { Duration, Effect, Layer, Redacted, Schema, Array as EffectArray } from "effect";
+import { DateTime, Duration, Effect, Layer, Redacted, Schema, Array as EffectArray } from "effect";
 import { TestClock } from "effect/testing";
 
 import { decodeProviderKey } from "#contexts/connections/ProviderKey.ts";
@@ -367,6 +367,39 @@ it.effect("rate-limits repeated session creation", () =>
 
     assert.instanceOf(error, HostedLinkingRateLimited);
   }).pipe(Effect.provide(HostedLinkingTestLayer)),
+);
+
+it.effect(
+  "refuses cancel and expiry while a session is completing without releasing its lock",
+  () =>
+    Effect.gen(function* () {
+      const hosted = yield* HostedLinking;
+      const repository = yield* HostedLinkingRepository;
+      const started = yield* hosted.start(owner, startInput);
+      const loaded = yield* repository.loadOwned(owner, started.session.id);
+      const claimed = yield* repository.claimCompletion(owner, {
+        id: started.session.id,
+        ticketHash: loaded.ticketHash,
+        at: yield* DateTime.now,
+      });
+      assert.strictEqual(claimed.state._tag, "Completing");
+
+      const cancelError = yield* Effect.flip(hosted.cancel(owner, [{ id: started.session.id }]));
+      assert.instanceOf(cancelError, HostedLinkingNotActive);
+      assert.strictEqual(cancelError.status, "completing");
+
+      yield* TestClock.adjust(Duration.minutes(11));
+
+      const expireError = yield* Effect.flip(hosted.expire(owner, [{ id: started.session.id }]));
+      assert.instanceOf(expireError, HostedLinkingNotActive);
+      assert.strictEqual(expireError.status, "completing");
+
+      const overlappingStart = yield* Effect.flip(hosted.start(owner, startInput));
+      assert.instanceOf(overlappingStart, HostedLinkingSessionActive);
+
+      const stillCompleting = yield* repository.loadOwned(owner, started.session.id);
+      assert.strictEqual(stillCompleting.state._tag, "Completing");
+    }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
 const EncryptionTestLayer = ConnectionCredentialEncryption.forKey(

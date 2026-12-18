@@ -2034,6 +2034,80 @@ it.effect("backs off retries exponentially and fails permanently at the retry li
   }).pipe(Effect.provide(LineupTestLayer)),
 );
 
+it.effect(
+  "records uncertain instead of rejecting when refusing a run with an in-flight write on a disconnected connection",
+  () =>
+    Effect.gen(function* () {
+      const worker = yield* LineupWorker;
+      const repository = yield* LineupRunRepository;
+      const connections = yield* Connections;
+      const fake = yield* FakeProviderWorld;
+      const team = yield* seedOne(fake, teamFixture("461.l.1000.t.1", "Alpha"));
+      const now = yield* DateTime.now;
+      const created = yield* repository.createRequest({
+        userId: owner,
+        requestId: lineupRequest(team.id, requestId).requestId,
+        intent: "refuse-in-flight",
+        runs: [
+          {
+            team: team.id,
+            connectionId: team.connectionId,
+            target: { coverage: "week", week: 3 },
+            trigger: "manual",
+          },
+        ],
+      });
+      const run = Array.getUnsafe(created.runs, 0);
+      const claimed = yield* repository.claim(run.id, now);
+      if (Option.isNone(claimed)) {
+        assert.fail("Expected run to be claimed");
+      }
+      const observation: LineupObservation = {
+        target: { coverage: "week", week: 3 },
+        players: [],
+        lockedPlayers: 0,
+        editablePlayers: 0,
+      };
+      yield* repository.recordObservation({
+        runId: run.id,
+        lease: claimed.value.lease,
+        observation,
+        at: now,
+      });
+      const plan = {
+        _tag: "native_action" as const,
+        target: { coverage: "week" as const, week: 3 },
+        connectionGeneration: 1,
+        lockedPlayers: 0,
+        editablePlayers: 0,
+      };
+      yield* repository.recordPlan({
+        runId: run.id,
+        lease: claimed.value.lease,
+        plan,
+        at: now,
+      });
+      const started = yield* repository.beginApply({
+        runId: run.id,
+        lease: claimed.value.lease,
+        plan,
+        before: [],
+        at: now,
+      });
+      assert.strictEqual(started.status, "started");
+
+      yield* connections.disconnect(owner, [{ id: team.connectionId }]);
+      yield* TestClock.adjust("11 minutes");
+
+      const report = yield* worker.deliver([run.id]);
+      const loaded = yield* repository.loadRuns(owner, { runs: [run.id], limit: 1 });
+      const finalRun = Array.getUnsafe(loaded.runs, 0);
+
+      assert.deepStrictEqual(report.stopped, []);
+      assert.strictEqual(finalRun.state._tag, "Uncertain");
+    }).pipe(Effect.provide(LineupTestLayer)),
+);
+
 function lineupRequest(
   team: import("./FantasyTeam.ts").TeamId,
   requestId: string,

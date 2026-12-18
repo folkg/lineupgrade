@@ -1,7 +1,6 @@
 import {
   Array,
   DateTime,
-  Duration,
   Effect,
   Layer,
   Redacted,
@@ -14,17 +13,12 @@ import { Digest, SecureRandom } from "effect/crypto";
 import type { UserId } from "#contexts/auth/User.ts";
 import { ConnectionLinkRejected, ConnectionNotFound } from "#contexts/connections/Connection.ts";
 import type { ConnectionError, ConnectionId } from "#contexts/connections/Connection.ts";
-import {
-  hostedLinkingStartWindowMillis,
-  hostedLinkingStartsPerWindow,
-} from "#contexts/connections/ConnectionLimits.ts";
 import { Connections } from "#contexts/connections/Connections.ts";
 import {
   HostedLinking,
   HostedLinkingExpired,
   HostedLinkingNotActive,
   HostedLinkingPersistenceFailed,
-  HostedLinkingRateLimited,
   HostedLinkingTicketRejected,
 } from "#contexts/connections/HostedLinking.ts";
 import type {
@@ -66,11 +60,6 @@ export const HostedLinkingLive = Layer.effect(
 
       const now = yield* DateTime.now;
       yield* repository.expireStale(userId, now);
-      const since = DateTime.subtractDuration(now, Duration.millis(hostedLinkingStartWindowMillis));
-      const recent = yield* repository.countStartsSince(userId, since);
-      if (recent >= hostedLinkingStartsPerWindow) {
-        return yield* HostedLinkingRateLimited.make({});
-      }
 
       const idValue = yield* random.ulid;
       const id = yield* Schema.decodeEffect(HostedLinkingSessionId)(idValue).pipe(

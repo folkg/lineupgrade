@@ -1,14 +1,28 @@
-import { and, count, eq, gte, lte, or } from "drizzle-orm";
-import { Array, Context, DateTime, Effect, Layer, Schema, Array as EffectArray } from "effect";
+import { and, count, eq, gte, lte } from "drizzle-orm";
+import {
+  Array,
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Layer,
+  Schema,
+  Array as EffectArray,
+} from "effect";
 
 import type { UserId } from "#contexts/auth/User.ts";
 import type { ConnectionId, ProviderKey } from "#contexts/connections/Connection.ts";
-import { hostedLinkingWindowMillis } from "#contexts/connections/ConnectionLimits.ts";
+import {
+  hostedLinkingStartWindowMillis,
+  hostedLinkingStartsPerWindow,
+  hostedLinkingWindowMillis,
+} from "#contexts/connections/ConnectionLimits.ts";
 import {
   HostedLinkingExpired,
   HostedLinkingNotActive,
   HostedLinkingNotFound,
   HostedLinkingPersistenceFailed,
+  HostedLinkingRateLimited,
   HostedLinkingSessionActive,
   HostedLinkingSessionId,
   HostedLinkingTicketRejected,
@@ -94,6 +108,10 @@ export class HostedLinkingRepository extends Context.Service<
           createdAt: now,
           state,
         });
+        const since = DateTime.subtractDuration(
+          now,
+          Duration.millis(hostedLinkingStartWindowMillis),
+        );
         return yield* transaction((tx) =>
           Effect.gen(function* () {
             const lock = yield* tx
@@ -105,6 +123,19 @@ export class HostedLinkingRepository extends Context.Service<
             if (lock.length === 0) {
               return yield* HostedLinkingSessionActive.make({});
             }
+            const recent = yield* tx
+              .select({ value: count() })
+              .from(hostedLinkingSessions)
+              .where(
+                and(
+                  eq(hostedLinkingSessions.userId, userId),
+                  gte(hostedLinkingSessions.createdAt, DateTime.toDateUtc(since)),
+                ),
+              )
+              .pipe(Effect.mapError((cause) => HostedLinkingPersistenceFailed.make({ cause })));
+            if ((recent[0]?.value ?? 0) >= hostedLinkingStartsPerWindow) {
+              return yield* HostedLinkingRateLimited.make({});
+            }
             const inserted = yield* tx
               .insert(hostedLinkingSessions)
               .values(values)
@@ -113,23 +144,6 @@ export class HostedLinkingRepository extends Context.Service<
             return yield* decodeRow(Array.getUnsafe(inserted, 0));
           }),
         );
-      });
-
-      const countStartsSince = Effect.fn("HostedLinkingRepository.countStartsSince")(function* (
-        userId: UserId,
-        since: DateTime.Utc,
-      ) {
-        const rows = yield* database
-          .select({ value: count() })
-          .from(hostedLinkingSessions)
-          .where(
-            and(
-              eq(hostedLinkingSessions.userId, userId),
-              gte(hostedLinkingSessions.createdAt, DateTime.toDateUtc(since)),
-            ),
-          )
-          .pipe(Effect.mapError((cause) => HostedLinkingPersistenceFailed.make({ cause })));
-        return rows[0]?.value ?? 0;
       });
 
       const expireStale = Effect.fn("HostedLinkingRepository.expireStale")(function* (
@@ -142,10 +156,7 @@ export class HostedLinkingRepository extends Context.Service<
           .where(
             and(
               eq(hostedLinkingSessions.userId, userId),
-              or(
-                eq(hostedLinkingSessions.status, "active"),
-                eq(hostedLinkingSessions.status, "completing"),
-              ),
+              eq(hostedLinkingSessions.status, "active"),
               lte(hostedLinkingSessions.expiresAt, DateTime.toDateUtc(at)),
             ),
           )
@@ -234,7 +245,7 @@ export class HostedLinkingRepository extends Context.Service<
           if (record.state._tag === "Cancelled") {
             return undefined;
           }
-          return record.state._tag === "Active" || record.state._tag === "Completing"
+          return record.state._tag === "Active"
             ? HostedLinkingEvents.cases.Cancelled.make({ at })
             : notActive(record);
         });
@@ -249,9 +260,7 @@ export class HostedLinkingRepository extends Context.Service<
           if (record.state._tag === "Expired") {
             return undefined;
           }
-          return record.state._tag === "Active" || record.state._tag === "Completing"
-            ? expireRequest(at)
-            : notActive(record);
+          return record.state._tag === "Active" ? expireRequest(at) : notActive(record);
         });
       });
 
@@ -420,7 +429,6 @@ export class HostedLinkingRepository extends Context.Service<
       return {
         loadOwned,
         create,
-        countStartsSince,
         expireStale,
         claimCompletion,
         markCompleted,
@@ -442,11 +450,6 @@ export type HostedLinkingRepositoryShape = {
     userId: UserId,
     command: CreateHostedLinkingCommand,
   ) => Effect.Effect<Record, HostedLinkingError>;
-
-  readonly countStartsSince: (
-    userId: UserId,
-    since: DateTime.Utc,
-  ) => Effect.Effect<number, HostedLinkingError>;
 
   readonly expireStale: (
     userId: UserId,

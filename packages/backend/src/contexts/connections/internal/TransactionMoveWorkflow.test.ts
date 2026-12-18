@@ -246,6 +246,20 @@ it("derives every status from the move facts", () => {
   }
 });
 
+it.effect("rejects entering claim_lost_retrying without an attempted fallback", () =>
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(
+      plan(
+        TransactionMoveWorkflow,
+        { state: { _tag: "claim_waiting" } },
+        { _tag: "ClaimLost", result: "pending", attemptedFallback: false },
+      ),
+    );
+
+    assert.isTrue(Exit.isFailure(exit));
+  }),
+);
+
 function facts(
   overrides: Partial<Parameters<typeof transactionMoveStatus>[0]>,
 ): Parameters<typeof transactionMoveStatus>[0] {
