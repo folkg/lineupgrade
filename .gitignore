@@ -12,6 +12,7 @@ e2e/playwright-report
 
 # test-run records, application verification evidence, the checkout's run lock, and temporary scenarios
 .artifacts/
+.tear-failures/
 e2e/scratch/
 
 # code coverage

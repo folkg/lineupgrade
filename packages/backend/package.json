@@ -40,6 +40,7 @@
     "xstate": "catalog:"
   },
   "devDependencies": {
+    "@anomaly/tear": "catalog:",
     "@effect/sql-pglite": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "@lineupgrade/machine-test": "workspace:*"

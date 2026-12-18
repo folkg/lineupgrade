@@ -322,7 +322,7 @@ export default {
       "Database URL access outside construction bypasses composed resource ownership; receive the context's database service and read DatabaseUrl only in construction Layers.",
       {
         path: "^(?:packages/backend|apps/web)/src/",
-        pathNot: [...databaseConstruction, "\\.test\\.[cm]?[jt]sx?$"],
+        pathNot: [...databaseConstruction, "\\.(?:test|tear)\\.[cm]?[jt]sx?$"],
       },
       { path: `${backendRoot}config/DatabaseUrl\\.ts$` },
     ),
@@ -340,7 +340,7 @@ export default {
       "Storage imports in a public contract leak persistence across contexts; expose domain schemas and service interfaces, and keep tables and Drizzle in owned internal modules.",
       {
         path: `${backendRoot}contexts/[^/]+/`,
-        pathNot: ["/internal/", "\\.test\\.[cm]?[jt]sx?$"],
+        pathNot: ["/internal/", "\\.(?:test|tear)\\.[cm]?[jt]sx?$"],
       },
       {
         path: [
@@ -392,7 +392,7 @@ export default {
     forbid(
       "test-resources-only-used-by-tests",
       "Test resource imports can ship fake services to production; use production contracts and compose Test.ts resources only in tests or other Test.ts modules.",
-      { pathNot: ["\\.test\\.[cm]?[jt]sx?$", "Test\\.ts$"] },
+      { pathNot: ["\\.(?:test|tear)\\.[cm]?[jt]sx?$", "Test\\.ts$"] },
       { path: "Test\\.ts$" },
     ),
     forbid(
@@ -427,7 +427,7 @@ export default {
         pathNot: [
           "^packages/backend/src/contexts/",
           "^packages/backend/src/runtime/ApplicationLayer\\.ts$",
-          "\\.test\\.[cm]?[jt]sx?$",
+          "\\.(?:test|tear)\\.[cm]?[jt]sx?$",
         ],
       },
       { path: "^packages/backend/src/contexts/[^/]+/.*internal/" },
@@ -497,7 +497,7 @@ export default {
       {
         pathNot: [
           "^packages/backend/src/runtime/ApplicationLayer\\.ts$",
-          "\\.test\\.[cm]?[jt]sx?$",
+          "\\.(?:test|tear)\\.[cm]?[jt]sx?$",
         ],
       },
       { path: "/internal/[^/]*Live\\.ts$" },
@@ -508,7 +508,7 @@ export default {
 
     exclude: {
       path: [
-        "\\.test\\.[cm]?[jt]sx?$",
+        "\\.(?:test|tear)\\.[cm]?[jt]sx?$",
         "^e2e/verify/(?:lifecycle|performance)\\.ts$",
         "^e2e/scratch/",
         "^e2e/(?:playwright-report|test-results)/",

@@ -10,6 +10,7 @@ import {
   snapshotOf,
   TransitionRejected,
 } from "./machine.ts";
+import * as MachineTest from "./machineTest.ts";
 
 const CounterState = Schema.TaggedUnion({
   Counting: { count: Schema.Finite },
@@ -141,3 +142,33 @@ it.effect("preserves a state's two-way schema encoding when resuming", () =>
     assert.deepStrictEqual(next, { _tag: "Counting", count: 42 });
   }),
 );
+
+it("derives the full Cartesian product of finite event fields with MachineTest.eventsOf", () => {
+  const FlagEvents = Schema.TaggedUnion({
+    Toggle: {
+      mode: Schema.Literals(["fast", "safe"]),
+      force: Schema.Boolean,
+    },
+    Reset: {},
+  });
+  type FlagEvent = typeof FlagEvents.Type;
+  const flagMachine = defineMachine<CounterState, FlagEvent>({
+    root: {
+      Counting: CounterState.cases.Counting,
+      Done: final(CounterState.cases.Done),
+    },
+    events: FlagEvents,
+    initial: { target: "Counting", data: ({ input }) => input },
+    states: { Counting: {}, Done: {} },
+  });
+
+  const derived = MachineTest.eventsOf(flagMachine);
+
+  assert.deepStrictEqual(derived, [
+    { _tag: "Toggle", mode: "fast", force: false },
+    { _tag: "Toggle", mode: "fast", force: true },
+    { _tag: "Toggle", mode: "safe", force: false },
+    { _tag: "Toggle", mode: "safe", force: true },
+    { _tag: "Reset" },
+  ]);
+});

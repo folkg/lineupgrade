@@ -23,15 +23,9 @@ import { notifications, NotificationsRow } from "./IncidentTables.ts";
 
 const at = DateTime.makeUnsafe("2026-10-25T12:00:00Z");
 const later = DateTime.makeUnsafe("2026-10-25T12:01:00Z");
-const events: ReadonlyArray<ConnectionNotificationEvent> = [
-  { _tag: "Claimed", at: later },
-  { _tag: "Reclaimed", at: later },
-  { _tag: "Sent", at: later },
-  { _tag: "Cancelled", at: later },
-  { _tag: "Undeliverable", at: later, error: "missing email" },
-  { _tag: "Rejected", at: later, error: "rejected" },
-  { _tag: "Retried", at: later, nextAttemptAt: later, error: "unavailable" },
-];
+const events = MachineTest.eventsOf(ConnectionNotificationWorkflow, {
+  fields: { at: [later], nextAttemptAt: [later], error: ["unavailable"] },
+});
 const define = MachineTest.invariants(ConnectionNotificationWorkflow);
 const invariants = [
   define.state(

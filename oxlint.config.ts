@@ -364,7 +364,7 @@ const backend = ["packages/backend/src/**/*.ts"];
 const server = ["apps/web/src/server/**/*.ts"];
 const primitives = ["apps/web/src/ui/shared-ui/**/*.ts"];
 const compositions = ["apps/web/src/ui/brand-ui/**/*.ts"];
-const tests = ["**/*.test.{ts,tsx}"];
+const tests = ["**/*.test.{ts,tsx}", "**/*.tear.{ts,tsx}"];
 const lineupPure = [
   "packages/lineup-solver/src/**/*.ts",
   "packages/backend/src/contexts/connections/internal/provider-scoring/**/*.ts",
@@ -415,6 +415,8 @@ export default defineConfig({
     ...globals(),
     "repository/workflow-tests": "error",
     "repository/codec-tests": "error",
+    "repository/stateful-repository-mbt": "error",
+    "repository/tear-model-tests": "error",
     "repository/provider-scoring-vocabulary": "error",
     "repository/provider-action-vocabulary": "error",
     "repository/provider-identity": "error",

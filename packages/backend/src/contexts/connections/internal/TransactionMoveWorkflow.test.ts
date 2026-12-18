@@ -13,32 +13,8 @@ import {
   TransactionMoveState,
   TransactionMoveWorkflow,
 } from "./TransactionMoveWorkflow.ts";
-import type { TransactionMoveRequest } from "./TransactionMoveWorkflow.ts";
 
-const events: ReadonlyArray<TransactionMoveRequest> = [
-  { _tag: "Save" },
-  { _tag: "Undecide" },
-  { _tag: "ConfirmNow" },
-  { _tag: "ConfirmLater" },
-  { _tag: "Discard" },
-  { _tag: "Write", result: "executed", kind: "free_agent_add", bySystem: false },
-  { _tag: "Write", result: "executed", kind: "free_agent_add", bySystem: true },
-  { _tag: "Write", result: "pending", kind: "waiver_claim", bySystem: false },
-  { _tag: "Write", result: "pending", kind: "trade", bySystem: false },
-  { _tag: "Write", result: "failed", kind: "free_agent_add", bySystem: false },
-  { _tag: "Write", result: "skipped", kind: "free_agent_add", bySystem: false },
-  { _tag: "Write", result: "unknown", kind: "free_agent_add", bySystem: false },
-  { _tag: "ClaimWon" },
-  { _tag: "ClaimLost", result: "executed", attemptedFallback: false },
-  { _tag: "ClaimLost", result: "pending", attemptedFallback: true },
-  { _tag: "ClaimLost", result: "failed", attemptedFallback: false },
-  { _tag: "ClaimLost", result: "failed", attemptedFallback: true },
-  { _tag: "ClaimLost", result: "unknown", attemptedFallback: true },
-  { _tag: "FallbackOutcome", result: "executed" },
-  { _tag: "FallbackOutcome", result: "pending" },
-  { _tag: "FallbackOutcome", result: "failed" },
-  { _tag: "FallbackOutcome", result: "unknown" },
-];
+const events = MachineTest.eventsOf(TransactionMoveWorkflow);
 
 const finalStates: ReadonlyArray<string> = [
   "discarded",

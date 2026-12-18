@@ -33,7 +33,7 @@ Before broad prerelease changes, inspect pinned source, official docs, catalog, 
 
 - Adding a domain: [add-domain](.agents/skills/add-domain/SKILL.md); terms live in [GLOSSARY.md](GLOSSARY.md).
 - Pages, reads, writes, recovery, or navigation: [web-interactions](.agents/skills/web-interactions/SKILL.md).
-- Writing tests: [testing](.agents/skills/testing/SKILL.md); use vertical red-green-refactor and public behavior.
+- Writing tests: [testing](.agents/skills/testing/SKILL.md); use vertical red-green-refactor and public behavior. Any workflow-backed, row-locked (`.for("update")`), leased, or quota repository requires a concurrent `*.tear.ts` model verified by `bun run test:mbt` (part of `bun checks`).
 - IO or telemetry: [observability](.agents/skills/observability/SKILL.md); `bun run effect-solutions -- show <topic>` is optional guidance, not boundary authority.
 - Browser, MCP, service, performance, or walkthrough evidence: [verify-app](.agents/skills/verify-app/SKILL.md), including the service execution boundary.
   Native [import](.dependency-cruiser.ts) and [lint](oxlint.config.ts) policies and their fixtures own enforceable boundaries; do not bypass them.

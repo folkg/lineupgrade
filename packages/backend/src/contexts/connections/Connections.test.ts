@@ -495,6 +495,30 @@ it.effect("rejects disconnect before a credential exists", () =>
   }).pipe(Effect.provide(ConnectionsTestLayer)),
 );
 
+it.effect(
+  "rejects concurrent team discovery cleanly instead of persistence failure when disconnect races",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* Connections;
+      const linkedRows = yield* connections.link(owner, [linkInput]);
+      const linked = Array.getUnsafe(linkedRows, 0);
+
+      const [discovery, disconnect] = yield* Effect.all(
+        [
+          Effect.result(connections.discoverTeams(owner, [{ id: linked.id }])),
+          Effect.result(connections.disconnect(owner, [{ id: linked.id }])),
+        ],
+        { concurrency: "unbounded" },
+      );
+
+      assert.strictEqual(disconnect._tag, "Success");
+      if (discovery._tag === "Failure") {
+        assert.instanceOf(discovery.failure, ConnectionLinkRejected);
+        assert.strictEqual(discovery.failure.status, "disconnected");
+      }
+    }).pipe(Effect.provide(ConnectionsTestLayer)),
+);
+
 function ConnectionsLayerFor(
   random: Layer.Layer<SecureRandom.SecureRandom>,
 ): Layer.Layer<Connections | ConnectionsDatabase | FakeProviderWorld | ProviderRegistry> {

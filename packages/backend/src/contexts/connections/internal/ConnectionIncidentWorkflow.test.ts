@@ -26,10 +26,9 @@ import { connectionIncidents } from "./IncidentTables.ts";
 
 const at = DateTime.makeUnsafe("2026-10-25T12:00:00Z");
 const later = DateTime.makeUnsafe("2026-10-25T12:01:00Z");
-const events: ReadonlyArray<ConnectionIncidentEvent> = [
-  { _tag: "Resolved", at: later, resolution: "reconnected" },
-  { _tag: "Resolved", at: later, resolution: "disconnected" },
-];
+const events = MachineTest.eventsOf(ConnectionIncidentWorkflow, {
+  fields: { at: [later] },
+});
 const define = MachineTest.invariants(ConnectionIncidentWorkflow);
 const resolutionInvariant = define.step(
   "a resolution records the event once",

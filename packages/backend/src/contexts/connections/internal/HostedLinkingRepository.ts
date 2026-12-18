@@ -172,7 +172,9 @@ export class HostedLinkingRepository extends Context.Service<
         if (!Array.isArrayNonEmpty(ids)) {
           return [];
         }
-        return yield* transition(userId, ids, () => expireRequest(at));
+        return yield* transition(userId, ids, (record) =>
+          record.state._tag === "Active" ? expireRequest(at) : undefined,
+        );
       });
 
       const claimCompletion = Effect.fn("HostedLinkingRepository.claimCompletion")(function* (

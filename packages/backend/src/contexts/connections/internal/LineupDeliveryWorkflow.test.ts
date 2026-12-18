@@ -24,12 +24,10 @@ import { lineupDeliveries } from "./LineupRunTables.ts";
 
 const at = DateTime.makeUnsafe("2026-10-25T12:00:00Z");
 const later = DateTime.makeUnsafe("2026-10-25T12:01:00Z");
-const events: ReadonlyArray<LineupDeliveryEvent> = [
-  { _tag: "Claimed", at: later },
-  { _tag: "Dispatched", at: later },
-  { _tag: "Released", at: later },
-  { _tag: "Released", at: later, error: "provider_unavailable" },
-];
+const events = MachineTest.eventsOf(LineupDeliveryWorkflow, {
+  fields: { at: [later] },
+  cases: { Released: { error: [undefined, "provider_unavailable"] } },
+});
 const define = MachineTest.invariants(LineupDeliveryWorkflow);
 const invariants = [
   define.state(

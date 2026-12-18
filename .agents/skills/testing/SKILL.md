@@ -11,6 +11,7 @@ Inject dependencies; **no module mocks**, including `vi.mock`, `vi.doMock`, and 
 ## Choose the layer
 
 - **Node:** pure logic and event-replayed workflows; Effect public-service behavior with real migrated storage for persistence. Use `it.effect` for Effect tests and committed migrations through Test Layers.
+- **Model-based concurrency (`*.tear.ts`):** real Effect services + migrated test storage driven by `@anomaly/tear/mbt` with `concurrency >= 2` and `check(w)` invariants for any workflow-backed, row-locked (`.for("update")`), leased, or quota repository. Run with `bun run test:mbt` (also part of `bun checks`).
 - **Browser mode:** views/controllers together for focus, keyboard, timing races, and recovery under injected delayed/rejected/unconfirmed remotes. Do not exactly duplicate E2E happy paths.
 - **E2E:** production-build integration, persistence, authentication, hydration, and navigation. Component fixtures cannot prove built-app integration. Use Playwright against isolated infrastructure; each test signs up its own email-code account through fake Resend.
 
@@ -33,7 +34,7 @@ Inject dependencies; **no module mocks**, including `vi.mock`, `vi.doMock`, and 
 Every workflow or codec module has its own test file; lint rules check those tests' contents.
 
 Order each workflow test file: exploration, property tests, then optional stories. One test proves one behavior. Tests live beside the module that owns the behavior; codec tests belong with the codec, not the machine.
-Clients use `browser/workflow/workflowTest.ts` (`exploreWorkflow` and `play`) with fast-check. Backend machines use `MachineTest.explore` and `MachineTest.scenarios` with `effect/Arbitrary`. Derive coverage from the machine definition, not a hand-written transition list.
+Clients use `browser/workflow/workflowTest.ts` (`exploreWorkflow` and `play`) with fast-check. Backend machines use `MachineTest.explore` (with `MachineTest.eventsOf(machine, ...)` so all finite boolean/literal event payloads are expanded exhaustively) and `MachineTest.scenarios` with `effect/Arbitrary`. Derive coverage from the machine definition, not a hand-written transition list.
 Both `*Workflow.test.ts` adapters must use the single `@lineupgrade/machine-test` runner for graph exploration, transition coverage, invariant and trace checks, and terminal rejection. Backend generated traces call `MachineTest.verify` and `MachineTest.checkInvariants`; browser exploration declares final states with the `final` option and keeps fast-check property coverage.
 
 ## External HTTP boundaries

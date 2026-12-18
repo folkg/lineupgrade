@@ -7,6 +7,7 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
   ignoreIssues: {
     "tsconfig.json": ["unlisted"],
     "packages/backend/package.json": ["subpaths"],
+    "packages/backend/src/**/*.tear.ts": ["exports"],
     ...(production === true ? productionTestSeams : {}),
   },
   workspaces: {
@@ -72,7 +73,14 @@ export default ({ production }: { readonly production?: boolean }): KnipConfig =
     "packages/backend": {
       drizzle: false,
       includeEntryExports: true,
-      project: ["src/**/*.ts!", "scripts/**/*.ts", "!scripts/**/*.ts!", "!src/**/*Test.ts!"],
+      entry: ["src/**/*.tear.ts"],
+      project: [
+        "src/**/*.ts!",
+        "scripts/**/*.ts",
+        "!scripts/**/*.ts!",
+        "!src/**/*Test.ts!",
+        "!src/**/*.tear.ts!",
+      ],
     },
     "packages/yahoo-sdk": {
       project: ["src/**/*.ts!", "!src/**/*Test.ts!"],

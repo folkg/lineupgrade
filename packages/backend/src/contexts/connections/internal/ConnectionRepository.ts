@@ -937,6 +937,40 @@ export class ConnectionRepository extends Context.Service<ConnectionRepository>(
             { concurrency: 1 },
           );
           const byId = new Map(decoded);
+          const missingIds = uniqueIds.filter((id) => !byId.has(id));
+          if (Array.isArrayNonEmpty(missingIds)) {
+            const currentRows = yield* database
+              .select({
+                id: providerConnections.id,
+                status: providerConnections.status,
+              })
+              .from(providerConnections)
+              .where(
+                and(
+                  eq(providerConnections.userId, userId),
+                  anyOf(providerConnections.id, missingIds),
+                ),
+              )
+              .pipe(Effect.mapError((cause) => ConnectionPersistenceFailed.make({ cause })));
+            const statusById = new Map(currentRows.map((row) => [row.id, row.status] as const));
+            const firstMissing = missingIds[0];
+            const currentStatus = statusById.get(firstMissing);
+            if (currentStatus === undefined) {
+              return yield* ConnectionNotFound.make({ id: firstMissing });
+            }
+            if (
+              currentStatus !== "ready" &&
+              !(currentStatus === "reconnect-required" && allowedStatuses.includes(currentStatus))
+            ) {
+              return yield* ConnectionLinkRejected.make({
+                id: firstMissing,
+                status: currentStatus,
+              });
+            }
+            return yield* ConnectionPersistenceFailed.make({
+              cause: new Error("ready connection is missing its credential"),
+            });
+          }
           return yield* Effect.forEach(
             ids,
             (id) => {

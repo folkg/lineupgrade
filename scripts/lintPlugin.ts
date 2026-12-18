@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, extname, relative, resolve } from "node:path";
 
 import { parseSync } from "oxc-parser";
@@ -64,6 +64,66 @@ const plugin = {
               context,
               0,
               `${context.filename}: add a round-trip test for the imported row codec; use Schema.encodeEffect and Schema.decodeEffect to cover every reachable state and generated value in this test file.`,
+            );
+          }
+        },
+      }),
+    },
+    "stateful-repository-mbt": {
+      create: (context: CommentsRuleContext) => ({
+        Program: () => {
+          const match =
+            /(?:^|\/)packages\/backend\/src\/contexts\/([^/]+)\/internal\/[^/]+Repository\.ts$/u.exec(
+              context.filename,
+            );
+          if (match === null) {
+            return;
+          }
+          const trigger = statefulRepositoryTrigger(context.filename, context.sourceCode.text);
+          if (trigger === undefined) {
+            return;
+          }
+          const contextDir = dirname(dirname(context.filename));
+          const hasTearModel =
+            existsSync(contextDir) &&
+            readdirSync(contextDir).some((entry) => entry.endsWith(".tear.ts"));
+          if (!hasTearModel) {
+            sourceReport(
+              context,
+              0,
+              `${context.filename}: stateful repository (${trigger}) requires a concurrent *.tear.ts model test in ${relative(process.cwd(), contextDir) || contextDir}.`,
+            );
+          }
+        },
+      }),
+    },
+    "tear-model-tests": {
+      create: (context: CommentsRuleContext) => ({
+        Program: () => {
+          if (!context.filename.endsWith(".tear.ts")) {
+            return;
+          }
+          const facts = tearModelFacts(context.filename, context.sourceCode.text);
+          if (!facts.hasTestCall) {
+            sourceReport(
+              context,
+              0,
+              `${context.filename}: export a Tear model test using test({...}) from "@anomaly/tear/mbt".`,
+            );
+            return;
+          }
+          if (!facts.hasConcurrentRounds) {
+            sourceReport(
+              context,
+              0,
+              `${context.filename}: set concurrency to at least 2 in test({...}) so Tear exercises overlapping async actions.`,
+            );
+          }
+          if (!facts.hasCheck) {
+            sourceReport(
+              context,
+              0,
+              `${context.filename}: define check(w) invariants in test({...}) to verify persisted state after every round.`,
             );
           }
         },
@@ -1094,7 +1154,7 @@ function isGenericSourceModule(filename: string): boolean {
   const normalized = normalizedPath(filename);
   if (
     !normalized.includes("/src/") ||
-    /\.test\.[cm]?[jt]sx?$/u.test(normalized) ||
+    /\.(?:test|tear)\.[cm]?[jt]sx?$/u.test(normalized) ||
     normalized.endsWith("Test.ts")
   ) {
     return false;
@@ -1457,3 +1517,136 @@ type ServerFunctionAstNode = {
   readonly importKind?: string;
   readonly exportKind?: string;
 };
+
+function statefulRepositoryTrigger(filename: string, source: string): string | undefined {
+  const program = parseSync(filename, source).program;
+  let trigger: string | undefined;
+  const visit = (node: unknown): void => {
+    if (trigger !== undefined || node === null || typeof node !== "object") {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
+      }
+      return;
+    }
+    if (!isRecord(node)) {
+      return;
+    }
+    if (node["type"] === "ImportDeclaration" && node["importKind"] !== "type") {
+      const importSource = node["source"];
+      if (isRecord(importSource) && typeof importSource["value"] === "string") {
+        const specifier = importSource["value"];
+        if (/Workflow(?:\.ts)?$/u.test(specifier)) {
+          trigger = `imports ${specifier}`;
+          return;
+        }
+      }
+    }
+    if (node["type"] === "CallExpression") {
+      const callee = node["callee"];
+      const args = node["arguments"];
+      if (
+        isRecord(callee) &&
+        callee["type"] === "Identifier" &&
+        callee["name"] === "incrementedWindowCounter"
+      ) {
+        trigger = "calls incrementedWindowCounter(...)";
+        return;
+      }
+      if (
+        isRecord(callee) &&
+        callee["type"] === "MemberExpression" &&
+        callee["computed"] !== true &&
+        isRecord(callee["property"]) &&
+        callee["property"]["name"] === "for" &&
+        Array.isArray(args) &&
+        isRecord(args[0]) &&
+        args[0]["type"] === "Literal" &&
+        args[0]["value"] === "update"
+      ) {
+        trigger = 'uses row-level locking .for("update")';
+        return;
+      }
+    }
+    for (const value of Object.values(node)) {
+      visit(value);
+    }
+  };
+  visit(program);
+  return trigger;
+}
+
+function tearModelFacts(
+  filename: string,
+  source: string,
+): {
+  readonly hasTestCall: boolean;
+  readonly hasConcurrentRounds: boolean;
+  readonly hasCheck: boolean;
+} {
+  const program = parseSync(filename, source).program;
+  let hasTestCall = false;
+  let hasConcurrentRounds = false;
+  let hasCheck = false;
+  const visit = (node: unknown): void => {
+    if (node === null || typeof node !== "object") {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
+      }
+      return;
+    }
+    if (!isRecord(node)) {
+      return;
+    }
+    if (node["type"] === "CallExpression") {
+      const callee = node["callee"];
+      const args = node["arguments"];
+      if (isRecord(callee) && callee["type"] === "Identifier" && callee["name"] === "test") {
+        hasTestCall = true;
+        const spec: unknown = Array.isArray(args) ? args[0] : undefined;
+        if (
+          isRecord(spec) &&
+          spec["type"] === "ObjectExpression" &&
+          Array.isArray(spec["properties"])
+        ) {
+          for (const prop of spec["properties"]) {
+            if (!isRecord(prop)) {
+              continue;
+            }
+            if (prop["type"] !== "Property" && prop["type"] !== "ObjectProperty") {
+              continue;
+            }
+            const key = prop["key"];
+            if (!isRecord(key) || key["type"] !== "Identifier") {
+              continue;
+            }
+            if (key["name"] === "concurrency") {
+              const val = prop["value"];
+              if (
+                isRecord(val) &&
+                val["type"] === "Literal" &&
+                typeof val["value"] === "number" &&
+                val["value"] >= 2
+              ) {
+                hasConcurrentRounds = true;
+              }
+            }
+            if (key["name"] === "check") {
+              hasCheck = true;
+            }
+          }
+        }
+      }
+    }
+    for (const value of Object.values(node)) {
+      visit(value);
+    }
+  };
+  visit(program);
+  return { hasTestCall, hasConcurrentRounds, hasCheck };
+}

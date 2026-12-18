@@ -29,6 +29,7 @@
     "test:node:main": "VITEST_NODE_MAIN=1 vitest run --project node",
     "test:node:fixtures": "vitest run --project node scripts/dependencyCruiser.test.ts scripts/oxlint.test.ts",
     "test:chromium": "vitest run --project chromium",
+    "test:mbt": "node scripts/runTear.ts",
     "test:e2e": "node e2e/test.ts",
     "test:e2e:container": "node e2e/test.ts --target container",
     "mcp:accept": "node scripts/mcpAccept.ts",
@@ -41,8 +42,8 @@
     "build:all": "bun run build:node",
     "architecture": "depcruise packages/backend/src packages/brand/src packages/hosted-browser/src packages/lineup-solver/src packages/machine-test/src packages/yahoo-sdk/src apps/web/src apps/hosted-browser/src e2e infra tools scripts --output-type err-long && bun --filter @lineupgrade/backend architecture",
     "clean:artifacts": "rm -rf .artifacts",
-    "checks": "time sh -c 'bun run fix && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all'",
-    "checks:ci": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run build:all",
+    "checks": "time sh -c 'bun run fix && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run test:mbt && bun run build:all'",
+    "checks:ci": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test && bun run test:mbt && bun run build:all",
     "checks:ci:main": "bun run lint:check && bun run format:check && bun run architecture && bun run knip && bun run knip:production && bun run test:node:main && bun run test:chromium && bun run build:all",
     "checks:ci:fixtures": "bun run test:node:fixtures",
     "db:generate": "drizzle-kit generate --config=packages/backend/drizzle.config.ts",
@@ -58,6 +59,7 @@
     "effect": "4.1.6"
   },
   "devDependencies": {
+    "@anomaly/tear": "catalog:",
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
     "@lineupgrade/tools": "workspace:*",
@@ -91,6 +93,7 @@
   },
   "packageManager": "bun@1.4.3",
   "catalog": {
+    "@anomaly/tear": "0.4.0",
     "msw": "3.0.7",
     "@effect/platform-node-shared": "4.1.6",
     "@effect/sql-pg": "4.1.6",

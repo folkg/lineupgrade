@@ -148,13 +148,10 @@ const paused: TeamAutomationEvent = {
   fantasyDay: "2026-10-25",
   fantasyDayVersion: "yahoo-pacific-midnight/1",
 };
-const events: ReadonlyArray<TeamAutomationEvent> = [
-  { _tag: "Enabled", at },
-  { _tag: "Disabled", at },
-  paused,
-  { _tag: "Resumed", at },
-  { _tag: "PauseExpired", at: nextDay },
-];
+const events = MachineTest.eventsOf(TeamAutomationWorkflow, {
+  fields: { at: [at], resumesAt: [nextDay], timeZone: ["America/Los_Angeles"] },
+  cases: { PauseExpired: { at: [nextDay] } },
+});
 const states: ReadonlyArray<TeamAutomationState> = [
   { _tag: "Disabled", changedAt: at },
   { _tag: "Enabled", changedAt: at },

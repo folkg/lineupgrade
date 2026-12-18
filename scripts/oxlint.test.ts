@@ -998,6 +998,35 @@ it.concurrent("rejects handwritten SQL construction in a repository", async () =
   expect(result.output).toContain("no-restricted-imports");
 });
 
+it.concurrent("requires a concurrent Tear model for a row-locking repository", async () => {
+  const missing = await checkLint({
+    "packages/backend/src/contexts/locks/internal/LockRepository.ts":
+      'declare const query: { for(mode: "update"): void }; export const run = (): void => query.for("update");',
+  });
+
+  expect(missing.status).toBeGreaterThan(0);
+  expect(missing.output).toContain("repository(stateful-repository-mbt)");
+
+  const sequential = await checkLint({
+    "packages/backend/src/contexts/locks/internal/LockRepository.ts":
+      'declare const query: { for(mode: "update"): void }; export const run = (): void => query.for("update");',
+    "packages/backend/src/contexts/locks/Locks.tear.ts":
+      'declare const test: (spec: unknown) => unknown; export default test({ id: "locks", concurrency: 1 });',
+  });
+
+  expect(sequential.status).toBeGreaterThan(0);
+  expect(sequential.output).toContain("repository(tear-model-tests)");
+
+  const valid = await checkLint({
+    "packages/backend/src/contexts/locks/internal/LockRepository.ts":
+      'declare const query: { for(mode: "update"): void }; export const run = (): void => query.for("update");',
+    "packages/backend/src/contexts/locks/Locks.tear.ts":
+      'declare const test: (spec: unknown) => unknown; export default test({ id: "locks", concurrency: 2, check() {} });',
+  });
+
+  expect(valid.status).toBe(0);
+});
+
 function fixture(body: string): {
   "packages/backend/src/contexts/notes/Notes.ts": string;
   "apps/web/src/server/notes/fixture.ts": string;

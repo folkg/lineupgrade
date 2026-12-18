@@ -402,6 +402,30 @@ it.effect(
     }).pipe(Effect.provide(HostedLinkingTestLayer)),
 );
 
+it.effect(
+  "handles concurrent starts after expiry without rejecting an already-expired session",
+  () =>
+    Effect.gen(function* () {
+      const hosted = yield* HostedLinking;
+      yield* hosted.start(owner, startInput);
+      yield* TestClock.adjust(Duration.minutes(11));
+
+      const results = yield* Effect.all(
+        [
+          Effect.result(hosted.start(owner, startInput)),
+          Effect.result(hosted.start(owner, startInput)),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const successes = EffectArray.filter(results, (result) => result._tag === "Success");
+      const failures = EffectArray.filter(results, (result) => result._tag === "Failure");
+
+      assert.strictEqual(successes.length, 1);
+      assert.strictEqual(failures.length, 1);
+      assert.instanceOf(failures[0]?.failure, HostedLinkingSessionActive);
+    }).pipe(Effect.provide(HostedLinkingTestLayer)),
+);
+
 const EncryptionTestLayer = ConnectionCredentialEncryption.forKey(
   ConnectionEncryptionKey.fromBytes({
     bytes: new TextEncoder().encode("abcdefghijklmnopqrstuvwxyz012345"),

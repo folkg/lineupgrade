@@ -12,7 +12,7 @@ import { snapshotOf } from "#utilities/machine.ts";
 import * as MachineTest from "#utilities/machineTest.ts";
 
 import { HostedLinkingRow } from "./HostedLinkingTables.ts";
-import { HostedLinkingEvents, HostedLinkingWorkflow } from "./HostedLinkingWorkflow.ts";
+import { HostedLinkingWorkflow } from "./HostedLinkingWorkflow.ts";
 
 const define = MachineTest.invariants(HostedLinkingWorkflow);
 const invariants = [
@@ -209,13 +209,6 @@ const input = {
   updatedAt: at,
 };
 
-const events = [
-  HostedLinkingEvents.cases.CompletionStarted.make({ at }),
-  HostedLinkingEvents.cases.CompletionSucceeded.make({ at, connectionId }),
-  HostedLinkingEvents.cases.CompletionFailed.make({
-    at,
-    reason: "session_rejected",
-  }),
-  HostedLinkingEvents.cases.Cancelled.make({ at }),
-  HostedLinkingEvents.cases.Expired.make({ at }),
-];
+const events = MachineTest.eventsOf(HostedLinkingWorkflow, {
+  fields: { at: [at], connectionId: [connectionId] },
+});

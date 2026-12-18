@@ -1,5 +1,5 @@
 import * as Shared from "@lineupgrade/machine-test";
-import { Arbitrary, Effect, Result, Schema } from "effect";
+import { Arbitrary, Effect, Result, Schema, SchemaAST } from "effect";
 import { Array as EffectArray } from "effect";
 import { Option as EffectOption } from "effect";
 import { Record as EffectRecord } from "effect";
@@ -120,6 +120,145 @@ export const checkInvariants: {
       ),
     ),
 );
+
+export interface EventsOfOptions {
+  readonly fields?: Readonly<Record<string, ReadonlyArray<unknown>>>;
+  readonly cases?: Readonly<Record<string, Readonly<Record<string, ReadonlyArray<unknown>>>>>;
+  readonly maxPerCase?: number;
+}
+
+export const eventsOf: {
+  (
+    options?: EventsOfOptions,
+  ): <State extends Tagged, Event extends Tagged>(
+    machine: DefinedMachine<State, Event>,
+  ) => ReadonlyArray<Event>;
+  <State extends Tagged, Event extends Tagged>(
+    machine: DefinedMachine<State, Event>,
+    options?: EventsOfOptions,
+  ): ReadonlyArray<Event>;
+} = dual(
+  (args) => isDefinedMachine(args[0]),
+  <State extends Tagged, Event extends Tagged>(
+    machine: DefinedMachine<State, Event>,
+    options: EventsOfOptions = {},
+  ): ReadonlyArray<Event> => {
+    const maxPerCase = options.maxPerCase ?? 128;
+    const results: Array<Event> = [];
+    for (const [tag, rawCaseSchema] of EffectRecord.toEntries(machine.definition.events.cases)) {
+      if (!Schema.isSchema(rawCaseSchema)) {
+        continue;
+      }
+      const ast = rawCaseSchema.ast;
+      if (ast._tag !== "Objects") {
+        continue;
+      }
+      let sampledCase: Record<string, unknown> | undefined;
+      const sampleCase = (): Record<string, unknown> => {
+        if (sampledCase === undefined) {
+          const samples = Effect.runSync(
+            Arbitrary.sampleEffect(Arbitrary.schema(rawCaseSchema), { seed: 1, count: 1 }),
+          );
+          const first = samples[0];
+          sampledCase =
+            first !== null && typeof first === "object" && !Array.isArray(first)
+              ? Object.fromEntries(Object.entries(first))
+              : { _tag: tag };
+        }
+        return sampledCase;
+      };
+
+      const caseOverrides = options.cases?.[tag];
+      const entries: Array<readonly [string, ReadonlyArray<unknown>]> = [];
+      for (const signature of ast.propertySignatures) {
+        if (typeof signature.name !== "string") {
+          continue;
+        }
+        const name = signature.name;
+        if (name === "_tag") {
+          entries.push(["_tag", [tag]]);
+          continue;
+        }
+        const explicit = caseOverrides?.[name] ?? options.fields?.[name];
+        if (explicit !== undefined) {
+          entries.push([name, explicit]);
+          continue;
+        }
+        const finite = finiteAstValues(signature.type, 16);
+        if (finite !== undefined && finite.length > 0) {
+          entries.push([name, finite]);
+          continue;
+        }
+        entries.push([name, [sampleCase()[name]]]);
+      }
+
+      let combinations: Array<Record<string, unknown>> = [{}];
+      for (const [name, values] of entries) {
+        const next: Array<Record<string, unknown>> = [];
+        for (const prefix of combinations) {
+          for (const value of values) {
+            const built = value === undefined ? { ...prefix } : { ...prefix, [name]: value };
+            next.push(built);
+            if (next.length >= maxPerCase) {
+              break;
+            }
+          }
+          if (next.length >= maxPerCase) {
+            break;
+          }
+        }
+        combinations = next;
+      }
+      const isEvent = Schema.is(machine.definition.events);
+      for (const item of combinations) {
+        if (isEvent(item)) {
+          results.push(item);
+        }
+      }
+    }
+    return results;
+  },
+);
+
+function isDefinedMachine(value: unknown): value is DefinedMachine<Tagged, Tagged> {
+  return (
+    value !== null && typeof value === "object" && "definition" in value && "transitionsOf" in value
+  );
+}
+
+function finiteAstValues(ast: SchemaAST.AST, limit: number): ReadonlyArray<unknown> | undefined {
+  if (ast._tag === "Literal") {
+    return [ast.literal];
+  }
+  if (ast._tag === "Boolean") {
+    return [false, true];
+  }
+  if (ast._tag === "Undefined") {
+    return [undefined];
+  }
+  if (ast._tag === "Null") {
+    return [null];
+  }
+  if (ast._tag === "Union") {
+    const values: Array<unknown> = [];
+    for (const member of ast.types) {
+      const memberValues = finiteAstValues(member, limit);
+      if (memberValues === undefined) {
+        return undefined;
+      }
+      for (const value of memberValues) {
+        if (!values.includes(value)) {
+          values.push(value);
+        }
+        if (values.length > limit) {
+          return undefined;
+        }
+      }
+    }
+    return values;
+  }
+  return undefined;
+}
 
 export const explore: {
   <State extends Tagged, Event extends Tagged>(options: {
