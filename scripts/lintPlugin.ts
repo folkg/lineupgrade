@@ -72,26 +72,67 @@ const plugin = {
     "stateful-repository-mbt": {
       create: (context: CommentsRuleContext) => ({
         Program: () => {
-          const match =
+          const repoMatch =
             /(?:^|\/)packages\/backend\/src\/contexts\/([^/]+)\/internal\/[^/]+Repository\.ts$/u.exec(
               context.filename,
             );
-          if (match === null) {
+          if (repoMatch !== null) {
+            const trigger = statefulRepositoryTrigger(context.filename, context.sourceCode.text);
+            if (trigger === undefined) {
+              return;
+            }
+            const contextDir = dirname(dirname(context.filename));
+            const tearFiles = listTearFiles(contextDir);
+            if (tearFiles.length === 0) {
+              sourceReport(
+                context,
+                0,
+                `${context.filename}: stateful repository (${trigger}) requires a concurrent *.tear.ts model test in ${relative(process.cwd(), contextDir) || contextDir}.`,
+              );
+              return;
+            }
+            const exportedNames = exportedValueNames(context.filename, context.sourceCode.text);
+            if (exportedNames.length > 0) {
+              const tearIdentifiers = collectTearIdentifiers(contextDir, tearFiles);
+              const covered = exportedNames.some((name) => tearIdentifiers.has(name));
+              if (!covered) {
+                sourceReport(
+                  context,
+                  0,
+                  `${context.filename}: stateful repository (${trigger}) must be wired into a *.tear.ts model in ${relative(process.cwd(), contextDir) || contextDir}; none of [${exportedNames.join(", ")}] are referenced.`,
+                );
+              }
+            }
             return;
           }
-          const trigger = statefulRepositoryTrigger(context.filename, context.sourceCode.text);
-          if (trigger === undefined) {
+          const serviceMatch =
+            /(?:^|\/)packages\/backend\/src\/contexts\/([^/]+)\/internal\/[^/]+(?:Service|Live)\.ts$/u.exec(
+              context.filename,
+            );
+          if (serviceMatch === null) {
+            return;
+          }
+          const statefulExports = exportedPlanFunctions(context.filename, context.sourceCode.text);
+          if (statefulExports.length === 0) {
             return;
           }
           const contextDir = dirname(dirname(context.filename));
-          const hasTearModel =
-            existsSync(contextDir) &&
-            readdirSync(contextDir).some((entry) => entry.endsWith(".tear.ts"));
-          if (!hasTearModel) {
+          const tearFiles = listTearFiles(contextDir);
+          if (tearFiles.length === 0) {
             sourceReport(
               context,
               0,
-              `${context.filename}: stateful repository (${trigger}) requires a concurrent *.tear.ts model test in ${relative(process.cwd(), contextDir) || contextDir}.`,
+              `${context.filename}: stateful orchestration (${statefulExports.join(", ")}) requires a concurrent *.tear.ts model test in ${relative(process.cwd(), contextDir) || contextDir}.`,
+            );
+            return;
+          }
+          const tearIdentifiers = collectTearIdentifiers(contextDir, tearFiles);
+          const missing = statefulExports.filter((name) => !tearIdentifiers.has(name));
+          if (missing.length > 0) {
+            sourceReport(
+              context,
+              0,
+              `${context.filename}: every exported workflow-backed mutation must be exercised in a companion *.tear.ts model; missing: ${missing.join(", ")}.`,
             );
           }
         },
@@ -1649,4 +1690,198 @@ function tearModelFacts(
   };
   visit(program);
   return { hasTestCall, hasConcurrentRounds, hasCheck };
+}
+
+function listTearFiles(directory: string): ReadonlyArray<string> {
+  if (!existsSync(directory)) {
+    return [];
+  }
+  return readdirSync(directory).filter((entry) => entry.endsWith(".tear.ts"));
+}
+
+function collectTearIdentifiers(
+  directory: string,
+  tearFiles: ReadonlyArray<string>,
+): ReadonlySet<string> {
+  const identifiers = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (node === null || typeof node !== "object") {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
+      }
+      return;
+    }
+    if (!isRecord(node)) {
+      return;
+    }
+    if (node["type"] === "Identifier" && typeof node["name"] === "string") {
+      identifiers.add(node["name"]);
+    }
+    for (const value of Object.values(node)) {
+      visit(value);
+    }
+  };
+  for (const entry of tearFiles) {
+    const filePath = resolve(directory, entry);
+    const source = readFileSync(filePath, "utf8");
+    visit(parseSync(filePath, source).program);
+  }
+  return identifiers;
+}
+
+function exportedValueNames(filename: string, source: string): ReadonlyArray<string> {
+  const program = parseSync(filename, source).program;
+  const names: string[] = [];
+  if (!isRecord(program) || !Array.isArray(program["body"])) {
+    return names;
+  }
+  for (const stmt of program["body"]) {
+    if (!isRecord(stmt) || stmt["type"] !== "ExportNamedDeclaration") {
+      continue;
+    }
+    if (stmt["exportKind"] === "type") {
+      continue;
+    }
+    const decl = stmt["declaration"];
+    if (!isRecord(decl)) {
+      continue;
+    }
+    if (
+      (decl["type"] === "ClassDeclaration" || decl["type"] === "FunctionDeclaration") &&
+      isRecord(decl["id"]) &&
+      typeof decl["id"]["name"] === "string"
+    ) {
+      names.push(decl["id"]["name"]);
+    } else if (decl["type"] === "VariableDeclaration" && Array.isArray(decl["declarations"])) {
+      for (const declarator of decl["declarations"]) {
+        if (
+          isRecord(declarator) &&
+          isRecord(declarator["id"]) &&
+          declarator["id"]["type"] === "Identifier" &&
+          typeof declarator["id"]["name"] === "string"
+        ) {
+          names.push(declarator["id"]["name"]);
+        }
+      }
+    }
+  }
+  return names;
+}
+
+function importedPlanIdentifiers(program: unknown): ReadonlySet<string> {
+  const names = new Set<string>();
+  if (!isRecord(program) || !Array.isArray(program["body"])) {
+    return names;
+  }
+  for (const stmt of program["body"]) {
+    if (!isRecord(stmt) || stmt["type"] !== "ImportDeclaration" || stmt["importKind"] === "type") {
+      continue;
+    }
+    const source = stmt["source"];
+    if (
+      !isRecord(source) ||
+      typeof source["value"] !== "string" ||
+      !/(?:^|\/)machine(?:\.ts)?$/u.test(source["value"])
+    ) {
+      continue;
+    }
+    if (!Array.isArray(stmt["specifiers"])) {
+      continue;
+    }
+    for (const spec of stmt["specifiers"]) {
+      if (
+        isRecord(spec) &&
+        spec["type"] === "ImportSpecifier" &&
+        spec["importKind"] !== "type" &&
+        isRecord(spec["imported"]) &&
+        (spec["imported"]["name"] === "plan" || spec["imported"]["name"] === "planBatch") &&
+        isRecord(spec["local"]) &&
+        typeof spec["local"]["name"] === "string"
+      ) {
+        names.add(spec["local"]["name"]);
+      }
+    }
+  }
+  return names;
+}
+
+function containsPlanCall(node: unknown, planIds: ReadonlySet<string>): boolean {
+  if (node === null || typeof node !== "object") {
+    return false;
+  }
+  if (Array.isArray(node)) {
+    return node.some((item) => containsPlanCall(item, planIds));
+  }
+  if (!isRecord(node)) {
+    return false;
+  }
+  if (node["type"] === "CallExpression") {
+    const callee = node["callee"];
+    if (
+      isRecord(callee) &&
+      callee["type"] === "Identifier" &&
+      typeof callee["name"] === "string" &&
+      planIds.has(callee["name"])
+    ) {
+      return true;
+    }
+    if (
+      isRecord(callee) &&
+      callee["type"] === "MemberExpression" &&
+      callee["computed"] !== true &&
+      isRecord(callee["object"]) &&
+      callee["object"]["type"] === "Identifier" &&
+      callee["object"]["name"] === "Machine" &&
+      isRecord(callee["property"]) &&
+      (callee["property"]["name"] === "plan" || callee["property"]["name"] === "planBatch")
+    ) {
+      return true;
+    }
+  }
+  return Object.values(node).some((value) => containsPlanCall(value, planIds));
+}
+
+function exportedPlanFunctions(filename: string, source: string): ReadonlyArray<string> {
+  const program = parseSync(filename, source).program;
+  const planIds = importedPlanIdentifiers(program);
+  const names: string[] = [];
+  if (!isRecord(program) || !Array.isArray(program["body"])) {
+    return names;
+  }
+  for (const stmt of program["body"]) {
+    if (!isRecord(stmt) || stmt["type"] !== "ExportNamedDeclaration") {
+      continue;
+    }
+    if (stmt["exportKind"] === "type") {
+      continue;
+    }
+    const decl = stmt["declaration"];
+    if (!isRecord(decl)) {
+      continue;
+    }
+    if (
+      decl["type"] === "FunctionDeclaration" &&
+      isRecord(decl["id"]) &&
+      typeof decl["id"]["name"] === "string" &&
+      containsPlanCall(decl["body"], planIds)
+    ) {
+      names.push(decl["id"]["name"]);
+    } else if (decl["type"] === "VariableDeclaration" && Array.isArray(decl["declarations"])) {
+      for (const declarator of decl["declarations"]) {
+        if (
+          isRecord(declarator) &&
+          isRecord(declarator["id"]) &&
+          declarator["id"]["type"] === "Identifier" &&
+          typeof declarator["id"]["name"] === "string" &&
+          containsPlanCall(declarator["init"], planIds)
+        ) {
+          names.push(declarator["id"]["name"]);
+        }
+      }
+    }
+  }
+  return names;
 }

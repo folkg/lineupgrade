@@ -11,7 +11,7 @@ Inject dependencies; **no module mocks**, including `vi.mock`, `vi.doMock`, and 
 ## Choose the layer
 
 - **Node:** pure logic and event-replayed workflows; Effect public-service behavior with real migrated storage for persistence. Use `it.effect` for Effect tests and committed migrations through Test Layers.
-- **Model-based concurrency (`*.tear.ts`):** real Effect services + migrated test storage driven by `@anomaly/tear/mbt` with `concurrency >= 2` and `check(w)` invariants for any workflow-backed, row-locked (`.for("update")`), leased, or quota repository. Run with `bun run test:mbt` (also part of `bun checks`).
+- **Model-based concurrency (`*.tear.ts`):** real Effect services + migrated test storage driven by `@anomaly/tear/mbt` with `concurrency >= 2` and `check(w)` invariants for any workflow-backed, row-locked (`.for("update")`), leased, or quota repository. Inject staggered latency into external IO stubs (`EmailDelivery`, provider HTTP/clients) so Tear exercises overtaking schedules. Run with `bun run test:mbt` (also part of `bun checks`).
 - **Browser mode:** views/controllers together for focus, keyboard, timing races, and recovery under injected delayed/rejected/unconfirmed remotes. Do not exactly duplicate E2E happy paths.
 - **E2E:** production-build integration, persistence, authentication, hydration, and navigation. Component fixtures cannot prove built-app integration. Use Playwright against isolated infrastructure; each test signs up its own email-code account through fake Resend.
 

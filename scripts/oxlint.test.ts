@@ -1017,14 +1017,25 @@ it.concurrent("requires a concurrent Tear model for a row-locking repository", a
   expect(sequential.status).toBeGreaterThan(0);
   expect(sequential.output).toContain("repository(tear-model-tests)");
 
-  const valid = await checkLint({
+  const unwired = await checkLint({
     "packages/backend/src/contexts/locks/internal/LockRepository.ts":
-      'declare const query: { for(mode: "update"): void }; export const run = (): void => query.for("update");',
+      'declare const query: { for(mode: "update"): void }; export const LockRepository = (): void => query.for("update");',
     "packages/backend/src/contexts/locks/Locks.tear.ts":
       'declare const test: (spec: unknown) => unknown; export default test({ id: "locks", concurrency: 2, check() {} });',
   });
 
-  expect(valid.status).toBe(0);
+  expect(unwired.status).toBeGreaterThan(0);
+  expect(unwired.output).toContain("repository(stateful-repository-mbt)");
+  expect(unwired.output).toContain("LockRepository");
+
+  const valid = await checkLint({
+    "packages/backend/src/contexts/locks/internal/LockRepository.ts":
+      'declare const query: { for(mode: "update"): void }; export const LockRepository = (): void => query.for("update");',
+    "packages/backend/src/contexts/locks/Locks.tear.ts":
+      'import { LockRepository } from "./internal/LockRepository.ts"; declare const test: (spec: unknown) => unknown; void LockRepository; export default test({ id: "locks", concurrency: 2, check() {} });',
+  });
+
+  expect(valid.status, valid.output).toBe(0);
 });
 
 function fixture(body: string): {
